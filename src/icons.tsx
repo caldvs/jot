@@ -82,3 +82,10 @@ export const Folder = (p: SVGProps<SVGSVGElement>) => (
     <path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2.2h7a2 2 0 0 1 2 2v7.8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" />
   </I>
 );
+export const People = (p: SVGProps<SVGSVGElement>) => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...p}>
+    <circle cx="9" cy="8.5" r="3.2" />
+    <path d="M3.5 19c.7-3.2 2.9-4.8 5.5-4.8s4.8 1.6 5.5 4.8" />
+    <path d="M15.5 5.6a3 3 0 0 1 0 5.8M17.5 14.6c1.6.5 2.6 1.9 3 4.4" />
+  </svg>
+);

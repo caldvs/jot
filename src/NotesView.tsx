@@ -1,9 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { TodosView } from './TodosView';
+import { MarkdownEditor, type MarkdownEditorHandle } from './MarkdownEditor';
+import { Participants } from './People';
 import { DatePicker } from './DatePicker';
 import { useOfferUndo } from './Undo';
 import * as Icon from './icons';
-import { ago, dayLabel, noteTag, restore, retag, slugTag, tagColor, tagsOf, todayKey, todoTags, trashEntry, trashNote, uid, type Data, type Entry, type Note } from './store';
+import { addPerson, ago, dayLabel, personFor, recurringBadge, noteTag, restore, retag, slugTag, tagColor, tagsOf, todayKey, todoTags, trashEntry, trashNote, uid, type Data, type Entry, type Note } from './store';
 
 type Props = { tag?: string; data: Data; setData: Dispatch<SetStateAction<Data>> };
 
@@ -107,6 +109,27 @@ export function NotesView({ tag, data, setData }: Props) {
     );
   };
 
+  /** A recurring note as a tile: an avatar with its initials, and its name under it. */
+  const tile = (n: Note) => {
+    const badge = recurringBadge(n, data.people);
+    const latest = n.entries?.[0];
+    const label = n.title.trim() || 'New recurring note';
+    return (
+      <button
+        key={n.id}
+        type="button"
+        className={n.id === openId ? 'recur-tile on' : 'recur-tile'}
+        title={`${label}\n${n.entries!.length} ${n.entries!.length === 1 ? 'entry' : 'entries'}${latest ? ` · last ${dayLabel(latest.date, true)}` : ''}`}
+        onClick={() => select(n.id)}
+      >
+        <span className="recur-avatar" style={{ background: badge.color }}>
+          {badge.text}
+        </span>
+        <span className="recur-name">{badge.person && /^1[:-]1/i.test(label) ? badge.person.name : label}</span>
+      </button>
+    );
+  };
+
   return (
     <div className="notes">
       <div className="note-list">
@@ -123,7 +146,7 @@ export function NotesView({ tag, data, setData }: Props) {
               <Icon.Plus width={14} height={14} />
             </button>
           </div>
-          {recurring.map(card)}
+          {recurring.length > 0 && <div className="recur-grid">{recurring.map(tile)}</div>}
           {!recurring.length && (
             <button type="button" className="note-hint" onClick={() => create(true)}>
               For meetings and 1:1s: one note with a dated entry each time.
@@ -140,9 +163,21 @@ export function NotesView({ tag, data, setData }: Props) {
 
       <div className="editor">
         {open && isRecurring(open) ? (
-          <RecurringEditor key={open.id} note={open} autoFocus={fresh === open.id} onChange={update} onDelete={remove} onDeleteEntry={(e) => removeEntry(open.id, e)} actions={actions} />
+          <RecurringEditor
+            key={open.id}
+            note={open}
+            data={data}
+            setData={setData}
+            autoFocus={fresh === open.id}
+            onChange={update}
+            onDelete={remove}
+            onDeleteEntry={(e) => removeEntry(open.id, e)}
+            actions={actions}
+          />
         ) : open ? (
           <NoteEditor
+            data={data}
+            setData={setData}
             key={open.id}
             note={open}
             autoFocus={fresh === open.id}
@@ -177,20 +212,10 @@ export function NotesView({ tag, data, setData }: Props) {
 
 const newEntry = (tag?: string): Entry => ({ id: uid(), date: todayKey(), body: tag ? `\n\n#${tag}` : '', createdAt: Date.now() });
 
-/** Grows a textarea to fit its text. */
-function useAutoGrow(value: string) {
-  const ref = useRef<HTMLTextAreaElement>(null);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    el.style.height = 'auto';
-    el.style.height = `${el.scrollHeight}px`;
-  }, [value]);
-  return ref;
-}
-
 function NoteEditor({
   note,
+  data,
+  setData,
   autoFocus,
   onChange,
   onDelete,
@@ -198,13 +223,16 @@ function NoteEditor({
   actions,
 }: {
   note: Note;
+  data: Data;
+  setData: Dispatch<SetStateAction<Data>>;
   autoFocus: boolean;
   onChange: (p: Partial<Note>) => void;
   onDelete: () => void;
   onMakeRecurring: () => void;
   actions: ReactNode;
 }) {
-  const body = useAutoGrow(note.body);
+  const addPersonNamed = useAddPerson(data, setData);
+  const body = useRef<MarkdownEditorHandle>(null);
   const words = `${note.title} ${note.body}`.trim().split(/\s+/).filter((w) => w && !w.startsWith('#')).length;
   const tags = tagsOf(note);
 
@@ -237,6 +265,7 @@ function NoteEditor({
             }
           }}
         />
+        <Participants value={note.people ?? []} data={data} setData={setData} onChange={(people) => onChange({ people })} />
         {tags.length > 0 && (
           <div className="tags">
             {tags.map((t) => (
@@ -246,7 +275,16 @@ function NoteEditor({
             ))}
           </div>
         )}
-        <textarea ref={body} className="note-body" value={note.body} placeholder="Start writing…" onChange={(e) => onChange({ body: e.target.value })} />
+        <MarkdownEditor
+          ref={body}
+          className="note-body"
+          label="Note"
+          value={note.body}
+          placeholder="Start writing… @ to mention someone"
+          onChange={(b) => onChange({ body: b })}
+          people={data.people}
+          onAddPerson={addPersonNamed}
+        />
         {actions}
       </div>
     </div>
@@ -259,6 +297,8 @@ const SHOWN = 4;
 /** A recurring note: a title, then a log of dated entries, newest first, each edited where it stands. */
 function RecurringEditor({
   note,
+  data,
+  setData,
   autoFocus,
   onChange,
   onDelete,
@@ -266,6 +306,8 @@ function RecurringEditor({
   actions,
 }: {
   note: Note;
+  data: Data;
+  setData: Dispatch<SetStateAction<Data>>;
   autoFocus: boolean;
   onChange: (p: Partial<Note>) => void;
   onDelete: () => void;
@@ -315,6 +357,17 @@ function RecurringEditor({
             }
           }}
         />
+        <Participants
+          value={note.people ?? []}
+          data={data}
+          setData={setData}
+          label="With"
+          onChange={(people) => {
+            // A new recurring note with one person and no name yet is a 1:1 with them.
+            const one = people.length === 1 && !note.title.trim() ? personFor(data.people, people[0]) : undefined;
+            onChange(one ? { people, title: `1:1 with ${one.name}` } : { people });
+          }}
+        />
         <div className="recur-bar">
           {tags.map((t) => (
             <span key={t} className="tag">
@@ -333,6 +386,10 @@ function RecurringEditor({
             <EntryBlock
               key={e.id}
               entry={e}
+              data={data}
+              setData={setData}
+              // Last time: the nearest earlier entry with people; else the note's regulars.
+              lastTimePeople={entries.slice(entries.indexOf(e) + 1).find((x) => x.people?.length)?.people ?? note.people}
               latest={i === 0}
               lastTime={e.id === lastTimeId}
               focus={focusId === e.id}
@@ -352,8 +409,30 @@ function RecurringEditor({
   );
 }
 
-function EntryBlock({ entry, latest, lastTime, focus, onChange, onDelete }: { entry: Entry; latest: boolean; lastTime: boolean; focus: boolean; onChange: (p: Partial<Entry>) => void; onDelete: () => void }) {
-  const ref = useAutoGrow(entry.body);
+function EntryBlock({
+  entry,
+  data,
+  setData,
+  lastTimePeople,
+  latest,
+  lastTime,
+  focus,
+  onChange,
+  onDelete,
+}: {
+  entry: Entry;
+  data: Data;
+  setData: Dispatch<SetStateAction<Data>>;
+  /** Who came last time, offered as "Same as last time". */
+  lastTimePeople?: string[];
+  latest: boolean;
+  lastTime: boolean;
+  focus: boolean;
+  onChange: (p: Partial<Entry>) => void;
+  onDelete: () => void;
+}) {
+  const addPersonNamed = useAddPerson(data, setData);
+  const ref = useRef<MarkdownEditorHandle>(null);
   const [picking, setPicking] = useState(false);
   useEffect(() => {
     if (focus) ref.current?.focus();
@@ -375,7 +454,17 @@ function EntryBlock({ entry, latest, lastTime, focus, onChange, onDelete }: { en
         </button>
         {picking && <DatePicker value={entry.date} onPick={(d) => d && onChange({ date: d })} onClose={() => setPicking(false)} />}
       </header>
-      <textarea ref={ref} className="entry-body" value={entry.body} placeholder="What came up this time?" onChange={(e) => onChange({ body: e.target.value })} />
+      <Participants value={entry.people ?? []} data={data} setData={setData} onChange={(people) => onChange({ people })} lastTime={lastTimePeople} label="Who's here" />
+      <MarkdownEditor
+        ref={ref}
+        className="entry-body"
+        label="Entry"
+        value={entry.body}
+        placeholder="What came up this time? @ to mention someone"
+        onChange={(b) => onChange({ body: b })}
+        people={data.people}
+        onAddPerson={addPersonNamed}
+      />
     </section>
   );
 }
@@ -402,4 +491,16 @@ function NoteActions({ note, data, setData }: { note: Note; data: Data; setData:
       )}
     </section>
   );
+}
+
+/** For the editor's @ suggestions: adds a name to People and gives back their handle. */
+function useAddPerson(data: Data, setData: Dispatch<SetStateAction<Data>>) {
+  const latest = useRef(data);
+  latest.current = data;
+  return (name: string) => {
+    const { data: next, person } = addPerson(latest.current, name);
+    latest.current = next;
+    setData(next);
+    return person.handle;
+  };
 }

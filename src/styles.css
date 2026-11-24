@@ -465,3 +465,95 @@ html.native .sidebar, html.native .note-list-head, html.native .editor-bar, html
 .import-card b { color: var(--ink); font-weight: 600; }
 .import-actions { display: flex; justify-content: flex-end; gap: 4px; padding: 4px 6px 8px; }
 .import-actions .btn { height: 26px; padding: 0 12px; font-size: 12px; }
+
+/* ---- Live markdown in notes and entries (MarkdownEditor) ---- */
+.md-editor { cursor: text; }
+.md-editor .cm-editor { background: transparent; font: inherit; color: inherit; }
+.md-editor .cm-editor.cm-focused { outline: none; }
+.md-editor .cm-scroller { font: inherit; line-height: inherit; overflow: visible; }
+.md-editor .cm-content { padding: 0; font: inherit; caret-color: var(--blue); }
+.md-editor .cm-line { padding: 0; }
+.md-editor .cm-placeholder { color: var(--faint); }
+.note-body.md-editor { min-height: 300px; display: flex; flex-direction: column; }
+.note-body.md-editor .cm-editor { flex: 1; }
+.entry-body.md-editor { min-height: 48px; }
+.md-h { font-weight: 700; color: var(--ink); }
+.md-h1 { font-size: 1.6em; line-height: 1.3; padding-top: 0.4em; }
+.md-h2 { font-size: 1.3em; line-height: 1.35; padding-top: 0.5em; }
+.md-h3 { font-size: 1.1em; padding-top: 0.4em; }
+.md-h4, .md-h5, .md-h6 { font-size: 1em; padding-top: 0.3em; }
+.md-strong { font-weight: 700; }
+.md-em { font-style: italic; }
+.md-strike { text-decoration: line-through; color: var(--quiet); }
+.md-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.88em; padding: 1px 4px; border-radius: 4px; background: var(--fill); }
+.md-codeblock, .md-fence { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.88em; background: var(--fill); }
+.md-fence { color: var(--faint); }
+.md-link { color: var(--blue); text-decoration: underline; text-decoration-color: rgb(0 122 255 / 0.35); text-underline-offset: 2px; }
+.md-tag { color: #0a63c9; background: var(--tint); border-radius: 6px; padding: 0 3px; font-weight: 600; }
+.md-quote { border-left: 3px solid var(--hair); padding-left: 12px !important; color: var(--quiet); }
+.md-num { color: var(--quiet); font-variant-numeric: tabular-nums; }
+.md-bullet { display: inline-block; width: 6px; height: 6px; margin: 0 10px 0 4px; border-radius: 3px; background: var(--ink-2); vertical-align: middle; position: relative; top: -1px; }
+.md-check { width: 16px; height: 16px; margin: 0 8px 0 1px; padding: 0; vertical-align: -3px; border: 1.5px solid var(--faint); border-radius: 5px; background: #fff; cursor: pointer; }
+.md-check:hover { border-color: var(--blue); }
+.md-check.on { border-color: var(--blue); background: var(--blue) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / 11px no-repeat; }
+.md-done { color: var(--faint); text-decoration: line-through; }
+.md-rule { display: inline-block; width: 100%; height: 1px; background: var(--hair); vertical-align: middle; }
+
+/* ---- People: @mention pills, participants, the People page ---- */
+.mention { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 7px 0 2px; margin: 0 1px; border-radius: 999px; font-size: 0.88em; font-weight: 600; line-height: 1; vertical-align: 1px; white-space: nowrap; }
+.mention i { display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; color: #fff; font-style: normal; font-size: 8px; font-weight: 700; letter-spacing: 0; }
+.mention.unknown { font-weight: 500; }
+.md-mention-raw { color: #8e3dbd; font-weight: 600; }
+.suggest-quiet { margin-left: auto; font-size: 12px; opacity: 0.6; }
+
+.participants { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
+.participants-label { font-size: 12px; font-weight: 600; color: var(--quiet); margin-right: 2px; }
+.participant { display: inline-flex; align-items: center; }
+.participant .mention { margin: 0; padding-right: 4px; height: 24px; font-size: 13px; }
+.participant .mention i { width: 20px; height: 20px; font-size: 9px; }
+.participant-x { width: 18px; height: 18px; margin-left: -2px; border-radius: 50%; color: var(--quiet); font-size: 14px; line-height: 1; }
+.participant-x:hover { background: rgb(255 59 48 / 0.12); color: var(--red); }
+.participant-plus { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 8px; border-radius: 999px; border: 1px dashed rgb(0 0 0 / 0.2); color: var(--quiet); font-size: 12.5px; font-weight: 500; }
+.participant-plus:hover { border-color: var(--blue); color: var(--blue); }
+.participant-add { position: relative; }
+.participant-add input { width: 150px; height: 24px; padding: 0 10px; border-radius: 999px; background: #fff; box-shadow: inset 0 0 0 1.5px var(--blue); font-size: 13px; }
+.participant-add .suggest { top: 28px; left: 0; min-width: 240px; }
+.same-as-last { height: 24px; color: var(--blue); }
+.entry .participants { margin: 0 0 6px; }
+
+.people-split { flex: 1; display: flex; min-width: 0; }
+.people-list { width: 280px; flex-shrink: 0; overflow-y: auto; padding: 18px 8px 12px; border-right: 0.5px solid var(--hair); background: rgb(250 250 252 / 0.8); }
+.people-list .page-head.small { padding: 0 12px; margin-bottom: 10px; }
+.people-list .page-head.small h1 { font-size: 17px; }
+.people-add { display: flex; align-items: center; gap: 8px; margin: 0 6px 10px; height: 32px; padding: 0 10px; border-radius: 8px; background: var(--fill); color: var(--quiet); }
+.people-add input { flex: 1; min-width: 0; font-size: 13.5px; }
+.person-row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 10px; border-radius: 8px; text-align: left; }
+.person-row:hover { background: var(--hover); }
+.person-row.on { background: rgb(175 82 222 / 0.12); }
+.avatar { display: grid; place-items: center; width: 30px; height: 30px; flex-shrink: 0; border-radius: 50%; color: #fff; font-size: 11px; font-weight: 700; }
+.avatar.big { width: 48px; height: 48px; font-size: 16px; }
+.person-text { display: flex; flex-direction: column; min-width: 0; }
+.person-name { font-size: 14px; font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.person-handle { font-size: 12px; color: var(--quiet); }
+.person-pane { flex: 1; min-width: 0; overflow-y: auto; padding: 40px 64px 80px; }
+.person-detail { max-width: 680px; margin: 0 auto; }
+.person-head { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; }
+.person-head-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.person-details { min-height: 120px; font-size: 15.5px; line-height: 1.6; color: var(--ink-2); }
+.person-ref { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 4px; font-size: 14px; text-align: left; }
+.person-ref.link:hover { color: var(--blue); }
+
+/* Recurring notes as a grid of avatars: a 1:1 shows the person's initials, a meeting its own */
+.recur-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 4px; padding: 4px 4px 8px; }
+.recur-tile { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 4px 8px; border-radius: 12px; min-width: 0; }
+.recur-tile:hover { background: var(--hover); }
+.recur-tile.on { background: var(--tint); }
+.recur-avatar { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; color: #fff; font-size: 15px; font-weight: 700; letter-spacing: 0.02em; box-shadow: 0 1px 2px rgb(0 0 0 / 0.12); }
+.recur-tile.on .recur-avatar { box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--blue); }
+.recur-name { width: 100%; font-size: 11.5px; font-weight: 600; line-height: 1.25; text-align: center; color: var(--ink-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* Drag the window by the empty strip across the top of the content panel. Buttons that sit
+   in it (a note's bar, the notes list header) stay on top and keep working. */
+.content { position: relative; }
+.drag-strip { position: absolute; top: 0; left: 0; right: 0; height: 44px; z-index: 2; }
+.editor-bar, .note-list-head, .people-list .page-head, .suggest { position: relative; z-index: 3; }

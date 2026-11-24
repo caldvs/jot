@@ -7,7 +7,9 @@
  *   series/<name>/ (+ dated files)   → a recurring note, an entry per session
  *   series/<name>.md (single file)   → a recurring note; notes with `series: <name>` are its entries
  *   other notes/                     → one-time notes
- *   people/, wins/                   → one-time notes tagged #people / #wins
+ *   people/                          → people (@handles), their details kept
+ *   a note's people / present        → its participants (people made for names not in people/)
+ *   wins/                            → one-time notes tagged #wins
  *
  * Nothing is lost: front-matter fields Jot doesn't use (a person's role and start date, a win's
  * category and dimensions, a meeting's people…) are kept in each note's front matter as written,
@@ -16,7 +18,7 @@
  * Ids come from the old file paths, so importing again skips what's already here.
  */
 import { parseTodoLine, readFrontMatter, unstamp } from './format';
-import { dayKey, slugTag, todoTags, type Data, type Entry, type Note, type Todo } from './store';
+import { dayKey, handleFor, slugTag, todoTags, type Data, type Entry, type Note, type Person, type Todo } from './store';
 
 type OldFile = { path: string; text: string };
 
@@ -52,7 +54,7 @@ type Parsed = OldFile & {
 function keptMeta(f: OldFile): string {
   const area = f.path.split('/')[0];
   // A person's `title` is their job title (kept); everywhere else it becomes the note's title.
-  const used = ['id', 'created', 'updated', 'tag', 'series', area === 'people' ? 'name' : 'title', ...(area === 'people' ? [] : ['name'])];
+  const used = ['id', 'created', 'updated', 'tag', 'series', 'people', 'present', area === 'people' ? 'name' : 'title', ...(area === 'people' ? [] : ['name'])];
   return readFrontMatter(f.text, used).extra;
 }
 
@@ -98,11 +100,8 @@ function winDetails(fm: Record<string, unknown>): string {
   return [first, second].filter(Boolean).join('\n');
 }
 
-/** "With Alex Chen, Priya Shah" for a meeting note (not a 1:1, where it's the note's own title). */
-function withLine(fm: Record<string, unknown>): string {
-  const who = [...asList(fm.people), ...asList(fm.present)].map(personName).filter((n, i, a) => a.indexOf(n) === i);
-  return who.length ? `*With ${who.join(', ')}*` : '';
-}
+/** Everyone a note lists, as full names ("sam-patel" → "Sam Patel"). */
+const namesIn = (fm: Record<string, unknown>) => [...asList(fm.people), ...asList(fm.present)].map(personName).filter((n, i, a) => n && a.indexOf(n) === i);
 
 function parse(f: OldFile): Parsed {
   const { fields, body } = readFrontMatter(f.text, FIELDS);
@@ -168,19 +167,51 @@ const titleOf = (p: Parsed) => {
 /** Gives a to-do the tag, unless it already has it. */
 const withTag = (t: Todo, tag: string) => (tag && !todoTags(t).includes(tag) ? { ...t, title: `${t.title} #${tag}` } : t);
 
-export function importOld(files: OldFile[]): { todos: Todo[]; notes: Note[] } {
+export function importOld(files: OldFile[], existing: Person[] = []): { todos: Todo[]; notes: Note[]; people: Person[] } {
   const parsed = files.filter((f) => f.path.endsWith('.md')).map(parse);
   const todos: Todo[] = [];
   const notes: Note[] = [];
+
+  // People first: people/ files, then anyone a note names who isn't one. Matched by name.
+  const people: Person[] = [];
+  const known = () => [...existing, ...people];
+  const handleOf = (name: string, from?: Parsed): string => {
+    const n = name.trim();
+    const found = known().find((p) => p.name.toLowerCase() === n.toLowerCase());
+    if (found) return found.handle;
+    const person: Person = {
+      id: hashId(`person:${from?.path ?? n.toLowerCase()}`),
+      name: n,
+      handle: handleFor(n, known().map((p) => p.handle)),
+      createdAt: from?.created ?? Date.now(),
+    };
+    people.push(person);
+    return person.handle;
+  };
+  for (const p of parsed.filter((p) => p.path.startsWith('people/'))) {
+    const name = typeof p.fm.name === 'string' && p.fm.name.trim() ? p.fm.name.trim() : titleOf(p);
+    if (!name) continue;
+    const handle = handleOf(name, p);
+    const person = people.find((x) => x.handle === handle);
+    if (person) {
+      person.details = [personDetails(p.fm), p.body].filter(Boolean).join('\n\n') || undefined;
+      if (p.meta) person.meta = p.meta;
+    }
+    // To-dos written in a person's file: kept, tagged with them so they're easy to find.
+    todos.push(...p.todos.map((t) => withTag(t, slugTag(handle))));
+  }
+  const participants = (p: Parsed) => {
+    const handles = namesIn(p.fm).map((n) => handleOf(n));
+    return handles.length ? { people: handles } : {};
+  };
   const entryOf = (p: Parsed, seriesTitle = ''): Entry => {
     // A session written as its own note keeps its name ("Catch up") and who was there.
     const own = p.path.startsWith('notes/') ? titleOf(p) : '';
     const name = own && own.toLowerCase() !== seriesTitle.toLowerCase() ? `**${own}**` : '';
-    const who = isOneOne(p.fm.type) ? '' : withLine(p.fm);
-    const body = [name, who, p.body].filter(Boolean).join('\n\n');
-    return { id: hashId(`entry:${p.path}`), date: p.date, body, createdAt: p.created, ...(p.meta ? { meta: p.meta } : {}) };
+    const body = [name, p.body].filter(Boolean).join('\n\n');
+    return { id: hashId(`entry:${p.path}`), date: p.date, body, createdAt: p.created, ...participants(p), ...(p.meta ? { meta: p.meta } : {}) };
   };
-  const recurring = (key: string, title: string, tag: string, members: Parsed[], extraEntries: Entry[] = [], meta = ''): Note => {
+  const recurring = (key: string, title: string, tag: string, members: Parsed[], extraEntries: Entry[] = [], meta = '', regulars: string[] = []): Note => {
     const entries = [...members.map((m) => entryOf(m, title)), ...extraEntries].sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt);
     members.forEach((m) => todos.push(...m.todos.map((t) => withTag(t, tag))));
     const times = entries.map((e) => e.createdAt);
@@ -193,6 +224,7 @@ export function importOld(files: OldFile[]): { todos: Todo[]; notes: Note[] } {
       createdAt: times.length ? Math.min(...times) : Date.now(),
       updatedAt: times.length ? Math.max(...times) : Date.now(),
       ...(meta ? { meta } : {}),
+      ...(regulars.length ? { people: regulars } : {}),
     };
   };
   const used = new Set<Parsed>();
@@ -216,7 +248,8 @@ export function importOld(files: OldFile[]): { todos: Todo[]; notes: Note[] } {
     // A single-file series may have its own notes written in it: that's an entry too.
     const own = !folder && s.body ? [entryOf(s, title)] : [];
     todos.push(...s.todos.map((t) => withTag(t, tag)));
-    notes.push(recurring(s.path, title, slugTag(tag), sessions, own, s.meta));
+    const regulars = [...asList(s.fm.attendees), ...asList(s.fm.members)].map(personName).map((n) => handleOf(n));
+    notes.push(recurring(s.path, title, slugTag(tag), sessions, own, s.meta, regulars));
   }
 
   // 1:1s: every 1:1 note with the same person becomes one recurring note.
@@ -229,16 +262,16 @@ export function importOld(files: OldFile[]): { todos: Todo[]; notes: Note[] } {
   for (const [key, list] of byPerson) {
     const who = personName(asList(list[0].fm.people)[0]);
     // The old app linked a person's to-dos by first name: #maya for 1:1s with Maya Okafor.
-    notes.push(recurring(`1:1:${key}`, `1:1 with ${who}`, slugTag(who.split(' ')[0]), list));
+    notes.push(recurring(`1:1:${key}`, `1:1 with ${who}`, slugTag(who.split(' ')[0]), list, [], '', [handleOf(who)]));
   }
 
   // Everything else: one-time notes. People and wins get a tag so they're easy to find.
-  for (const p of parsed.filter((p) => !used.has(p) && /^(notes|people|wins)\//.test(p.path))) {
+  for (const p of parsed.filter((p) => !used.has(p) && /^(notes|wins)\//.test(p.path))) {
     const area = p.path.split('/')[0];
     // A person's `title` is their job title, so they're named by `name`. A win keeps its number: "02 Built the gateway".
     const num = area === 'wins' ? String(p.fm.number ?? /^(\d+b?) /.exec(p.path.split('/').pop() ?? '')?.[1] ?? '').trim() : '';
     const title = area === 'people' && typeof p.fm.name === 'string' ? p.fm.name : `${num ? `${num} ` : ''}${titleOf(p)}`;
-    const details = area === 'people' ? personDetails(p.fm) : area === 'wins' ? winDetails(p.fm) : withLine(p.fm);
+    const details = area === 'wins' ? winDetails(p.fm) : '';
     const tagLine = area === 'notes' ? '' : `#${area}`;
     const body = [details, p.body, tagLine].filter(Boolean).join('\n\n');
     const tag = slugTag(title);
@@ -250,17 +283,24 @@ export function importOld(files: OldFile[]): { todos: Todo[]; notes: Note[] } {
       createdAt: p.created,
       updatedAt: p.created,
       ...(p.todos.length ? { actionTag: tag } : {}),
+      ...participants(p),
       ...(p.meta ? { meta: p.meta } : {}),
     });
   }
-  return { todos, notes };
+  return { todos, notes, people };
 }
 
 /** Adds what's new to the data. Anything already imported (same id) is left as it is. */
-export function mergeImport(d: Data, add: { todos: Todo[]; notes: Note[] }, from: string): { data: Data; todos: number; notes: number } {
+export function mergeImport(d: Data, add: { todos: Todo[]; notes: Note[]; people?: Person[] }, from: string): { data: Data; todos: number; notes: number } {
   const haveTodo = new Set([...d.todos, ...d.trash.filter((x) => x.kind === 'todo').map((x) => x.item as Todo)].map((t) => t.id));
   const haveNote = new Set([...d.notes, ...d.trash.filter((x) => x.kind === 'note').map((x) => x.item as Note)].map((n) => n.id));
   const todos = add.todos.filter((t) => !haveTodo.has(t.id) && (haveTodo.add(t.id), true));
   const notes = add.notes.filter((n) => !haveNote.has(n.id));
-  return { data: { ...d, todos: [...d.todos, ...todos], notes: [...d.notes, ...notes], importedFrom: from }, todos: todos.length, notes: notes.length };
+  const havePerson = new Set(d.people.flatMap((p) => [p.id, p.name.toLowerCase()]));
+  const people = (add.people ?? []).filter((p) => !havePerson.has(p.id) && !havePerson.has(p.name.toLowerCase()));
+  return {
+    data: { ...d, todos: [...d.todos, ...todos], notes: [...d.notes, ...notes], people: [...d.people, ...people], importedFrom: from },
+    todos: todos.length,
+    notes: notes.length,
+  };
 }

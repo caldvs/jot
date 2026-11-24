@@ -8,7 +8,28 @@ export type Todo = {
   createdAt: number;
 };
 /** One dated entry in a recurring note, e.g. one week's meeting. */
-export type Entry = { id: string; date: string; body: string; createdAt: number; /** Front-matter lines Jot doesn't use, kept as written. */ meta?: string };
+export type Entry = {
+  id: string;
+  date: string;
+  body: string;
+  createdAt: number;
+  /** Who was there: people's @handles. */
+  people?: string[];
+  /** Front-matter lines Jot doesn't use, kept as written. */
+  meta?: string;
+};
+/** Someone you work with. Mentioned as @handle in to-dos and notes; a note's participants are handles too. */
+export type Person = {
+  id: string;
+  name: string;
+  /** What follows @: their first name, lower-cased ("@maya"); made unique when two share one. */
+  handle: string;
+  createdAt: number;
+  /** Free text: role, team, anything worth remembering. Markdown. */
+  details?: string;
+  /** Front-matter lines Jot doesn't use, kept as written. */
+  meta?: string;
+};
 /**
  * A note is one-time by default. A recurring note (weekly meeting, 1:1…) has `entries`, newest first,
  * and its `body` is unused.
@@ -22,6 +43,8 @@ export type Note = {
   entries?: Entry[];
   /** The #tag its actions (to-dos added in the note) carry. Follows the title; kept if the title is cleared. */
   actionTag?: string;
+  /** Who it's with: people's @handles. (A recurring note keeps them per entry.) */
+  people?: string[];
   /** Front-matter lines Jot doesn't use, kept as written. */
   meta?: string;
 };
@@ -31,7 +54,14 @@ export type Trashed = { deletedAt: number } & (
   | { kind: 'note'; item: Note }
   | { kind: 'entry'; item: Entry; noteId: string; noteTitle: string }
 );
-export type Data = { todos: Todo[]; notes: Note[]; trash: Trashed[]; /** The old Todos folder already brought in. */ importedFrom?: string };
+export type Data = {
+  todos: Todo[];
+  notes: Note[];
+  people: Person[];
+  trash: Trashed[];
+  /** The old Todos folder already brought in. */
+  importedFrom?: string;
+};
 
 const KEY = 'jot.v1';
 export const uid = () => crypto.randomUUID().slice(0, 8);
@@ -78,6 +108,10 @@ export function seed(): Data {
   const now = Date.now();
   const t = (title: string, extra: Partial<Todo> = {}): Todo => ({ id: uid(), title, done: false, createdAt: now, ...extra });
   return {
+    people: [
+      { id: uid(), name: 'Sam Patel', handle: 'sam', createdAt: now, details: 'Product Designer' },
+      { id: uid(), name: 'Maya Okafor', handle: 'maya', createdAt: now, details: 'Engineering Manager' },
+    ],
     todos: [
       t('Reply to Sam about the roadmap #platform', { due: todayKey() }),
       t('Book dentist appointment', { due: todayKey() }),
@@ -131,7 +165,7 @@ export function seed(): Data {
 /** Lists were removed: a to-do that was in one gets the list's name as a #tag, so nothing is lost. */
 function migrate(d: Data & { lists?: { id: string; name: string }[] }): Data {
   // Saved before the Trash existed / while notes had a cadence (dropped).
-  d = { ...d, trash: d.trash ?? [], notes: d.notes.map(({ cadence: _, ...n }: Note & { cadence?: string }) => n) };
+  d = { ...d, trash: d.trash ?? [], people: d.people ?? [], notes: d.notes.map(({ cadence: _, ...n }: Note & { cadence?: string }) => n) };
   if (!d.lists) return d;
   const tagFor = new Map(d.lists.map((l) => [l.id, slugTag(l.name)]));
   const todos = d.todos.map((t) => {
@@ -139,7 +173,7 @@ function migrate(d: Data & { lists?: { id: string; name: string }[] }): Data {
     const tag = listId && tagFor.get(listId);
     return tag && !todoTags(rest).includes(tag) ? { ...rest, title: `${rest.title} #${tag}` } : rest;
   });
-  return { todos, notes: d.notes, trash: d.trash };
+  return { todos, notes: d.notes, people: d.people, trash: d.trash };
 }
 
 /** What Jot kept in this window's local storage before it saved to a folder (and still does in a plain built page). */
@@ -155,7 +189,7 @@ export function loadLocal(): Data | null {
 export const saveLocal = (d: Data) => localStorage.setItem(KEY, JSON.stringify(d));
 
 /** Where a brand-new Jot starts: sample to-dos and notes in development, empty in the app. */
-export const fresh = (): Data => (import.meta.env.DEV ? seed() : { todos: [], notes: [], trash: [] });
+export const fresh = (): Data => (import.meta.env.DEV ? seed() : { todos: [], notes: [], people: [], trash: [] });
 
 /** A to-do's #tags, lower-cased, in the order written. */
 export const todoTags = (t: Todo) => [...new Set([...t.title.matchAll(/(?:^|\s)#((?=[\p{L}\d/_-]*\p{L})[\p{L}\d][\p{L}\d/_-]*)/gu)].map((m) => m[1].toLowerCase()))];
@@ -275,4 +309,73 @@ export function retag(d: Data, from: string, to: string): Data {
     todos: d.todos.map(fix),
     trash: d.trash.map((x) => (x.kind === 'todo' ? { ...x, item: fix(x.item) } : x)),
   };
+}
+
+// ---- People and @mentions ----
+
+/** "@maya" or "@sam-patel": after a space or the start, beginning with a letter (so emails and "@2pm" aren't mentions). */
+export const MENTION_RE = /(^|[\s(])@(\p{L}(?:[\p{L}\d._-]*[\p{L}\d])?)/gu;
+
+/** The @handles in some text, lower-cased, in the order written. */
+export const mentionsIn = (text: string) => [...new Set([...text.matchAll(MENTION_RE)].map((m) => m[2].toLowerCase()))];
+
+/** A handle for a new person: their first name ("maya"), else "maya-okafor", else "maya-2"… */
+export function handleFor(name: string, taken: Iterable<string>) {
+  const used = new Set([...taken].map((h) => h.toLowerCase()));
+  const slug = (s: string) =>
+    s
+      .toLowerCase()
+      .normalize('NFKD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^\p{L}\d]+/gu, '-')
+      .replace(/^-+|-+$/g, '');
+  const first = slug(name.trim().split(/\s+/)[0] ?? '') || 'person';
+  const full = slug(name) || first;
+  if (!used.has(first)) return first;
+  if (!used.has(full)) return full;
+  for (let i = 2; ; i++) if (!used.has(`${first}-${i}`)) return `${first}-${i}`;
+}
+
+/** The person a handle (or, for older notes, a full name) refers to. */
+export function personFor(people: Person[], ref: string): Person | undefined {
+  const r = ref.trim().replace(/^@/, '').toLowerCase();
+  return people.find((p) => p.handle.toLowerCase() === r) ?? people.find((p) => p.name.toLowerCase() === r);
+}
+
+/** "Maya Okafor" → "MO" */
+export const initials = (name: string) =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((w) => w[0])
+    .slice(0, 2)
+    .join('')
+    .toUpperCase();
+
+/** Adds a person (or returns the one with that name already) and gives back the new data and their handle. */
+export function addPerson(d: Data, name: string): { data: Data; person: Person } {
+  const existing = d.people.find((p) => p.name.toLowerCase() === name.trim().toLowerCase());
+  if (existing) return { data: d, person: existing };
+  const person: Person = { id: uid(), name: name.trim(), handle: handleFor(name, d.people.map((p) => p.handle)), createdAt: Date.now() };
+  return { data: { ...d, people: [...d.people, person] }, person };
+}
+
+/** Words that don't make it into a meeting's initials. */
+const SMALL = new Set(['a', 'an', 'and', 'the', 'of', 'with', 'for', 'to', '1:1', '1-1', 'on', 'in', '&', '+']);
+
+/**
+ * How a recurring note shows in the grid. A 1:1 (one person attached, or "1:1 with …") gets that
+ * person's initials and colour ("David Smith" → DS); any other meeting the first letters of its
+ * first two words ("Engineering leads weekly" → EL), or two letters of a single word.
+ */
+export function recurringBadge(note: Note, people: Person[]): { text: string; color: string; person?: Person } {
+  const named = /^1[:-]1\s+with\s+(.+)$/i.exec(note.title.trim())?.[1];
+  const person = (note.people?.length === 1 ? personFor(people, note.people[0]) : undefined) ?? (named ? personFor(people, named) : undefined);
+  // One-word names get two letters ("Zara" → ZA), like a one-word meeting.
+  const two = (name: string) => (name.trim().split(/\s+/).length > 1 ? initials(name) : name.trim().slice(0, 2).toUpperCase());
+  if (person) return { text: two(person.name), color: tagColor(person.handle), person };
+  if (named) return { text: two(named), color: tagColor(slugTag(named)) };
+  const words = note.title.trim().split(/\s+/).filter((w) => w && !SMALL.has(w.toLowerCase()));
+  const text = words.length >= 2 ? (words[0][0] + words[1][0]).toUpperCase() : words[0] ? words[0].slice(0, 2).toUpperCase() : '··';
+  return { text, color: tagColor(slugTag(note.title) || 'recurring') };
 }

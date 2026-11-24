@@ -4,7 +4,8 @@ import { fromFiles, isEmptyFolder, toFiles, type Files } from './format';
 import { fresh, loadLocal, saveLocal, type Data } from './store';
 
 /** Files Jot owns. Anything else in the folder (a README, attachments…) is never touched. */
-const isJotFile = (p: string) => p === 'todos.md' || /^notes\/[^/]+\.md$/.test(p) || /^recurring\/[^/]+\/[^/]+\.md$/.test(p) || /^\.jot\/[^/]+\.json$/.test(p);
+const isJotFile = (p: string) =>
+  p === 'todos.md' || /^(notes|people)\/[^/]+\.md$/.test(p) || /^recurring\/[^/]+\/[^/]+\.md$/.test(p) || /^\.jot\/[^/]+\.json$/.test(p);
 
 /** Saves this long after the last change, so typing doesn't write a file per key. */
 const SAVE_MS = 400;
