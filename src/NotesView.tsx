@@ -1,16 +1,26 @@
 import { useEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { TodosView } from './TodosView';
 import { MarkdownEditor, type MarkdownEditorHandle } from './MarkdownEditor';
-import { Participants } from './People';
+import { Participants, ParticipantsChip, personColor } from './People';
 import { DatePicker } from './DatePicker';
 import { useOfferUndo } from './Undo';
 import * as Icon from './icons';
-import { addPerson, ago, dayLabel, personFor, recurringBadge, noteTag, restore, retag, slugTag, tagStyle, tagsOf, todayKey, todoTags, trashEntry, trashNote, uid, type Data, type Entry, type Note } from './store';
-import { IMAGE_MD } from './NoteImage';
+import { addPerson, ago, dayLabel, initials, personFor, recurringBadge, tagColor, noteTag, restore, retag, slugTag, tagStyle, tagsOf, todayKey, todoTags, trashEntry, trashNote, uid, type Data, type Entry, type Note } from './store';
+import { firstImage, IMAGE_MD, NoteThumb } from './NoteImage';
+import { FormatBar } from './FormatBar';
+import { hasMeetingPeople, regularsOf, REGULAR_MIN, REGULAR_WINDOW } from './regulars';
 
 type Props = { tag?: string; data: Data; setData: Dispatch<SetStateAction<Data>> };
 
 const isRecurring = (n: Note) => Array.isArray(n.entries);
+/** A recurring note with one other person: one person attached, or titled "1:1 with …". */
+const isOneToOne = (n: Note) => n.people?.length === 1 || /^1[:-]1\b/i.test(n.title.trim());
+/** "20 Nov" (or "Fri 20 Nov"), with the year only when it isn't this year. */
+const shortDate = (key: string, weekday = false) => {
+  const d = new Date(`${key}T12:00`);
+  const thisYear = d.getFullYear() === new Date().getFullYear();
+  return d.toLocaleDateString('en-GB', { ...(weekday ? { weekday: 'short' } : {}), day: 'numeric', month: 'short', ...(thisYear ? {} : { year: 'numeric' }) });
+};
 /** A note nobody wrote anything in. */
 const isBlank = (n: Note) => !n.title.trim() && !n.body.trim() && !(n.entries ?? []).some((e) => e.body.trim());
 
@@ -88,14 +98,17 @@ export function NotesView({ tag, data, setData }: Props) {
 
   const card = (n: Note) => {
     const latest = n.entries?.[0];
-    const text = (latest ? latest.body : n.body).replace(IMAGE_MD, '🖼 Image').replace(/\s+/g, ' ').trim();
+    const source = latest ? latest.body : n.body;
+    const text = source.replace(IMAGE_MD, '').replace(/\s+/g, ' ').trim();
+    const picture = firstImage(source);
     return (
-      <button key={n.id} type="button" className={n.id === openId ? 'note-card on' : 'note-card'} onClick={() => select(n.id)}>
+      <button key={n.id} type="button" className={`note-card${n.id === openId ? ' on' : ''}${n.id === fresh ? ' fresh' : ''}`} onClick={() => select(n.id)}>
         <span className="note-card-title">
           {isRecurring(n) && <Icon.Repeat width={13} height={13} className="c-purple" />}
           {n.title.trim() || (isRecurring(n) ? 'New recurring note' : 'New note')}
         </span>
-        <span className="note-card-snippet">{text || 'No additional text'}</span>
+        <span className="note-card-snippet">{text || (picture ? '' : 'No additional text')}</span>
+        {picture && <NoteThumb src={picture} />}
         <span className="note-card-date">
           {isRecurring(n) ? (
             <>
@@ -110,26 +123,51 @@ export function NotesView({ tag, data, setData }: Props) {
     );
   };
 
-  /** A recurring note as a tile: an avatar with its initials, and its name under it. */
-  const tile = (n: Note) => {
+  /** A recurring note as a row: a face (a 1:1's person, or a group meeting's people), its name, and the date
+   *  you last wrote it up. Only the date, never "today" or "next": it isn't tied to a calendar, and meetings move. */
+  const row = (n: Note) => {
     const badge = recurringBadge(n, data.people);
-    const latest = n.entries?.[0];
+    const latest = n.entries?.find((e) => e.body.trim()) ?? n.entries?.[0];
     const label = n.title.trim() || 'New recurring note';
+    const one = isOneToOne(n);
+    const name = one && badge.person ? badge.person.name : one ? label.replace(/^1[:-]1\s+with\s+/i, '') : label;
+    const everyone = one ? [] : regularsOf(n).map((h) => personFor(data.people, h)).filter((p) => !!p);
+    // Up to three faces in a row; with more, two and a "+N".
+    const faces = everyone.length > 3 ? everyone.slice(0, 2) : everyone;
+    const count = n.entries!.length;
     return (
       <button
         key={n.id}
         type="button"
-        className={n.id === openId ? 'recur-tile on' : 'recur-tile'}
-        title={`${label}\n${n.entries!.length} ${n.entries!.length === 1 ? 'entry' : 'entries'}${latest ? ` · last ${dayLabel(latest.date, true)}` : ''}`}
+        className={n.id === openId ? 'recur-row on' : 'recur-row'}
+        title={`${label}${everyone.length ? `\n${everyone.map((p) => p!.name).join(', ')}` : ''}\n${count} ${count === 1 ? 'entry' : 'entries'}${latest ? ` · last ${shortDate(latest.date, true)}` : ''}`}
         onClick={() => select(n.id)}
       >
-        <span className="recur-avatar" style={{ background: badge.color }}>
-          {badge.text}
-        </span>
-        <span className="recur-name">{badge.person && /^1[:-]1/i.test(label) ? badge.person.name : label}</span>
+        {one ? (
+          <span className="recur-face" style={{ background: badge.color }}>
+            {badge.text}
+          </span>
+        ) : faces.length ? (
+          <span className="recur-faces">
+            {faces.map((p) => (
+              <span key={p!.handle} className="recur-face" style={{ background: tagColor(p!.handle) }}>
+                {initials(p!.name)}
+              </span>
+            ))}
+            {everyone.length > faces.length && <span className="recur-face more">+{everyone.length - faces.length}</span>}
+          </span>
+        ) : (
+          <span className="recur-face crowd">
+            <Icon.People width={13} height={13} />
+          </span>
+        )}
+        <span className="recur-name">{name}</span>
+        {latest && <span className="recur-when">{shortDate(latest.date)}</span>}
       </button>
     );
   };
+  const ones = recurring.filter(isOneToOne);
+  const groups = recurring.filter((n) => !isOneToOne(n));
 
   return (
     <div className="notes">
@@ -147,7 +185,18 @@ export function NotesView({ tag, data, setData }: Props) {
               <Icon.Plus width={14} height={14} />
             </button>
           </div>
-          {recurring.length > 0 && <div className="recur-grid">{recurring.map(tile)}</div>}
+          {ones.length > 0 && (
+            <>
+              {groups.length > 0 && <div className="recur-sub">1:1s</div>}
+              <div className="recur-list">{ones.map(row)}</div>
+            </>
+          )}
+          {groups.length > 0 && (
+            <>
+              {ones.length > 0 && <div className="recur-sub">Meetings</div>}
+              <div className="recur-list">{groups.map(row)}</div>
+            </>
+          )}
           {!recurring.length && (
             <button type="button" className="note-hint" onClick={() => create(true)}>
               For meetings and 1:1s: one note with a dated entry each time.
@@ -238,12 +287,13 @@ function NoteEditor({
   const tags = tagsOf(note);
 
   return (
-    <div className="editor-inner">
+    <div className={autoFocus ? 'editor-inner single fresh' : 'editor-inner single'}>
       <div className="editor-bar">
-        <span className="editor-meta">
-          Edited {ago(note.updatedAt).toLowerCase()} · {words} {words === 1 ? 'word' : 'words'}
-        </span>
+        <FormatBar />
         <span className="editor-actions">
+          <span className="editor-meta" title={`Edited ${ago(note.updatedAt).toLowerCase()}`}>
+            {words} {words === 1 ? 'word' : 'words'}
+          </span>
           <button type="button" className="text-btn" title="Turn into a recurring note: this text becomes its first entry" onClick={onMakeRecurring}>
             <Icon.Repeat width={14} height={14} /> Make recurring
           </button>
@@ -276,18 +326,21 @@ function NoteEditor({
             ))}
           </div>
         )}
-        <MarkdownEditor
-          ref={body}
-          className="note-body"
-          label="Note"
-          value={note.body}
-          placeholder="Start writing… @ to mention someone"
-          onChange={(b) => onChange({ body: b })}
-          imagePrefix={note.title}
-          people={data.people}
-          onAddPerson={addPersonNamed}
-        />
+        {/* Laid out like a recurring note: Actions on a sheet, then the writing on its own sheet. */}
         {actions}
+        <section className="body-sheet">
+          <MarkdownEditor
+            ref={body}
+            className="note-body"
+            label="Note"
+            value={note.body}
+            placeholder="Start writing… @ to mention someone"
+            onChange={(b) => onChange({ body: b })}
+            imagePrefix={note.title}
+            people={data.people}
+            onAddPerson={addPersonNamed}
+          />
+        </section>
       </div>
     </div>
   );
@@ -319,6 +372,20 @@ function RecurringEditor({
   const entries = note.entries ?? [];
   const [showAll, setShowAll] = useState(false);
   const [focusId, setFocusId] = useState<string | null>(null);
+  // A 1:1 is always the same two people, so its entries don't ask who was there.
+  const oneToOne = /^1:1\b/.test(note.title.trim()) || (note.people?.length ?? 0) === 1;
+  /** The entry you clicked into: only it shows its bin and lets you change its date. */
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!selectedId) return;
+    // Clicking anywhere else lets it go (but not the formatting bars, which act on it).
+    const away = (e: MouseEvent) => {
+      const t = e.target as Element;
+      if (!t.closest?.('.entry, .fmt-bar, .fmt-float, .fmt-menu, .people-pop, .datepicker')) setSelectedId(null);
+    };
+    window.addEventListener('mousedown', away);
+    return () => window.removeEventListener('mousedown', away);
+  }, [selectedId]);
   const today = todayKey();
   const tags = tagsOf(note);
 
@@ -327,7 +394,10 @@ function RecurringEditor({
     // Today's entry already started and empty: go to it rather than adding another.
     const existing = entries.find((e) => e.date === today && !e.body.trim());
     if (existing) return setFocusId(existing.id);
-    const e = newEntry();
+    // Who's here starts as whoever was there last time (people change, so not the note's own list).
+    // A 1:1 is always the same two of you, so its entries stay without people.
+    const last = entries.find((x) => x.people?.length)?.people ?? note.people;
+    const e = { ...newEntry(), ...(!oneToOne && last?.length ? { people: [...last] } : {}) };
     setEntries([e, ...entries]);
     setFocusId(e.id);
   };
@@ -336,14 +406,17 @@ function RecurringEditor({
   const lastTimeId = entries.find((e) => e.date < today)?.id;
 
   return (
-    <div className="editor-inner">
+    <div className={autoFocus ? 'editor-inner recurring fresh' : 'editor-inner recurring'}>
       <div className="editor-bar">
-        <span className="editor-meta">
-          {entries.length} {entries.length === 1 ? 'entry' : 'entries'}
+        <FormatBar />
+        <span className="editor-actions">
+          <span className="editor-meta">
+            {entries.length} {entries.length === 1 ? 'entry' : 'entries'}
+          </span>
+          <button type="button" className="icon-btn" title="Delete recurring note and all its entries" onClick={onDelete}>
+            <Icon.Trash />
+          </button>
         </span>
-        <button type="button" className="icon-btn" title="Delete recurring note and all its entries" onClick={onDelete}>
-          <Icon.Trash />
-        </button>
       </div>
       <div className="editor-scroll">
         <input
@@ -359,54 +432,72 @@ function RecurringEditor({
             }
           }}
         />
-        <Participants
-          value={note.people ?? []}
-          data={data}
-          setData={setData}
-          label="With"
-          onChange={(people) => {
-            // A new recurring note with one person and no name yet is a 1:1 with them.
-            const one = people.length === 1 && !note.title.trim() ? personFor(data.people, people[0]) : undefined;
-            onChange(one ? { people, title: `1:1 with ${one.name}` } : { people });
-          }}
-        />
-        <div className="recur-bar">
-          {tags.map((t) => (
-            <span key={t} className="tag" style={tagStyle(t)}>
-              #{t}
-            </span>
-          ))}
-          <span className="grow" />
-          <button type="button" className="btn" onClick={addEntry}>
-            <Icon.Plus width={14} height={14} /> New entry
-          </button>
-        </div>
+        {/* A 1:1's person is the note, so it stays editable. A group meeting's own meetings say who came:
+            once they do, the top just sums up who usually comes, and changes when they do. */}
+        {oneToOne || !hasMeetingPeople(note) ? (
+          <Participants
+            value={note.people ?? []}
+            data={data}
+            setData={setData}
+            label="With"
+            onChange={(people) => {
+              // A new recurring note with one person and no name yet is a 1:1 with them.
+              const one = people.length === 1 && !note.title.trim() ? personFor(data.people, people[0]) : undefined;
+              onChange(one ? { people, title: `1:1 with ${one.name}` } : { people });
+            }}
+          />
+        ) : (
+          <Regulars handles={regularsOf(note)} data={data} />
+        )}
+        {tags.length > 0 && (
+          <div className="recur-bar">
+            {tags.map((t) => (
+              <span key={t} className="tag" style={tagStyle(t)}>
+                #{t}
+              </span>
+            ))}
+          </div>
+        )}
 
         {actions}
-        <div className="entries">
-          {visible.map((e, i) => (
-            <EntryBlock
-              key={e.id}
-              entry={e}
-              data={data}
-              setData={setData}
-              // Last time: the nearest earlier entry with people; else the note's regulars.
-              lastTimePeople={entries.slice(entries.indexOf(e) + 1).find((x) => x.people?.length)?.people ?? note.people}
-              noteTitle={note.title}
-              latest={i === 0}
-              lastTime={e.id === lastTimeId}
-              focus={focusId === e.id}
-              onChange={(p) => setEntries(entries.map((x) => (x.id === e.id ? { ...x, ...p } : x)))}
-              onDelete={() => onDeleteEntry(e)}
-            />
-          ))}
-          {entries.length > SHOWN && (
-            <button type="button" className="show-earlier" onClick={() => setShowAll((s) => !s)}>
-              {showAll ? 'Show fewer' : `Show ${entries.length - SHOWN} earlier ${entries.length - SHOWN === 1 ? 'entry' : 'entries'}`}
+        {/* Actions and Meetings each sit on their own white sheet; "New entry" sits with the meetings it makes. */}
+        <section className="meetings-sheet">
+          <div className="entries-divider">
+            <h3>Meetings</h3>
+            {entries.length > 0 && <span className="note-actions-count">{entries.length}</span>}
+            <i />
+            <button type="button" className="entries-new" onClick={addEntry}>
+              <Icon.Plus width={13} height={13} /> New entry
             </button>
-          )}
-          {!entries.length && <p className="empty small">No entries yet. Add one for today.</p>}
-        </div>
+          </div>
+          <div className="entries">
+            {visible.map((e, i) => (
+              <EntryBlock
+                key={e.id}
+                entry={e}
+                data={data}
+                setData={setData}
+                // Last time: the nearest earlier entry with people; else the note's regulars.
+                lastTimePeople={entries.slice(entries.indexOf(e) + 1).find((x) => x.people?.length)?.people ?? note.people}
+                noteTitle={note.title}
+                latest={i === 0}
+                lastTime={e.id === lastTimeId}
+                focus={focusId === e.id}
+                selected={selectedId === e.id}
+                oneToOne={oneToOne}
+                onSelect={() => setSelectedId(e.id)}
+                onChange={(p) => setEntries(entries.map((x) => (x.id === e.id ? { ...x, ...p } : x)))}
+                onDelete={() => onDeleteEntry(e)}
+              />
+            ))}
+            {entries.length > SHOWN && (
+              <button type="button" className="show-earlier" onClick={() => setShowAll((s) => !s)}>
+                {showAll ? 'Show fewer' : `Show ${entries.length - SHOWN} earlier ${entries.length - SHOWN === 1 ? 'entry' : 'entries'}`}
+              </button>
+            )}
+            {!entries.length && <p className="empty small">No entries yet. Add one for today.</p>}
+          </div>
+        </section>
       </div>
     </div>
   );
@@ -421,6 +512,9 @@ function EntryBlock({
   latest,
   lastTime,
   focus,
+  selected,
+  onSelect,
+  oneToOne,
   onChange,
   onDelete,
 }: {
@@ -433,33 +527,58 @@ function EntryBlock({
   latest: boolean;
   lastTime: boolean;
   focus: boolean;
+  selected: boolean;
+  onSelect: () => void;
+  /** A 1:1: no "+ People" (anyone already added still shows). */
+  oneToOne: boolean;
   onChange: (p: Partial<Entry>) => void;
   onDelete: () => void;
 }) {
   const addPersonNamed = useAddPerson(data, setData);
   const ref = useRef<MarkdownEditorHandle>(null);
   const [picking, setPicking] = useState(false);
+  const wasSelected = useRef(false);
+  useEffect(() => {
+    if (!selected) setPicking(false);
+  }, [selected]);
   useEffect(() => {
     if (focus) ref.current?.focus();
   }, [focus]);
-  const long = new Date(`${entry.date}T12:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  // "Fri 20 Nov": the weekday first and quieter, like a calendar (the year only when it isn't this year).
+  const day = new Date(`${entry.date}T12:00`);
+  const thisYear = day.getFullYear() === new Date().getFullYear();
+  const date = day.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(thisYear ? {} : { year: 'numeric' }) });
+  const weekday = day.toLocaleDateString('en-GB', { weekday: 'short' });
+  const full = day.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
   return (
-    <section className={latest ? 'entry latest' : 'entry'}>
+    <section className={`entry${latest ? ' latest' : ''}${selected ? ' selected' : ''}`} onMouseDown={onSelect} onFocus={onSelect}>
       <header className="entry-head">
-        <button type="button" className="entry-date" title="Change date" onMouseDown={(e) => e.stopPropagation()} onClick={() => setPicking((p) => !p)}>
-          {long}
+        <button
+          type="button"
+          className="entry-date"
+          title={selected ? `${full} · Change date` : full}
+          aria-label={full}
+          onMouseDown={(e) => {
+            // The first click just picks the entry; once it's picked, the date opens the calendar.
+            e.stopPropagation();
+            wasSelected.current = selected;
+            onSelect();
+          }}
+          onClick={() => wasSelected.current && setPicking((p) => !p)}
+        >
+          <span className="entry-weekday">{weekday}</span> {date}
         </button>
         {entry.date === todayKey() && <span className="entry-pill">Today</span>}
         {lastTime && <span className="entry-pill quiet">Last time</span>}
         {entry.date > todayKey() && <span className="entry-pill quiet">Upcoming</span>}
         <span className="grow" />
+        {(!oneToOne || (entry.people?.length ?? 0) > 0) && <ParticipantsChip value={entry.people ?? []} data={data} setData={setData} onChange={(people) => onChange({ people })} lastTime={lastTimePeople} label="Who's here" />}
         <button type="button" className="icon-btn sm entry-delete" title="Delete entry" onClick={onDelete}>
           <Icon.Trash width={14} height={14} />
         </button>
         {picking && <DatePicker value={entry.date} onPick={(d) => d && onChange({ date: d })} onClose={() => setPicking(false)} />}
       </header>
-      <Participants value={entry.people ?? []} data={data} setData={setData} onChange={(people) => onChange({ people })} lastTime={lastTimePeople} label="Who's here" />
       <MarkdownEditor
         ref={ref}
         className="entry-body"
@@ -483,12 +602,13 @@ function NoteActions({ note, data, setData }: { note: Note; data: Data; setData:
     <section className="note-actions">
       <h3 className="note-actions-head">
         Actions
+        {open > 0 && <span className="note-actions-count">{open} open</span>}
+        <span className="grow" />
         {tag && (
           <span className="tag" style={tagStyle(tag)}>
             #{tag}
           </span>
         )}
-        {open > 0 && <span className="section-count">{open}</span>}
       </h3>
       {tag ? (
         <TodosView key={tag} scope={{ kind: 'note', tag }} data={data} setData={setData} embedded />
@@ -509,4 +629,34 @@ function useAddPerson(data: Data, setData: Dispatch<SetStateAction<Data>>) {
     setData(next);
     return person.handle;
   };
+}
+
+/** Who usually comes to a group meeting: faces that fan out on hover (each says its name), then their names. */
+function Regulars({ handles, data }: { handles: string[]; data: Data }) {
+  const names = handles.map((h) => personFor(data.people, h)?.name ?? h);
+  const shown = names.length <= 4 ? names.join(', ').replace(/, ([^,]*)$/, ' and $1') : `${names.slice(0, 3).join(', ')} and ${names.length - 3} more`;
+  return (
+    <div className="regulars">
+      <span className="regulars-label">Regulars</span>
+      {handles.length > 0 && (
+        <span className="people-stack" aria-hidden="true">
+          {handles.map((h, i) => (
+            <i key={h} data-name={names[i]} style={{ background: personColor(h), zIndex: 50 - i }}>
+              {initials(names[i])}
+            </i>
+          ))}
+        </span>
+      )}
+      <span className="regulars-names" aria-label={`Regulars: ${names.join(', ')}`}>
+        {handles.length ? shown : 'No one yet'}
+      </span>
+      <span
+        className="regulars-info"
+        tabIndex={0}
+        title={`Who usually comes: anyone at ${REGULAR_MIN} or more of the last ${REGULAR_WINDOW} meetings.\nTo change who was at a meeting, use the faces on that meeting.`}
+      >
+        i
+      </span>
+    </div>
+  );
 }

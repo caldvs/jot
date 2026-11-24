@@ -9,6 +9,7 @@ import { useOfferUndo } from './Undo';
 import { useData, type SyncState } from './useData';
 import { TodosView, type TodoScope } from './TodosView';
 import { TrashView } from './TrashView';
+import { ImageDrop } from './ImageDrop';
 
 export type View = { kind: 'todos'; scope: TodoScope } | { kind: 'notes'; tag?: string } | { kind: 'people' } | { kind: 'trash' };
 
@@ -121,6 +122,7 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
           <NotesView key={view.tag ?? ''} tag={view.tag} data={data} setData={setData} />
         )}
       </main>
+      <ImageDrop />
     </div>
   );
 }

@@ -286,3 +286,61 @@ export function PeopleView({ data, setData }: { data: Data; setData: Dispatch<Se
     </div>
   );
 }
+
+/**
+ * Who was there, small enough to sit on a recurring note's date line: overlapping initials,
+ * or "+ People" when nobody's added. Click to change them in a little panel.
+ */
+export function ParticipantsChip(props: Parameters<typeof Participants>[0]) {
+  const { value, data } = props;
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    window.addEventListener('mousedown', close);
+    window.addEventListener('keydown', esc);
+    return () => {
+      window.removeEventListener('mousedown', close);
+      window.removeEventListener('keydown', esc);
+    };
+  }, [open]);
+  const names = value.map((h) => personFor(data.people, h)?.name ?? h);
+  return (
+    <span className="people-chip" ref={box}>
+      <button
+        type="button"
+        className={value.length ? 'people-chip-btn' : 'people-chip-btn empty'}
+        title={value.length ? undefined : 'Add who was there'}
+        aria-label={value.length ? `${names.join(', ')}. Change who was there` : undefined}
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+      >
+        {value.length ? (
+          <span className="people-stack">
+            {value.slice(0, 5).map((h, i) => (
+              <i key={h} data-name={names[i]} style={{ background: personColor(h), zIndex: 10 - i }}>
+                {initials(names[i])}
+              </i>
+            ))}
+            {value.length > 5 && (
+              <i className="more" data-name={names.slice(5).join(', ')}>
+                +{value.length - 5}
+              </i>
+            )}
+          </span>
+        ) : (
+          <>
+            <Icon.Plus width={11} height={11} /> People
+          </>
+        )}
+      </button>
+      {open && (
+        <span className="people-pop">
+          <Participants {...props} />
+        </span>
+      )}
+    </span>
+  );
+}

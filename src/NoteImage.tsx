@@ -52,10 +52,10 @@ function Lightbox({ url, alt, onClose }: { url: string; alt: string; onClose: ()
 }
 
 /** One picture in a note. Click to see it large, over the window. */
-export function NoteImage({ src, alt, onRemove }: { src: string; alt: string; onRemove: () => void }) {
+/** An image's URL to show: web images as they are, the folder's own read once and kept. */
+function useImageUrl(src: string): { url: string | null; failed: boolean; setFailed: (f: boolean) => void } {
   const [url, setUrl] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
-  const [big, setBig] = useState(false);
   const local = !/^[a-z]+:/i.test(src);
   useEffect(() => {
     if (!local) return setUrl(src);
@@ -73,6 +73,34 @@ export function NoteImage({ src, alt, onRemove }: { src: string; alt: string; on
       live = false;
     };
   }, [src, local]);
+  return { url, failed, setFailed };
+}
+
+/** The first picture in some note text, if any: `attachments/x.png`. */
+export function firstImage(text: string): string | null {
+  for (const line of text.split('\n')) {
+    const m = IMAGE_LINE.exec(line);
+    if (m) {
+      try {
+        return decodeURI(m[2]);
+      } catch {
+        return m[2];
+      }
+    }
+  }
+  return null;
+}
+
+/** A small preview of a note's first picture, for the notes list. */
+export function NoteThumb({ src }: { src: string }) {
+  const { url, failed, setFailed } = useImageUrl(src);
+  if (failed) return null;
+  return <span className="note-card-thumb">{url && <img src={url} alt="" draggable={false} onError={() => setFailed(true)} />}</span>;
+}
+
+export function NoteImage({ src, alt, onRemove }: { src: string; alt: string; onRemove: () => void }) {
+  const { url, failed, setFailed } = useImageUrl(src);
+  const [big, setBig] = useState(false);
   const name = src.split('/').pop();
   return (
     <figure className="note-image">

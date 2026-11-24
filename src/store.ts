@@ -198,14 +198,21 @@ export const todoTags = (t: Todo) => [...new Set([...t.title.matchAll(/(?:^|\s)#
 export const plainTitle = (title: string) =>
   title
     .replace(/(^|\s)#(?=[\p{L}\d/_-]*\p{L})[\p{L}\d][\p{L}\d/_-]*/gu, '')
-    .replace(/(^|\s)!{1,2}(?=\s|$)/g, '')
+    .replace(/(^|\s)(?:!{1,2}|\?)(?=\s|$)/g, '')
     .replace(/\s+/g, ' ')
     .trim();
 
-/** A standalone `!!` is urgent (2), `!` is high (1), otherwise normal (0). */
-export function priorityOf(t: Todo): 0 | 1 | 2 {
+export type Priority = -1 | 0 | 1 | 2;
+/** A standalone `!!` is urgent (2), `!` is high (1), `?` is low (-1), otherwise normal (0). */
+export function priorityOf(t: Todo): Priority {
   const words = t.title.split(/\s+/);
-  return words.includes('!!') ? 2 : words.includes('!') ? 1 : 0;
+  return words.includes('!!') ? 2 : words.includes('!') ? 1 : words.includes('?') ? -1 : 0;
+}
+/** The title with its priority marker swapped for another (none for normal). */
+export function withPriority(title: string, p: Priority) {
+  const bare = title.replace(/(^|\s)(?:!{1,2}|\?)(?=\s|$)/g, '$1').replace(/\s+/g, ' ').trim();
+  const mark = { [-1]: '?', 0: '', 1: '!', 2: '!!' }[p];
+  return mark ? `${bare} ${mark}` : bare;
 }
 
 /** Sets a tag chip's colour: `<span className="tag" style={tagStyle(t)}>`. Every chip in the app is styled by `.tag`. */

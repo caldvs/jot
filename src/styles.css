@@ -83,16 +83,17 @@ input, textarea { border: 0; outline: 0; background: transparent; }
 .search input { flex: 1; min-width: 0; font-size: 13px; color: var(--ink); }
 
 .nav-scroll { flex: 1; overflow-y: auto; margin: 0 -4px; padding: 0 4px; }
-.group { padding-bottom: 14px; }
+.group { padding-bottom: 10px; }
 .group-label { padding: 0 10px 4px; font-size: 11.5px; font-weight: 600; color: var(--faint); }
 .nav {
   display: flex;
   align-items: center;
   gap: 9px;
   width: 100%;
-  height: 30px;
+  height: 27px;
   padding: 0 10px 0 8px;
-  border-radius: 8px;
+  border-radius: 7px;
+  font-size: 13.5px;
   text-align: left;
   font-weight: 500;
   transition: background 0.1s;
@@ -118,6 +119,8 @@ input, textarea { border: 0; outline: 0; background: transparent; }
 }
 .page { flex: 1; overflow-y: auto; padding: 56px 64px 80px; }
 .page > * { max-width: 720px; margin-left: auto; margin-right: auto; }
+/* To-Dos and the Logbook use the width: one clear line per to-do, details on the right. */
+.page.wide > * { max-width: 980px; }
 .page-head { display: flex; align-items: center; gap: 12px; margin-bottom: 22px; }
 .page-icon { display: grid; place-items: center; }
 .page-head h1, .title-input { margin: 0; flex: 1; min-width: 0; font-size: 28px; font-weight: 700; letter-spacing: -0.02em; }
@@ -189,10 +192,9 @@ input, textarea { border: 0; outline: 0; background: transparent; }
 .todo.done .todo-title { color: var(--faint); text-decoration: line-through; text-decoration-color: rgb(0 0 0 / 0.25); }
 .todo-edit { flex: 1; font-size: 15px; padding: 6px 8px; margin: 0 -8px; border-radius: 6px; background: #fff; box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.12), 0 0 0 3.5px rgb(0 122 255 / 0.2); }
 .todo-meta { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--quiet); }
-.todo:hover .todo-meta { display: none; }
 .due { font-weight: 500; }
 .red { color: var(--red); }
-.todo-actions { display: none; align-items: center; gap: 2px; }
+.todo-actions { display: none; align-items: center; gap: 2px; position: absolute; right: 4px; top: 50%; transform: translateY(-50%); padding-left: 22px; background: linear-gradient(to right, rgb(247 247 248 / 0), #f7f7f8 20px); border-radius: 0 9px 9px 0; }
 .todo:hover .todo-actions { display: flex; }
 .todo:has(.todo-edit) .todo-actions, .todo:has(.todo-edit) .todo-meta { display: none; }
 
@@ -207,9 +209,9 @@ input, textarea { border: 0; outline: 0; background: transparent; }
 .note-list-scroll { flex: 1; overflow-y: auto; padding: 0 8px 12px; }
 .note-card {
   display: grid;
-  gap: 3px;
+  gap: 2px;
   width: 100%;
-  padding: 11px 12px;
+  padding: 9px 12px 10px;
   border-radius: 10px;
   text-align: left;
   position: relative;
@@ -218,19 +220,23 @@ input, textarea { border: 0; outline: 0; background: transparent; }
 .note-card:hover { background: var(--hover); }
 .note-card.on { background: var(--tint); }
 .note-card:hover::before, .note-card.on::before, .note-card:hover + .note-card::before, .note-card.on + .note-card::before { opacity: 0; }
-.note-card-title { font-weight: 600; font-size: 14.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.note-card-snippet { color: var(--quiet); font-size: 13px; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.note-card-date { color: var(--faint); font-size: 12px; margin-top: 2px; }
+.note-card-title { font-weight: 600; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.note-card-snippet { color: var(--quiet); font-size: 12.5px; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.note-card-date { color: var(--faint); font-size: 11px; margin-top: 2px; }
+.note-card-snippet:empty { display: none; }
+/* The note's first picture, small, like Bear's list. */
+.note-card-thumb { display: block; width: 96px; height: 60px; margin: 5px 0 1px; border-radius: 7px; overflow: hidden; background: var(--hover); box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 0.08); }
+.note-card-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
 
 .editor { flex: 1; min-width: 0; display: flex; }
 .editor-inner { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 .editor-bar { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px 0 28px; }
 .editor-meta { font-size: 12px; color: var(--faint); }
 .editor-scroll { flex: 1; overflow-y: auto; padding: 24px 64px 80px; }
-.editor-scroll > * { display: block; width: 100%; max-width: 680px; margin-left: auto; margin-right: auto; }
-.note-title { font-size: 30px; font-weight: 700; letter-spacing: -0.022em; padding: 0; }
+.editor-scroll > * { display: block; width: 100%; max-width: 620px; margin-left: auto; margin-right: auto; }
+.note-title { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; padding: 0; }
 .tags { display: flex !important; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
-.note-body { resize: none; overflow: hidden; margin-top: 16px; min-height: 300px; font-size: 16px; line-height: 1.65; color: var(--ink-2); }
+.note-body { resize: none; overflow: hidden; margin-top: 16px; min-height: 300px; font-size: 15px; line-height: 1.6; color: var(--ink-2); }
 .editor-empty { flex: 1; display: grid; place-content: center; justify-items: center; gap: 12px; color: var(--faint); }
 .editor-empty p { margin: 0; }
 .editor-empty svg { opacity: 0.6; }
@@ -280,7 +286,6 @@ html.native .lights { height: 32px; }
 /* ---- Date popover ---- */
 .todo.picking { background: rgb(0 0 0 / 0.03); z-index: 5; }
 .todo.picking .todo-actions { display: flex; }
-.todo.picking .todo-meta { display: none; }
 .datepicker {
   position: absolute;
   top: calc(100% + 4px);
@@ -312,18 +317,18 @@ html.native .lights { height: 32px; }
 .dp-clear:hover { background: rgb(255 59 48 / 0.08); }
 .done-at { font-variant-numeric: tabular-nums; color: var(--faint); font-weight: 500; }
 /* In the Logbook the timestamp stays put on hover (done rows have no actions). */
-.todo.done:hover .todo-meta { display: flex; }
 
-/* ---- Priority: ! high (yellow), !! urgent (red) ---- */
-.todo.high { background: rgb(255 204 0 / 0.16); }
-.todo.high:hover, .todo.high.picking { background: rgb(255 204 0 / 0.24); }
-.todo.urgent { background: rgb(255 59 48 / 0.11); }
-.todo.urgent:hover, .todo.urgent.picking { background: rgb(255 59 48 / 0.17); }
+/* ---- Priority: a chevron in its own column (⌃⌃ urgent, ⌃ high, ⌄ low); normal shows one only on hover ---- */
+.prio { flex: none; display: grid; place-items: center; width: 20px; height: 22px; margin: 0 -4px 0 -2px; border-radius: 5px; }
+.prio svg { fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.prio.p2 svg { stroke: var(--red); }
+.prio.p1 svg { stroke: var(--orange); }
+.prio.plow svg { stroke: #5ac8fa; }
+.prio.p0 .ghost { stroke: var(--faint); opacity: 0; transition: opacity 0.12s; }
+.todo:hover .prio.p0 .ghost { opacity: 0.6; }
+.prio:hover { background: var(--hover); }
+.todo.done .prio svg { opacity: 0.45; }
 .todo.urgent .todo-title { font-weight: 600; }
-.todo.high:not(.done) .box { border-color: #e0a800; }
-.todo.urgent:not(.done) .box { border-color: var(--red); }
-/* Shaded rows sit a hair apart so neighbours read as separate items. */
-.todo.high + .todo.high, .todo.urgent + .todo.urgent, .todo.urgent + .todo.high { margin-top: 3px; }
 
 /* ---- Tag filter bar (To-Dos, Logbook) ---- */
 .filters { display: flex; flex-wrap: wrap; gap: 6px; margin-top: -4px; margin-bottom: 20px; }
@@ -347,9 +352,6 @@ html.native .lights { height: 32px; }
 .filter.on i { background: #fff; }
 .filter.on .filter-count { color: rgb(255 255 255 / 0.75); }
 .page-head + .filters { margin-top: -6px; }
-/* Completed to-dos keep their priority shading, a little softer. */
-.todo.done.high { background: rgb(255 204 0 / 0.11); }
-.todo.done.urgent { background: rgb(255 59 48 / 0.07); }
 
 /* ---- Age: to-dos left open a long time ---- */
 .age { display: inline-flex; align-items: center; gap: 3px; height: 20px; padding: 0 7px; border-radius: 999px; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -447,12 +449,8 @@ html.native .lights { height: 32px; }
 .note-actions .add { margin-bottom: 4px; }
 
 /* ---- Ticked to-dos fade out together (FADE_MS, at the end of LINGER_MS in TodosView) ---- */
-.todo.leaving { overflow: hidden; animation: todo-leave 0.6s ease-in forwards; }
-@keyframes todo-leave {
-  0% { opacity: 1; max-height: 80px; }
-  65% { opacity: 0; max-height: 80px; }
-  100% { opacity: 0; max-height: 0; padding-top: 0; padding-bottom: 0; margin-top: 0; margin-bottom: 0; }
-}
+.todo.leaving { overflow: hidden; pointer-events: none; }
+/* The fade and close itself runs from script (useCollapse in TodosView). */
 
 /* ---- Sidebar foot: the Jot folder and importing ---- */
 .sidebar-foot { display: flex; flex-direction: column; gap: 6px; padding: 8px 4px 0; border-top: 0.5px solid rgb(0 0 0 / 0.06); }
@@ -596,3 +594,307 @@ html.native .lights { height: 32px; }
 .lightbox img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 12px; box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.1), 0 24px 60px rgb(30 40 80 / 0.25); animation: lightbox-img 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.1); }
 @keyframes lightbox-in { from { opacity: 0; } }
 @keyframes lightbox-img { from { transform: scale(0.94); opacity: 0.6; } }
+
+/* ---- Formatting: the bar across the top of a note, and the one over selected text (FormatBar.tsx) ---- */
+.editor-bar { gap: 12px; padding: 10px 14px 8px 20px; border-bottom: 0.5px solid var(--hair); }
+.editor-actions .editor-meta { margin-right: 6px; }
+.fmt-bar { display: flex; align-items: center; gap: 1px; min-width: 0; }
+.fmt-btn { display: inline-grid; place-items: center; min-width: 28px; height: 28px; padding: 0 5px; border-radius: 7px; color: var(--ink-2); font-size: 14px; line-height: 1; }
+.fmt-btn:hover { background: var(--hover); }
+.fmt-btn.on { background: var(--tint); color: var(--blue); }
+.fmt-btn svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.fmt-btn b, .fmt-btn i, .fmt-btn u, .fmt-btn s { font-family: ui-serif, Georgia, serif; font-size: 15px; }
+.fmt-btn b { font-family: inherit; font-weight: 700; }
+.fmt-hash { font-weight: 600; color: var(--quiet); }
+.fmt-sep { flex: none; width: 0.5px; height: 18px; margin: 0 6px; background: var(--hair); }
+.fmt-style { position: relative; }
+.fmt-style-btn { display: inline-flex; align-items: center; gap: 6px; height: 28px; min-width: 112px; padding: 0 8px 0 10px; border-radius: 7px; background: #fff; box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.12), 0 1px 1px rgb(0 0 0 / 0.03); font-size: 13px; color: var(--ink); }
+.fmt-style-btn svg { margin-left: auto; fill: none; stroke: currentColor; stroke-width: 1.8; opacity: 0.55; }
+.fmt-aa { color: var(--faint); font-size: 11px; font-weight: 600; }
+.fmt-menu { position: absolute; z-index: 50; top: calc(100% + 6px); left: 0; display: grid; min-width: 190px; padding: 5px; border-radius: 10px; background: rgb(255 255 255 / 0.97); box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.12), 0 12px 32px rgb(30 40 80 / 0.16); }
+.fmt-menu-item { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 6px; text-align: left; color: var(--ink); }
+.fmt-menu-item:hover { background: var(--hover); }
+.fmt-menu-item.on { background: var(--tint); color: var(--blue); }
+.fmt-menu-item kbd { margin-left: auto; font: inherit; font-size: 11.5px; color: var(--faint); }
+.fmt-menu-item.s-title span { font-size: 18px; font-weight: 700; }
+.fmt-menu-item.s-heading span { font-size: 15.5px; font-weight: 700; }
+.fmt-menu-item.s-subheading span { font-size: 14px; font-weight: 700; }
+.fmt-menu-item.s-quote span { color: var(--quiet); border-left: 2px solid var(--hair); padding-left: 8px; }
+.fmt-menu-item.s-code span { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
+.fmt-float { position: fixed; z-index: 120; display: flex; align-items: center; gap: 1px; padding: 4px; border-radius: 10px; background: rgb(255 255 255 / 0.97); box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.12), 0 10px 30px rgb(30 40 80 / 0.16); animation: fmt-in 0.12s ease-out; }
+.fmt-float .fmt-style-btn { min-width: 96px; background: var(--fill); box-shadow: none; }
+@keyframes fmt-in { from { opacity: 0; transform: translateY(3px); } }
+.md-hl { background: #ffe58f; border-radius: 2px; box-shadow: 0 0 0 1px #ffe58f; }
+.md-u { text-decoration: underline; text-underline-offset: 2px; }
+
+/* ---- Blocks: a handle in the margin to move a line, list item or section (blockDrag.ts) ---- */
+.md-editor .cm-editor { overflow: visible; }
+.blk-handle { position: absolute; z-index: 5; display: flex; gap: 1px; opacity: 0; pointer-events: none; transition: opacity 0.12s; }
+.blk-handle.on { opacity: 1; pointer-events: auto; }
+.blk-handle button { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 5px; color: var(--faint); }
+.blk-handle button:hover { background: var(--hover); color: var(--ink-2); }
+.blk-grip { cursor: grab; }
+.blk-handle.dragging .blk-grip { background: var(--hover); color: var(--ink-2); }
+.blk-drop { position: absolute; z-index: 6; height: 2px; border-radius: 2px; background: var(--blue); display: none; pointer-events: none; }
+.blk-drop.on { display: block; }
+.blk-drop::before { content: ''; position: absolute; left: -6px; top: -3px; width: 8px; height: 8px; border-radius: 50%; border: 2px solid var(--blue); background: #fff; }
+.cm-line.blk-src { opacity: 0.3; }
+.blk-ghost {
+  position: fixed; z-index: 300; pointer-events: none; max-width: 360px; padding: 6px 12px; border-radius: 8px;
+  background: #fff; color: var(--ink); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.1), 0 12px 28px rgb(30 40 80 / 0.18); transform: rotate(-0.8deg);
+}
+.blk-ghost[data-more]::after { content: attr(data-more); margin-left: 8px; color: var(--faint); font-size: 12px; }
+body.blk-moving, body.blk-moving * { cursor: grabbing !important; user-select: none; }
+.md-editor.note-body, .md-editor.entry-body { overflow: visible; }
+/* A narrow note: the bar keeps to one line. Word count goes, Make recurring becomes just its icon. */
+.editor-inner { container-type: inline-size; }
+.editor-bar { flex-wrap: nowrap; }
+.fmt-bar { flex: 1 1 auto; overflow: hidden; }
+.editor-actions { flex: none; white-space: nowrap; }
+@container (max-width: 620px) {
+  .editor-actions .editor-meta { display: none; }
+  .editor-actions .text-btn { font-size: 0; gap: 0; }
+  .fmt-style-btn { min-width: 0; }
+}
+/* The editor's own cursor and selection (drawSelection in MarkdownEditor). */
+.md-editor .cm-cursor { border-left: 2px solid var(--blue); margin-left: -1px; }
+.md-editor .cm-selectionBackground { background: rgb(0 122 255 / 0.12) !important; }
+.md-editor .cm-focused .cm-selectionBackground, .md-editor .cm-editor.cm-focused .cm-selectionBackground { background: rgb(0 122 255 / 0.22) !important; }
+
+/* ---- A recurring note's entries: the date leads (mockups/entry-hierarchy.html, option A) ---- */
+.entry { padding: 18px 0 16px; }
+.entry-head { gap: 10px; margin-bottom: 8px; }
+.entry-date { font-size: 19px; font-weight: 700; letter-spacing: -0.01em; color: var(--ink); }
+.entry:not(.latest) .entry-date { color: var(--ink-2); font-weight: 700; }
+.entry-weekday { margin-right: 2px; font-weight: 500; color: var(--quiet); }
+/* Keep the date on one line; on a narrow window the weekday goes first. */
+.entry-date { white-space: nowrap; flex: none; text-align: left; }
+.entry-head .entry-pill { white-space: nowrap; flex: none; }
+.entry-head .people-chip { flex: none; }
+@container (max-width: 440px) { .entry-weekday, .entry-head .entry-pill.quiet { display: none; } }
+/* Headings written inside an entry organise it, so they stay under the date: bold labels at text size. */
+.entry-body .md-h { font-size: 1em !important; font-weight: 650; padding-top: 0.5em; line-height: inherit; color: var(--ink); }
+.entry-body .cm-line.md-h:first-child { padding-top: 0; }
+
+/* Who was there, on the date line */
+.people-chip { position: relative; display: inline-flex; }
+.people-chip-btn { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 4px; border-radius: 999px; }
+.people-chip-btn:hover { background: var(--hover); }
+.people-chip-btn.empty { padding: 0 9px; border: 1px dashed rgb(0 0 0 / 0.2); color: var(--quiet); font-size: 12.5px; }
+.people-chip-btn.empty:hover { border-color: var(--blue); color: var(--blue); background: none; }
+.people-stack { display: inline-flex; }
+.people-stack i { position: relative; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; color: #fff; font-style: normal; font-size: 9.5px; font-weight: 700; box-shadow: 0 0 0 2px #fff; }
+.people-stack i + i { margin-left: -6px; }
+.people-stack i.more { background: #c7c7cc; }
+.people-pop { position: absolute; z-index: 40; top: calc(100% + 6px); right: 0; width: max-content; max-width: 360px; padding: 10px 12px; border-radius: 12px; background: rgb(255 255 255 / 0.97); box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.12), 0 12px 32px rgb(30 40 80 / 0.16); }
+.people-pop .participants { margin: 0; }
+
+/* ---- Dropping pictures in (ImageDrop) ---- */
+.drop-zone { position: fixed; z-index: 40; pointer-events: none; border-radius: 12px; border: 1.5px dashed rgb(0 122 255 / 0.55); background: rgb(0 122 255 / 0.045); animation: drop-in 0.12s ease-out; }
+.drop-zone.no { border-color: rgb(0 0 0 / 0.18); background: rgb(0 0 0 / 0.02); display: grid; place-items: center; }
+.drop-zone.no span { color: var(--quiet); font-size: 13px; font-weight: 600; background: rgb(255 255 255 / 0.9); padding: 6px 12px; border-radius: 999px; box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.08); }
+@keyframes drop-in { from { opacity: 0; } }
+/* The landing line at the cursor: its own row in the text, so what's below moves down to make room. */
+.drop-land { display: inline-block; position: relative; width: 100%; height: 30px; vertical-align: top; pointer-events: none; font-size: 0; }
+.drop-land::before { content: ''; position: absolute; left: 0; right: 0; top: 14px; height: 2.5px; border-radius: 2px; background: var(--blue); box-shadow: 0 0 0 3px rgb(0 122 255 / 0.14); }
+.drop-land::after { content: ''; position: absolute; left: -9px; top: 10px; width: 10px; height: 10px; border-radius: 50%; background: #fff; box-shadow: inset 0 0 0 2.5px var(--blue); }
+.drop-land span { position: absolute; left: 50%; top: 3px; transform: translateX(-50%); background: var(--blue); color: #fff; font: 600 11.5px/1.4 -apple-system, BlinkMacSystemFont, system-ui, sans-serif; letter-spacing: 0; padding: 3px 9px; border-radius: 999px; white-space: nowrap; box-shadow: 0 4px 12px rgb(0 122 255 / 0.3); }
+.md-image { transition: box-shadow 0.5s ease, border-radius 0.5s; border-radius: 10px; }
+.md-image.just-added { box-shadow: 0 0 0 2.5px rgb(0 122 255 / 0.5); transition: none; }
+
+/* ---- Tables in notes: the markdown's rows drawn as a grid (pipes hidden) ---- */
+.md-editor .cm-line.md-tr { display: flex; align-items: stretch; border-left: 0.5px solid rgb(0 0 0 / 0.12); border-right: 0.5px solid rgb(0 0 0 / 0.12); border-bottom: 0.5px solid rgb(0 0 0 / 0.1); }
+.md-editor .cm-line.md-thead { border-top: 0.5px solid rgb(0 0 0 / 0.12); border-radius: 8px 8px 0 0; background: var(--fill); font-weight: 650; margin-top: 4px; }
+.md-editor .cm-line.md-tlast { border-radius: 0 0 8px 8px; margin-bottom: 6px; }
+.md-editor .cm-line.md-thead.md-tlast { border-radius: 8px; }
+.md-td { display: block; box-sizing: border-box; padding: 4px 10px; overflow-wrap: anywhere; }
+.md-td + .md-td, .md-tr .md-td:not(:first-child) { border-left: 0.5px solid rgb(0 0 0 / 0.08); }
+.md-editor .cm-line.md-tsep { height: 0; padding: 0; overflow: hidden; font-size: 0; line-height: 0; }
+
+/* Text that ends in a table or picture: a strip below it to click and keep writing. */
+.md-editor .cm-editor.md-ends-block { padding-bottom: 1em; cursor: text; }
+
+/* ---- Entries: hover shows the whole entry; its bin and date button only once you've clicked into it ---- */
+.entry { isolation: isolate; }
+.entry::before { content: ''; position: absolute; inset: 6px -14px 4px; border-radius: 12px; background: transparent; z-index: -1; transition: background 0.12s; pointer-events: none; }
+.entry:not(.selected):hover::before { background: rgb(0 122 255 / 0.045); box-shadow: inset 0 0 0 0.5px rgb(0 122 255 / 0.14); }
+.entry-delete { opacity: 0; pointer-events: none; }
+.entry:hover .entry-delete { opacity: 0; }
+.entry.selected .entry-delete { opacity: 1; pointer-events: auto; }
+.entry-date { cursor: default; }
+.entry-date:hover { background: none; }
+.entry.selected .entry-date:hover { background: var(--hover); }
+
+/* ---- Actions in a note: a short list, not a box (mockups/actions-area.html) ---- */
+.note-actions { background: none; border: 0; padding: 0; border-radius: 0; margin: 18px auto 8px; }
+.note-actions-head { display: flex; align-items: baseline; gap: 8px; margin: 0 0 4px; font-size: 15px; font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--ink); }
+.note-actions-head .grow { flex: 1; }
+.note-actions-count { font-size: 13px; font-weight: 600; color: var(--faint); }
+.note-actions .section { margin: 0; }
+.note-actions .todos { margin: 0; }
+.note-actions-hint { margin: 2px 0 6px; }
+/* The add line: quiet until you click it, then a white field. */
+.add.quiet { height: 32px; margin: 2px -6px 0; padding: 0 6px; gap: 10px; background: none; box-shadow: none; border-radius: 8px; }
+.add.quiet input { font-size: 14.5px; }
+.add.quiet input::placeholder { color: var(--faint); }
+.add.quiet:hover { background: rgb(0 0 0 / 0.03); }
+.add.quiet:focus-within { background: #fff; box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.1), 0 2px 8px rgb(0 0 0 / 0.05); color: var(--faint); }
+/* Meetings divider, carrying "New entry". */
+.entries-divider { display: flex; align-items: center; gap: 10px; }
+.entries-divider span { font-size: 12px; font-weight: 600; color: var(--faint); }
+.entries-divider i { flex: 1; height: 0.5px; background: var(--hair); }
+.entries-new { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 11px; border-radius: 999px; color: #9a3fc8; background: rgb(175 82 222 / 0.1); font-size: 13px; font-weight: 600; }
+.entries-new:hover { background: rgb(175 82 222 / 0.17); }
+.entries-divider + .entries { margin-top: 0; }
+.entries-divider + .entries > .entry:first-child { border-top: 0; }
+/* "Meetings" reads as a heading like "Actions", with New entry on its right where the tag sits above. */
+.entries-divider { align-items: baseline; gap: 8px; margin-top: 30px; margin-bottom: 0; }
+.entries-divider h3 { margin: 0; font-size: 15px; font-weight: 700; color: var(--ink); }
+.entries-divider i { height: 0; background: none; }
+.entries-new { align-self: center; height: 24px; padding: 0 10px 0 8px; font-size: 12.5px; background: rgb(175 82 222 / 0.09); }
+.entries-divider + .entries > .entry:first-child { padding-top: 10px; }
+
+/* Line the note up on one left edge: action tick boxes and the add line's + sit under "Actions",
+   the add line's text under the actions' text, and due days end at the tag's right edge. */
+.note-actions .todo { margin: 0 -6px 0 -8px; min-height: 34px; }
+.add.quiet { gap: 33px; }
+.note-actions { margin-top: 20px; margin-bottom: 0; }
+
+/* ---- Three clear parts in a recurring note: header, Actions, Meetings ----
+   The header ends on a rule; each section opens with its heading over a rule of its own,
+   with room above, so the parts read apart without boxes. */
+.note-actions, .entries-divider { margin-top: 34px; }
+.note-actions-head, .entries-divider { padding-bottom: 8px; border-bottom: 1px solid rgb(0 0 0 / 0.1); margin-bottom: 6px; }
+.entries-divider { align-items: center; }
+.entries-divider h3, .note-actions-head { line-height: 26px; }
+.note-actions-head { align-items: center; }
+.entries-divider + .entries > .entry:first-child { padding-top: 14px; }
+/* A one-off note's actions follow its writing: keep the same heading and rule. */
+
+/* ---- Recurring notes, option B (mockups/note-sections.html): the pane goes a shade darker and
+   Actions and Meetings each sit on a white sheet. The sheet is 14px wider each side than the text
+   column, so what's inside still lines up with the title above. ---- */
+.editor-inner.recurring .editor-scroll { background: rgb(30 40 80 / 0.03); }
+.recurring .note-actions,
+.recurring .meetings-sheet {
+  max-width: 648px;
+  background: #fff;
+  border: 0;
+  border-radius: 12px;
+  padding: 12px 14px 8px;
+  box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.07), 0 2px 6px rgb(30 40 80 / 0.05);
+}
+.recurring .note-actions { margin-top: 22px; }
+.recurring .meetings-sheet { margin-top: 12px; padding-bottom: 4px; }
+/* Inside a sheet its heading is its top edge: no rule under it. */
+.recurring .note-actions-head,
+.recurring .entries-divider { margin-top: 0; padding-bottom: 0; border-bottom: 0; margin-bottom: 4px; }
+.recurring .meetings-sheet > .entries { margin-top: 0; }
+/* A hovered entry's tint stays inside the sheet. */
+.recurring .entry::before { left: -8px; right: -8px; }
+.recurring .entries > .entry:last-child { padding-bottom: 10px; }
+/* Centred at 648px when there's room; when the column is narrower, overhang it by 14px each side
+   so the text inside still lines up with the title. */
+.recurring .note-actions,
+.recurring .meetings-sheet { width: auto; max-width: none; margin-left: max(-14px, calc((100% - 648px) / 2)); margin-right: max(-14px, calc((100% - 648px) / 2)); }
+
+/* ---- A new note arrives: its card opens into the list and the page settles in ---- */
+.note-card.fresh { animation: card-in 0.42s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; overflow: hidden; transform-origin: top center; }
+@keyframes card-in {
+  from { opacity: 0; max-height: 0; padding-top: 0; padding-bottom: 0; transform: translateY(-4px) scale(0.98); }
+  60% { opacity: 1; }
+  to { max-height: 76px; }
+}
+.editor-inner.fresh .editor-scroll { animation: note-in 0.34s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+@keyframes note-in { from { opacity: 0; transform: translateY(8px); } }
+
+.section.leaving { overflow: hidden; }
+
+/* ---- One-off notes share the recurring layout: header on the pane, then white sheets ---- */
+.editor-inner.single .editor-scroll { background: rgb(30 40 80 / 0.03); }
+.single .note-actions,
+.single .body-sheet {
+  width: auto;
+  max-width: none;
+  margin-left: max(-14px, calc((100% - 648px) / 2));
+  margin-right: max(-14px, calc((100% - 648px) / 2));
+  background: #fff;
+  border: 0;
+  border-radius: 12px;
+  padding: 12px 14px 8px;
+  box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.07), 0 2px 6px rgb(30 40 80 / 0.05);
+}
+.single .note-actions { margin-top: 22px; }
+.single .body-sheet { margin-top: 12px; padding: 14px 14px 18px; }
+.single .note-actions-head { margin-top: 0; padding-bottom: 0; border-bottom: 0; margin-bottom: 4px; }
+.single .body-sheet .note-body { margin-top: 0; }
+.single .tags { margin-top: 14px; }
+
+/* ---- Sheets get a 28px side margin so the drag grip sits inside them, never on the edge ---- */
+.recurring .note-actions, .recurring .meetings-sheet,
+.single .note-actions, .single .body-sheet {
+  margin-left: max(-28px, calc((100% - 676px) / 2));
+  margin-right: max(-28px, calc((100% - 676px) / 2));
+  padding-left: 28px;
+  padding-right: 28px;
+}
+.blk-handle button { width: 18px; }
+.recurring .entry::before { left: -18px; right: -18px; }
+/* Hovering the grip: the whole element it moves (a line, a table, a list item) gets a soft tint. */
+.blk-hilite { position: absolute; z-index: 0; border-radius: 6px; background: rgb(0 122 255 / 0.06); box-shadow: inset 0 0 0 1px rgb(0 122 255 / 0.12); opacity: 0; pointer-events: none; transition: opacity 0.12s; }
+.blk-hilite.on { opacity: 1; }
+
+/* An open calendar sits above everything else in the note. Each entry is its own layer (for its hover tint),
+   so the entry holding the calendar is lifted over the entries after it, and its header over its own text. */
+.entry:has(.datepicker) { z-index: 30; }
+.entry-head:has(.datepicker) { z-index: 30; }
+.datepicker { background: #fff; }
+
+/* More air between meetings: each one reads as its own block, with the hairline halfway between. */
+.recurring .entry { padding: 30px 0 26px; }
+.recurring .entries-divider + .entries > .entry:first-child { padding-top: 14px; }
+.recurring .entries > .entry:last-child { padding-bottom: 12px; }
+.recurring .entry::before { top: 12px; bottom: 8px; }
+.recurring .entries-divider + .entries > .entry:first-child::before { top: 2px; }
+
+/* Recurring notes as rows: 1:1s, then group meetings. */
+.recur-sub { padding: 8px 10px 3px; font-size: 11px; font-weight: 600; color: var(--faint); }
+.recur-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; padding: 0 4px 4px; }
+.recur-row { display: flex; align-items: center; gap: 9px; min-width: 0; padding: 6px 8px 6px 6px; border-radius: 8px; text-align: left; }
+.recur-row:hover { background: var(--hover); }
+.recur-row.on { background: var(--tint); }
+.recur-row.on .recur-name { color: #0a63c9; }
+.recur-face { display: inline-grid; place-items: center; flex: none; width: 26px; height: 26px; border-radius: 50%; color: #fff; font-size: 10px; font-weight: 700; letter-spacing: 0.02em; }
+.recur-face.crowd { background: #eef0f5; color: #5d6170; box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 0.06); }
+.recur-faces { display: inline-flex; align-items: center; flex: none; }
+.recur-faces .recur-face { width: 22px; height: 22px; font-size: 8.5px; letter-spacing: 0; box-shadow: 0 0 0 1.5px #fbfbfd; }
+.recur-faces .recur-face + .recur-face { margin-left: -8px; }
+.recur-faces .recur-face.more { background: #e3e5eb; color: var(--quiet); }
+.recur-row.on .recur-faces .recur-face { box-shadow: 0 0 0 1.5px #e3eefc; }
+.recur-row .recur-name { flex: 1; min-width: 0; width: auto; font-size: 13px; font-weight: 600; line-height: 1.3; text-align: left; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+.recur-when { flex: none; font-size: 11.5px; color: var(--faint); font-variant-numeric: tabular-nums; }
+/* The group icon: centred in its circle. */
+.recur-face svg { display: block; }
+
+/* An entry's people fan out on hover so each face can be pointed at; its name shows above it. */
+.people-stack i { transition: margin-left 0.18s cubic-bezier(0.3, 0.7, 0.3, 1); }
+.people-chip-btn:hover .people-stack i + i, .people-chip-btn:focus-visible .people-stack i + i { margin-left: 3px; }
+.people-chip-btn:hover { background: none; }
+.people-stack i:hover { z-index: 20 !important; box-shadow: 0 0 0 2px #fff, 0 0 0 3.5px rgb(0 0 0 / 0.12); }
+.people-stack i[data-name]:hover::after {
+  content: attr(data-name); position: absolute; top: calc(100% + 7px); left: 50%; transform: translateX(-50%);
+  padding: 4px 8px; border-radius: 6px; white-space: nowrap; pointer-events: none;
+  background: rgb(30 30 32 / 0.92); color: #fff; font-size: 11.5px; font-weight: 500; letter-spacing: 0;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.16); animation: name-in 0.12s ease-out;
+}
+@keyframes name-in { from { opacity: 0; transform: translate(-50%, -3px); } }
+
+/* A group meeting's regulars, in place of the editable "With" list. */
+.regulars { display: flex; align-items: center; gap: 8px; min-height: 28px; margin-top: 2px; font-size: 13px; color: var(--quiet); }
+.regulars-label { flex: none; }
+.regulars .people-stack i { width: 20px; height: 20px; font-size: 8px; cursor: default; }
+.regulars .people-stack:hover i + i { margin-left: 3px; }
+.regulars-names { min-width: 0; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.regulars-info { flex: none; display: inline-grid; place-content: center; width: 15px; height: 15px; border-radius: 50%; color: var(--faint); box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.15); font: italic 700 9.5px Georgia, serif; cursor: help; }
+.regulars-info:hover, .regulars-info:focus-visible { color: var(--quiet); box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.3); outline: none; }

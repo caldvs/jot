@@ -11,7 +11,7 @@ const TITLE_BAR_PX = 56;
 const CHROME = '.lights, .sidebar, .page-head, .editor-bar, .note-list-head, .note-group';
 /** Things you press to use, never to move the window. */
 const INTERACTIVE =
-  'button, input, textarea, select, a, label, [role="button"], [role="radio"], [contenteditable], .todo, .note-card, .datepicker, .toast, .filters, .suggest, .import-card, .tag, .note-image, .lightbox';
+  'button, input, textarea, select, a, label, [role="button"], [role="radio"], [contenteditable], .todo, .note-card, .datepicker, .toast, .filters, .suggest, .import-card, .tag, .note-image, .lightbox, .fmt-menu, .fmt-float, .blk-handle, .people-pop';
 
 export function enableWindowDrag(t: Internals) {
   const label = t.metadata?.currentWindow?.label ?? 'main';

@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState, type CSSProperties, type Dispatch, type ReactNode, type SetStateAction } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { DatePicker } from './DatePicker';
 import { useOfferUndo } from './Undo';
 import * as Icon from './icons';
-import { addPerson, dayKey, dayLabel, noteTag, plainTitle, priorityOf, restore, tagColor, tagStyle, todayKey, todoTags, trashTodo, uid, type Data, type Person, type Todo } from './store';
+import { addPerson, dayKey, dayLabel, noteTag, plainTitle, priorityOf, restore, withPriority, type Priority, tagColor, tagStyle, todayKey, todoTags, trashTodo, uid, type Data, type Person, type Todo } from './store';
 import { matchPeople, personColor, WithMentions } from './People';
 
 export type TodoScope = { kind: 'all' } | { kind: 'logbook' } | { kind: 'search'; query: string } | { kind: 'note'; tag: string };
@@ -16,7 +16,7 @@ type Props = {
 
 /** How long ticked to-dos stay in the list after the last tick; the last FADE_MS of it they fade out. */
 const LINGER_MS = 5000;
-const FADE_MS = 600; // matches the todo-leave animation in styles.css
+const FADE_MS = 900; // matches the todo-leave animation in styles.css
 
 export function TodosView({ scope, data, setData, embedded }: Props) {
   // Ticked here: they stay in place (struck through) until you leave the view, like Things.
@@ -67,7 +67,7 @@ export function TodosView({ scope, data, setData, embedded }: Props) {
   };
 
   const visible = (t: Todo) => !t.done || lingering.has(t.id);
-  // Urgent, then high, then normal; within each, dated first (soonest on top), then the order you added them.
+  // Urgent, then high, then normal, then low; within each, dated first (soonest on top), then the order you added them.
   const byDue = (a: Todo, b: Todo) =>
     priorityOf(b) - priorityOf(a) ||
     (a.due && b.due ? a.due.localeCompare(b.due) || a.createdAt - b.createdAt : a.due ? -1 : b.due ? 1 : a.createdAt - b.createdAt);
@@ -136,7 +136,6 @@ export function TodosView({ scope, data, setData, embedded }: Props) {
   const body = (
     <>
       {scope.kind === 'all' && <AddTodo onAdd={add} tags={allTags} data={data} setData={setData} />}
-      {scope.kind === 'note' && <AddTodo onAdd={add} tags={allTags} data={data} setData={setData} placeholder="New action — @person, ! high, !! urgent" />}
       {(scope.kind === 'all' || scope.kind === 'logbook') && filterTags.length > 0 && (
         <div className="filters" role="toolbar" aria-label="Filter by tag">
           <button type="button" className={!activeFilter ? 'filter on' : 'filter'} onClick={() => setFilter(null)}>
@@ -161,7 +160,8 @@ export function TodosView({ scope, data, setData, embedded }: Props) {
       {sections.map(
         (s, i) =>
           s.items.length > 0 && (
-            <section key={s.title ?? i} className="section">
+            // When everything in a group is leaving, the group's heading and the gap above the next group close with it.
+            <Group key={s.title ?? i} leaving={s.items.every((t) => fading && t.done && scope.kind !== 'logbook' && lingering.has(t.id))}>
               {s.title && (
                 <h2 className="section-head" style={s.tag ? { color: tagColor(s.tag) } : undefined}>
                   {s.tag ? tagName(s.tag) : s.title}
@@ -183,16 +183,18 @@ export function TodosView({ scope, data, setData, embedded }: Props) {
                   />
                 ))}
               </ul>
-            </section>
+            </Group>
           ),
       )}
+      {/* In a note, adding goes last: a quiet line under the actions, with the shortcuts shown only while you type. */}
+      {scope.kind === 'note' && <AddTodo onAdd={add} tags={allTags} data={data} setData={setData} placeholder="Add action" quiet />}
       {empty && !embedded && <p className="empty">{activeFilter ? `Nothing tagged ${activeFilter} here.` : emptyText(scope.kind)}</p>}
     </>
   );
 
   if (embedded) return body;
   return (
-    <div className="page">
+    <div className="page wide">
       <header className="page-head">
         {heads[scope.kind] && (
           <>
@@ -219,13 +221,16 @@ function AddTodo({
   tags,
   data,
   setData,
-  placeholder = 'New To-Do — @person, #tag to group, ! high, !! urgent',
+  placeholder = 'New To-Do — @person, #tag to group, ! high, !! urgent, ? low',
+  quiet,
 }: {
   onAdd: (title: string) => void;
   tags: string[];
   data: Data;
   setData: Dispatch<SetStateAction<Data>>;
   placeholder?: string;
+  /** A quiet line (in a note) rather than a field. */
+  quiet?: boolean;
 }) {
   const [value, setValue] = useState('');
   const [pick, setPick] = useState(0);
@@ -263,9 +268,9 @@ function AddTodo({
     setValue(value.slice(0, value.length - typed.length) + m.apply() + ' ');
     setPick(0);
   };
-  return (
+  const form = (
     <form
-      className="add"
+      className={quiet ? 'add quiet' : 'add'}
       onSubmit={(e) => {
         e.preventDefault();
         if (matches.length) return complete(matches[pick] ?? matches[0]);
@@ -318,6 +323,50 @@ function AddTodo({
       )}
     </form>
   );
+  return form;
+}
+
+/**
+ * Fades an element out, then closes the space it took so what's below glides up (FADE_MS in all).
+ * Runs as a script animation from the element's measured height: WebKit (the Mac app) doesn't
+ * reliably read CSS variables inside @keyframes, which left rows to vanish and the rest jump.
+ * With `gapBelow`, the gap above the next group closes too.
+ */
+function useCollapse(ref: React.RefObject<HTMLElement | null>, on: boolean, gapBelow = false) {
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!on || !el) return;
+    const h = el.getBoundingClientRect().height;
+    const ease = 'cubic-bezier(0.45, 0, 0.25, 1)';
+    const fade = 0.4; // fade over the first 40%, then close the gap
+    const anims = [
+      el.animate(
+        [
+          { opacity: 1, height: `${h}px`, minHeight: '0px', easing: 'ease-out' },
+          { opacity: 0, height: `${h}px`, minHeight: '0px', offset: fade, easing: ease },
+          { opacity: 0, height: '0px', minHeight: '0px' },
+        ],
+        { duration: FADE_MS, fill: 'forwards' },
+      ),
+    ];
+    const next = el.nextElementSibling as HTMLElement | null;
+    if (gapBelow && next?.classList.contains('section')) {
+      const gap = getComputedStyle(next!).marginTop;
+      anims.push(next!.animate([{ marginTop: gap, easing: ease }, { marginTop: gap, offset: fade, easing: ease }, { marginTop: '0px' }], { duration: FADE_MS, fill: 'forwards' }));
+    }
+    return () => anims.forEach((a) => a.cancel());
+  }, [ref, on, gapBelow]);
+}
+
+/** A group of to-dos (a section). Closes up, with the gap below it, when all of its to-dos are leaving. */
+function Group({ leaving, children }: { leaving: boolean; children: ReactNode }) {
+  const el = useRef<HTMLElement>(null);
+  useCollapse(el, leaving, true);
+  return (
+    <section ref={el} className={leaving ? 'section leaving' : 'section'}>
+      {children}
+    </section>
+  );
 }
 
 function TodoRow({
@@ -347,12 +396,15 @@ function TodoRow({
   const [picking, setPicking] = useState(false);
   const today = todayKey();
   const overdue = !todo.done && todo.due && todo.due < today;
+  const row = useRef<HTMLLIElement>(null);
+  useCollapse(row, !!leaving);
 
   return (
-    <li className={['todo', todo.done && 'done', leaving && 'leaving', picking && 'picking', ['', 'high', 'urgent'][priorityOf(todo)]].filter(Boolean).join(' ')}>
+    <li ref={row} className={['todo', todo.done && 'done', leaving && 'leaving', picking && 'picking', PRIORITY[priorityOf(todo)].cls].filter(Boolean).join(' ')}>
       <button type="button" className={todo.done ? 'box on' : 'box'} onClick={onToggle} aria-label={todo.done ? 'Mark not done' : 'Mark done'}>
         {todo.done && <Icon.Check width={11} height={11} />}
       </button>
+      <PriorityButton value={priorityOf(todo)} onChange={(p) => onChange({ title: withPriority(todo.title, p) })} />
       {editing ? (
         <input
           className="todo-edit"
@@ -397,6 +449,31 @@ function TodoRow({
       )}
       {picking && <DatePicker value={todo.due} onPick={(d) => onChange({ due: d })} onClose={() => setPicking(false)} />}
     </li>
+  );
+}
+
+const PRIORITY: Record<Priority, { cls: string; label: string; next: Priority }> = {
+  2: { cls: 'urgent', label: 'Urgent', next: -1 },
+  1: { cls: 'high', label: 'High', next: 2 },
+  0: { cls: '', label: 'Normal', next: 1 },
+  [-1]: { cls: 'low', label: 'Low', next: 0 },
+};
+
+/**
+ * A to-do's priority as a chevron in its own column: ⌃⌃ urgent, ⌃ high, ⌄ low, nothing for normal.
+ * Clicking steps through normal → high → urgent → low. In the title it's `!`, `!!` or `?`.
+ */
+function PriorityButton({ value, onChange }: { value: Priority; onChange: (p: Priority) => void }) {
+  const { label, next } = PRIORITY[value];
+  return (
+    <button type="button" className={`prio p${value < 0 ? 'low' : value}`} title={`${label} priority — click for ${PRIORITY[next].label.toLowerCase()}`} aria-label={`${label} priority`} onClick={() => onChange(next)}>
+      <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+        {value === 2 && <path d="M4 8.5l4-4 4 4M4 12.5l4-4 4 4" />}
+        {value === 1 && <path d="M4 10.5l4-4 4 4" />}
+        {value === -1 && <path d="M4 6l4 4 4-4" />}
+        {value === 0 && <path className="ghost" d="M4 10.5l4-4 4 4" />}
+      </svg>
+    </button>
   );
 }
 

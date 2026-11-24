@@ -8,7 +8,9 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "tauri": "tauri",
-    "check:format": "esbuild scripts/check-format.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/check-format.mjs --log-level=warning && node node_modules/.cache/check-format.mjs"
+    "check:format": "esbuild scripts/check-format.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/check-format.mjs --log-level=warning && node node_modules/.cache/check-format.mjs",
+    "check:blocks": "esbuild scripts/check-blocks.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/check-blocks.mjs --log-level=warning && node node_modules/.cache/check-blocks.mjs",
+    "check:regulars": "esbuild scripts/check-regulars.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/check-regulars.mjs --log-level=warning && node node_modules/.cache/check-regulars.mjs"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.4",
