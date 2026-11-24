@@ -56,6 +56,8 @@ const HEADING = /^(#{1,6}) /;
 const TASK = /^(\s*)([-*+]) \[([ xX])\] /;
 const BULLET = /^(\s*)([-*+]) (?!\[[ xX]\] )/;
 const NUMBERED = /^(\s*)(\d+)[.)] /;
+/** How wide one space of a list item's indentation is drawn (two spaces: one level, about a bullet's width). */
+const LEAD_PX = 11;
 const QUOTE = /^(\s*)> ?/;
 const RULE = /^\s*([-*_])(\s*\1){2,}\s*$/;
 const FENCE = /^\s*(```|~~~)/;
@@ -313,18 +315,25 @@ function decorate(view: EditorView): Drawn {
       const t = TASK.exec(text);
       const b = !t && BULLET.exec(text);
       const num = !t && !b && NUMBERED.exec(text);
+      // A list item hangs: its wrapped lines start under its text, not under its bullet. Leading
+      // indentation gets a fixed width so nested items line up the same way.
+      const hang = (cls: string, lead: string, marker: string) => {
+        const px = [...lead].reduce((n, c) => n + (c === '\t' ? 4 : 1), 0) * LEAD_PX;
+        if (lead) out.push(Decoration.mark({ class: 'md-lead', attributes: { style: `width:${px}px` } }).range(line.from, line.from + lead.length));
+        out.push(Decoration.line({ class: `${cls} md-hang`, attributes: { style: `--hang:calc(${px}px + ${marker})` } }).range(line.from));
+      };
       if (t) {
         const done = t[3] !== ' ';
-        lineClass(done ? 'md-task md-done' : 'md-task');
+        hang(done ? 'md-task md-done' : 'md-task', t[1], '25px');
         replace(line.from + t[1].length, line.from + t[0].length, Decoration.replace({ widget: new Check(done, line.from + t[1].length + 3) }));
         start = t[0].length;
       } else if (b) {
-        lineClass('md-li');
+        hang('md-li', b[1], '20px');
         replace(line.from + b[1].length, line.from + b[0].length, Decoration.replace({ widget: new Bullet() }));
         start = b[0].length;
       } else if (num) {
-        lineClass('md-li md-ol');
-        out.push(Decoration.mark({ class: 'md-num' }).range(line.from + num[1].length, line.from + num[0].length - 1));
+        hang('md-li md-ol', num[1], '1.75em');
+        out.push(Decoration.mark({ class: 'md-num' }).range(line.from + num[1].length, line.from + num[0].length));
         start = num[0].length;
       }
     }

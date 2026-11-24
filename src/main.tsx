@@ -4,6 +4,9 @@ import { App } from './App';
 import { UndoProvider } from './Undo';
 import './styles.css';
 import { enableWindowDrag } from './windowDrag';
+import { scrollbarsOnScroll } from './scrollbars';
+
+scrollbarsOnScroll();
 
 // In the Mac app the window is transparent with vibrancy, and macOS draws the real traffic lights.
 const tauri = (window as unknown as { __TAURI_INTERNALS__?: Parameters<typeof enableWindowDrag>[0] }).__TAURI_INTERNALS__;

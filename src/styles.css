@@ -244,8 +244,12 @@ input, textarea { border: 0; outline: 0; background: transparent; }
 .editor-empty svg { opacity: 0.6; }
 
 /* Scrollbars that stay out of the way. */
-::-webkit-scrollbar { width: 10px; }
-::-webkit-scrollbar-thumb { background: rgb(0 0 0 / 0.12); border-radius: 10px; border: 3px solid transparent; background-clip: content-box; }
+/* Scrollbars show only while a pane scrolls (src/scrollbars.ts), or while you hold or hover the thumb. */
+::-webkit-scrollbar { width: 10px; height: 10px; background: transparent; }
+::-webkit-scrollbar-thumb { background: transparent; border-radius: 10px; border: 3px solid transparent; background-clip: content-box; }
+[data-scrolling]::-webkit-scrollbar-thumb { background-color: rgb(0 0 0 / 0.2); }
+::-webkit-scrollbar-thumb:hover, ::-webkit-scrollbar-thumb:active { background-color: rgb(0 0 0 / 0.3); }
+::-webkit-scrollbar-corner { background: transparent; }
 
 /* ---- In the Mac app ---- */
 /* The window's glass (macOS vibrancy) shows through, tinted with the same pastels as the browser
@@ -717,10 +721,9 @@ body.blk-moving, body.blk-moving * { cursor: grabbing !important; user-select: n
 /* Text that ends in a table or picture: a strip below it to click and keep writing. */
 .md-editor .cm-editor.md-ends-block { padding-bottom: 1em; cursor: text; }
 
-/* ---- Entries: hover shows the whole entry; its bin and date button only once you've clicked into it ---- */
+/* ---- Entries: the bin and date button show only once you've clicked into one ---- */
 .entry { isolation: isolate; }
 .entry::before { content: ''; position: absolute; inset: 6px -14px 4px; border-radius: 12px; background: transparent; z-index: -1; transition: background 0.12s; pointer-events: none; }
-.entry:not(.selected):hover::before { background: rgb(0 122 255 / 0.045); box-shadow: inset 0 0 0 0.5px rgb(0 122 255 / 0.14); }
 .entry-delete { opacity: 0; pointer-events: none; }
 .entry:hover .entry-delete { opacity: 0; }
 .entry.selected .entry-delete { opacity: 1; pointer-events: auto; }
@@ -1013,13 +1016,15 @@ html:not(.native) .window.rail .title-lights { opacity: 1; }
 .single .body-sheet:first-of-type { border-top: 0; padding-top: 4px; }
 /* A narrow pane spends its width on the writing, keeping just enough margin for the drag grip. */
 @container (max-width: 620px) {
-  .editor-scroll { --pad: 36px; padding-left: 36px; padding-right: 36px; }
+  .editor-inner .editor-scroll { --pad: 36px; padding-left: 36px; padding-right: 36px; }
 }
 
 /* Between meetings: a soft band across the whole pane, edge to edge, so each meeting reads as its own page. */
 .editor-scroll { --pad: 64px; overflow-x: hidden; }
 .recurring .entries > .entry + .entry { border-top: 0; margin-top: 14px; }
 .recurring .entries > .entry + .entry::after,
+.recurring .note-actions::before,
+.single .note-actions::before,
 .recurring .note-actions + .meetings-sheet::before,
 .single .note-actions + .body-sheet::before {
   content: '';
@@ -1028,8 +1033,7 @@ html:not(.native) .window.rail .title-lights { opacity: 1; }
   left: calc(-1 * var(--pad) - max(0px, (100cqw - 620px - 2 * var(--pad)) / 2));
   right: calc(-1 * var(--pad) - max(0px, (100cqw - 620px - 2 * var(--pad)) / 2));
   height: 10px;
-  background: rgb(30 40 80 / 0.04);
-  box-shadow: inset 0 0.5px 0 rgb(0 0 0 / 0.07), inset 0 -0.5px 0 rgb(0 0 0 / 0.07);
+  background: rgb(30 40 80 / 0.05);
   pointer-events: none;
 }
 
@@ -1038,3 +1042,57 @@ html:not(.native) .window.rail .title-lights { opacity: 1; }
 .single .note-actions + .body-sheet { position: relative; border-top: 0; margin-top: 30px; padding-top: 10px; }
 .recurring .note-actions + .meetings-sheet::before,
 .single .note-actions + .body-sheet::before { top: -18px; }
+
+/* A meeting's page: edge to edge across the pane, from band to band (no hover tint). */
+.editor-scroll { --bleed: calc(var(--pad) + max(0px, (100cqw - 620px - 2 * var(--pad)) / 2)); }
+.recurring .entry::before { top: 0; bottom: 0; left: calc(-1 * var(--bleed)); right: calc(-1 * var(--bleed)); border-radius: 0; }
+.recurring .entries > .entry + .entry::before { top: -4px; }
+.recurring .entries-divider + .entries > .entry:first-child::before { top: 0; }
+
+/* The same band under the note's header (title, people, tags), so the header reads as its own part. */
+.recurring .note-actions, .single .note-actions { position: relative; border-top: 0; margin-top: 30px; padding-top: 10px; }
+.recurring .note-actions::before, .single .note-actions::before { top: -18px; }
+
+/* ---- Actions get their own tinted section (mockups/actions-distinct.html, option A): a faint wash of
+   the indigo their #tag carries in To-Dos, edge to edge, starting under the header's band. The wash
+   is the boundary below, so no band between Actions and what follows. ---- */
+.recurring .note-actions, .single .note-actions { isolation: isolate; padding-bottom: 14px; }
+.recurring .note-actions::after, .single .note-actions::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: -8px;
+  bottom: 0;
+  left: calc(-1 * var(--bleed));
+  right: calc(-1 * var(--bleed));
+  background: rgb(112 102 255 / 0.05);
+  pointer-events: none;
+}
+.recurring .note-actions + .meetings-sheet::before,
+.single .note-actions + .body-sheet::before { display: none; }
+.recurring .note-actions + .meetings-sheet { margin-top: 0; padding-top: 22px; }
+.single .note-actions + .body-sheet { margin-top: 0; padding-top: 22px; }
+.note-actions .box:not(.on) { border-color: rgb(88 86 214 / 0.45); }
+
+/* Actions belong to the header: their wash starts right under it, with no band between. The band
+   comes after them instead, before the latest meeting (or a note's writing). */
+.recurring .note-actions::before, .single .note-actions::before { display: none; }
+.recurring .note-actions, .single .note-actions { margin-top: 18px; padding-top: 14px; }
+.recurring .note-actions::after, .single .note-actions::after { top: 0; }
+.recurring .note-actions + .meetings-sheet::before,
+.single .note-actions + .body-sheet::before { display: block; top: -10px; }
+.recurring .note-actions + .meetings-sheet,
+.single .note-actions + .body-sheet { margin-top: 10px; padding-top: 22px; }
+
+/* List items hang: wrapped lines line up with the item's text, never under its bullet, box or number. */
+.md-editor .cm-line.md-hang { padding-left: var(--hang); text-indent: calc(-1 * var(--hang)); }
+.md-editor .cm-line.md-hang > * { text-indent: 0; }
+.md-lead { display: inline-block; overflow: hidden; vertical-align: top; white-space: pre; }
+.md-ol .md-num { display: inline-block; min-width: 1.75em; white-space: pre; text-indent: 0; }
+
+/* ---- Actions as a checklist block (mockups/actions-rethink.html, option A): every word on white. The
+   colour moves into the list — an indigo label and indigo checkboxes — instead of a tinted background. ---- */
+.recurring .note-actions::after, .single .note-actions::after { display: none; }
+.note-actions-head { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #5856d6; }
+.note-actions-head .note-actions-count, .note-actions-head .tag { text-transform: none; letter-spacing: 0; }
+.note-actions .box:not(.on) { border-color: #5856d6; }
