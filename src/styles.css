@@ -1096,3 +1096,27 @@ html:not(.native) .window.rail .title-lights { opacity: 1; }
 .note-actions-head { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #5856d6; }
 .note-actions-head .note-actions-count, .note-actions-head .tag { text-transform: none; letter-spacing: 0; }
 .note-actions .box:not(.on) { border-color: #5856d6; }
+
+/* ---- Who's here, as a panel: a search field on top, then one roomy row per person ---- */
+.people-pop { width: 300px; max-width: none; padding: 12px; }
+.pp-head { display: flex; align-items: center; gap: 7px; padding: 0 4px 10px; }
+.pp-label { font-size: 13px; font-weight: 700; color: var(--ink); }
+.pp-count { font-size: 12px; font-weight: 600; color: var(--faint); }
+.pp-same { margin-left: auto; height: 22px; font-size: 12.5px; color: var(--blue); }
+.pp-search { display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 10px; border-radius: 9px; background: rgb(0 0 0 / 0.045); color: var(--faint); }
+.pp-search:focus-within { background: #fff; box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.12), 0 0 0 3px rgb(0 122 255 / 0.18); }
+.pp-search .participant-add { flex: 1; min-width: 0; position: static; }
+.pp-search .participant-add input { width: 100%; height: 30px; padding: 0; border-radius: 0; background: none; box-shadow: none; font-size: 13.5px; color: var(--ink); }
+.suggest.inline { position: static; margin: 6px -10px 0; min-width: 0; box-shadow: none; padding: 2px 0 0; background: none; }
+.pp-search:has(.suggest.inline) { height: auto; flex-wrap: wrap; padding-top: 1px; padding-bottom: 6px; }
+.pp-search:has(.suggest.inline) > svg { margin-top: 9px; align-self: flex-start; }
+.pp-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 1px; max-height: 260px; overflow-y: auto; }
+.pp-row { display: flex; align-items: center; gap: 10px; height: 38px; padding: 0 6px 0 4px; border-radius: 8px; }
+.pp-row:hover { background: rgb(0 0 0 / 0.035); }
+.pp-av { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; color: #fff; font-size: 10px; font-weight: 700; }
+.pp-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 500; color: var(--ink); }
+.pp-handle { font-size: 12px; color: var(--faint); }
+.pp-x { width: 22px; height: 22px; border-radius: 50%; color: var(--faint); font-size: 16px; line-height: 1; opacity: 0; transition: opacity 0.1s; }
+.pp-row:hover .pp-x, .pp-x:focus-visible { opacity: 1; }
+.pp-x:hover { background: rgb(255 59 48 / 0.12); color: var(--red); }
+.pp-empty { margin: 12px 4px 2px; font-size: 13px; color: var(--faint); }

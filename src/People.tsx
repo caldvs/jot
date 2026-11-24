@@ -62,6 +62,7 @@ export function Participants({
   onChange,
   lastTime,
   label = 'With',
+  list = false,
 }: {
   value: string[];
   data: Data;
@@ -70,14 +71,17 @@ export function Participants({
   /** Who was there last time: offered as "Same as last time" when it differs. */
   lastTime?: string[];
   label?: string;
+  /** In a panel: a search field on top and one row per person, instead of pills in a line. */
+  list?: boolean;
 }) {
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState(list);
   const [q, setQ] = useState('');
   const [pick, setPick] = useState(0);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (adding) input.current?.focus();
   }, [adding]);
+  const nameOf = (h: string) => personFor(data.people, h)?.name ?? h;
 
   const options = matchPeople(data.people, q, value).slice(0, 7);
   const isNew = q.trim().length > 0 && !data.people.some((p) => p.name.toLowerCase() === q.trim().toLowerCase());
@@ -95,29 +99,18 @@ export function Participants({
     setPick(0);
   };
 
-  return (
-    <div className="participants">
-      <span className="participants-label">{label}</span>
-      {value.map((h) => (
-        <span key={h} className="participant">
-          <MentionPill handle={h} people={data.people} />
-          <button type="button" className="participant-x" aria-label={`Remove ${personFor(data.people, h)?.name ?? h}`} onClick={() => onChange(value.filter((x) => x !== h))}>
-            ×
-          </button>
-        </span>
-      ))}
-      {adding ? (
+  const field = (
         <span className="participant-add">
           <input
             ref={input}
             value={q}
-            placeholder="Name…"
+            placeholder={list ? 'Add someone…' : 'Name…'}
             aria-label="Add a participant"
             onChange={(e) => {
               setQ(e.target.value);
               setPick(0);
             }}
-            onBlur={() => setTimeout(() => (setAdding(false), setQ('')), 120)}
+            onBlur={() => !list && setTimeout(() => (setAdding(false), setQ('')), 120)}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && total) {
                 e.preventDefault();
@@ -128,14 +121,14 @@ export function Participants({
               } else if (e.key === 'ArrowUp' && total) {
                 e.preventDefault();
                 setPick((p) => (p - 1 + total) % total);
-              } else if (e.key === 'Escape') {
+              } else if (e.key === 'Escape' && !list) {
                 setAdding(false);
                 setQ('');
               } else if (e.key === 'Backspace' && !q && value.length) onChange(value.slice(0, -1));
             }}
           />
-          {total > 0 && (
-            <div className="suggest" role="listbox">
+          {total > 0 && (!list || q.trim()) && (
+            <div className={list ? 'suggest inline' : 'suggest'} role="listbox">
               {options.map((p, i) => (
                 <button key={p.id} type="button" role="option" aria-selected={i === pick} className={i === pick ? 'on' : undefined} onMouseDown={(e) => (e.preventDefault(), choose(i))}>
                   <i style={{ background: personColor(p.handle) }} />
@@ -150,6 +143,58 @@ export function Participants({
             </div>
           )}
         </span>
+  );
+
+  if (list)
+    return (
+      <div className="pp">
+        <div className="pp-head">
+          <span className="pp-label">{label}</span>
+          {value.length > 0 && <span className="pp-count">{value.length}</span>}
+          {same && (
+            <button type="button" className="text-btn pp-same" title={lastTime!.map(nameOf).join(', ')} onClick={() => onChange([...lastTime!])}>
+              Same as last time
+            </button>
+          )}
+        </div>
+        <div className="pp-search">
+          <Icon.Search width={13} height={13} />
+          {field}
+        </div>
+        {value.length > 0 ? (
+          <ul className="pp-list">
+            {value.map((h) => (
+              <li key={h} className="pp-row">
+                <span className="pp-av" style={{ background: personColor(h) }}>
+                  {initials(nameOf(h))}
+                </span>
+                <span className="pp-name">{nameOf(h)}</span>
+                <span className="pp-handle">@{h}</span>
+                <button type="button" className="pp-x" aria-label={`Remove ${nameOf(h)}`} title="Remove" onClick={() => onChange(value.filter((x) => x !== h))}>
+                  ×
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="pp-empty">Nobody yet — add who came.</p>
+        )}
+      </div>
+    );
+
+  return (
+    <div className="participants">
+      <span className="participants-label">{label}</span>
+      {value.map((h) => (
+        <span key={h} className="participant">
+          <MentionPill handle={h} people={data.people} />
+          <button type="button" className="participant-x" aria-label={`Remove ${personFor(data.people, h)?.name ?? h}`} onClick={() => onChange(value.filter((x) => x !== h))}>
+            ×
+          </button>
+        </span>
+      ))}
+      {adding ? (
+        field
       ) : (
         <button type="button" className="participant-plus" aria-label="Add a participant" title="Add a participant" onClick={() => setAdding(true)}>
           <Icon.Plus width={12} height={12} />
@@ -340,7 +385,7 @@ export function ParticipantsChip(props: Parameters<typeof Participants>[0]) {
       </button>
       {open && (
         <span className="people-pop">
-          <Participants {...props} />
+          <Participants {...props} list />
         </span>
       )}
     </span>
