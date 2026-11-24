@@ -71,7 +71,8 @@ export function ago(t: number) {
 /** All of a note's text: title, body and every entry. */
 export const noteText = (n: Note) => [n.title, n.body, ...(n.entries ?? []).map((e) => e.body)].join('\n');
 
-export const tagsOf = (n: Note) => [...new Set([...noteText(n).matchAll(/(?:^|\s)#([\p{L}\d][\p{L}\d/_-]*)/gu)].map((m) => m[1].toLowerCase()))];
+/** A note's #tags. A tag needs a letter, as in Obsidian, so "PR #21" or "#1" stay text. */
+export const tagsOf = (n: Note) => [...new Set([...noteText(n).matchAll(/(?:^|\s)#((?=[\p{L}\d/_-]*\p{L})[\p{L}\d][\p{L}\d/_-]*)/gu)].map((m) => m[1].toLowerCase()))];
 
 export function seed(): Data {
   const now = Date.now();
@@ -157,11 +158,11 @@ export const saveLocal = (d: Data) => localStorage.setItem(KEY, JSON.stringify(d
 export const fresh = (): Data => (import.meta.env.DEV ? seed() : { todos: [], notes: [], trash: [] });
 
 /** A to-do's #tags, lower-cased, in the order written. */
-export const todoTags = (t: Todo) => [...new Set([...t.title.matchAll(/(?:^|\s)#([\p{L}\d][\p{L}\d/_-]*)/gu)].map((m) => m[1].toLowerCase()))];
+export const todoTags = (t: Todo) => [...new Set([...t.title.matchAll(/(?:^|\s)#((?=[\p{L}\d/_-]*\p{L})[\p{L}\d][\p{L}\d/_-]*)/gu)].map((m) => m[1].toLowerCase()))];
 /** The title as shown: #tags lifted out into chips. */
 export const plainTitle = (title: string) =>
   title
-    .replace(/(^|\s)#[\p{L}\d][\p{L}\d/_-]*/gu, '')
+    .replace(/(^|\s)#(?=[\p{L}\d/_-]*\p{L})[\p{L}\d][\p{L}\d/_-]*/gu, '')
     .replace(/(^|\s)!{1,2}(?=\s|$)/g, '')
     .replace(/\s+/g, ' ')
     .trim();
