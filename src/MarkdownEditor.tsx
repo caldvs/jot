@@ -2,7 +2,7 @@
  * A note's text as live markdown: what you type is plain markdown (so the file stays
  * readable in Obsidian or any editor), and every line except the one you're on shows
  * formatted — "## " becomes a heading, "- " a bullet, "- [ ] " a checkbox, **bold**,
- * *italic*, `code`, ~~struck~~, [links](…), > quotes, --- rules, #tags (a chip, as everywhere in Jot),
+ * *italic*, `code`, ~~struck~~, [links](…) and bare addresses (short, or a chip: see linkView), > quotes, --- rules, #tags (a chip, as everywhere in Jot),
  * @people (a name pill) and pictures: a line that is just `![](attachments/…)` shows the image.
  * Paste or drop an image to add it (a drop lands at the cursor; see ImageDrop); it's saved in the Jot folder's attachments/.
  * Typing @ suggests people; a new name can be added to People from there.
@@ -16,6 +16,8 @@ import { Decoration, drawSelection, EditorView, keymap, placeholder as placehold
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { blockHandles, moveBlockKeys } from './blockDrag';
+import { URL_RE } from './links';
+import { LinkWidget, linkHandling } from './linkView';
 import { SelectionBar } from './FormatBar';
 import { insertLink, setStyle, toggleList, toggleMark } from './formatting';
 import { IMAGE_LINE, imageFiles, NoteImage, saveImages } from './NoteImage';
@@ -167,17 +169,27 @@ function inline(text: string, from: number, cursor: number | null, out: Range<De
   for (const m of text.matchAll(/==([^=\n]+?)==/g)) if (!inCode(m.index!)) wrap('md-hl', m.index!, m[0].length, 2, 2);
   for (const m of text.matchAll(/<u>([^<\n]+?)<\/u>/g)) if (!inCode(m.index!)) wrap('md-u', m.index!, m[0].length, 3, 4);
   for (const m of text.matchAll(/~~([^~\n]+?)~~/g)) if (!inCode(m.index!)) wrap('md-strike', m.index!, m[0].length, 2, 2);
+  const linked: [number, number][] = [];
   for (const m of text.matchAll(/\[([^\]\n]+)\]\(([^)\s]+)\)/g)) {
     const i = m.index!;
     if (inCode(i)) continue;
-    mark('md-link', i + 1, i + 1 + m[1].length);
+    linked.push([i, i + m[0].length]);
+    out.push(Decoration.mark({ class: 'md-link', attributes: { 'data-url': m[2] } }).range(from + i + 1, from + i + 1 + m[1].length));
     // The address shows while the cursor is in the link, so it can be changed.
     if (touching(i, i + m[0].length)) continue;
     out.push(hide.range(from + i, from + i + 1), hide.range(from + i + 1 + m[1].length, from + i + m[0].length));
   }
-  for (const m of text.matchAll(/(^|\s)(https?:\/\/[^\s)]+)/g)) {
+  // A bare address: short, or a chip for tools Jot knows (see linkView), and as typed while you're on it.
+  for (const m of text.matchAll(URL_RE)) {
     const i = m.index! + m[1].length;
-    if (!inCode(i)) mark('md-link', i, i + m[2].length);
+    const end = i + m[2].length;
+    if (inCode(i) || linked.some(([a, b]) => i >= a && i < b)) continue;
+    if (touching(i, end)) out.push(Decoration.mark({ class: 'md-link', attributes: { 'data-url': m[2] } }).range(from + i, from + end));
+    else {
+      const link = Decoration.replace({ widget: new LinkWidget(m[2]) }).range(from + i, from + end);
+      out.push(link);
+      atomic.push(link);
+    }
   }
   // @people: a name pill; the @handle as typed while the cursor is on it (so suggestions work as you type).
   for (const m of text.matchAll(MENTION_RE)) {
@@ -764,6 +776,7 @@ export const MarkdownEditor = forwardRef<
           formatKeys,
           moveBlockKeys,
           blockHandles,
+          linkHandling,
           EditorView.updateListener.of((u) => {
             if (u.docChanged) changed.current(u.state.doc.toString());
             if (u.focusChanged && u.view.hasFocus) {

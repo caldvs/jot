@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
+import { PaneDivider } from './PaneDivider';
 import { TodosView } from './TodosView';
 import { MarkdownEditor, type MarkdownEditorHandle } from './MarkdownEditor';
 import { Participants, ParticipantsChip, personColor } from './People';
@@ -210,6 +211,7 @@ export function NotesView({ tag, data, setData }: Props) {
           {oneTime.map(card)}
         </div>
       </div>
+      <PaneDivider kind="list" />
 
       <div className="editor">
         {open && isRecurring(open) ? (

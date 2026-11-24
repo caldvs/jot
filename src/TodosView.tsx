@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { DatePicker } from './DatePicker';
 import { useOfferUndo } from './Undo';
 import * as Icon from './icons';
+import { linkInfo, openLink, splitLinks } from './links';
 import { addPerson, dayKey, dayLabel, noteTag, plainTitle, priorityOf, restore, withPriority, type Priority, tagColor, tagStyle, todayKey, todoTags, trashTodo, uid, type Data, type Person, type Todo } from './store';
 import { matchPeople, personColor, WithMentions } from './People';
 
@@ -422,10 +423,11 @@ function TodoRow({
         />
       ) : (
         <span className="todo-title" onClick={() => setEditing(true)}>
-          <WithMentions text={plainTitle(todo.title) || todo.title} people={people} />
+          <TitleWithLinks text={plainTitle(todo.title) || todo.title} people={people} />
         </span>
       )}
       <span className="todo-meta">
+        {!editing && <LinkChips text={todo.title} />}
         {todoTags(todo)
           .filter((t) => t !== hideTag)
           .map((t) => (
@@ -498,5 +500,54 @@ function Age({ since }: { since: number }) {
       <Icon.Clock width={12} height={12} />
       {label}
     </span>
+  );
+}
+
+/** A to-do title with any address shown by its name ("acme/jot #42", "Designing better tooltips"). */
+function TitleWithLinks({ text, people }: { text: string; people: Person[] }) {
+  const parts = splitLinks(text);
+  if (parts.length === 1 && typeof parts[0] === 'string') return <WithMentions text={text} people={people} />;
+  return (
+    <>
+      {parts.map((p, i) =>
+        typeof p === 'string' ? (
+          <WithMentions key={i} text={p} people={people} />
+        ) : (
+          <span key={i} className="todo-link-name">
+            {p.text ?? linkInfo(p.url)?.name ?? p.url}
+          </span>
+        ),
+      )}
+    </>
+  );
+}
+
+/** Where a to-do's links go, as small chips at the end of the row: one click opens. */
+function LinkChips({ text }: { text: string }) {
+  const urls = [...new Set(splitLinks(text).flatMap((p) => (typeof p === 'string' ? [] : [p.url])))];
+  return (
+    <>
+      {urls.map((url) => {
+        const l = linkInfo(url);
+        if (!l) return null;
+        const site = l.chip ? l.site : l.host.replace(/\.[a-z]{2,}(\.[a-z]{2})?$/i, '');
+        return (
+          <button
+            key={url}
+            type="button"
+            className="todo-link"
+            title={`Open ${url}`}
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              openLink(url);
+            }}
+          >
+            <i style={{ background: l.mark.color }}>{l.mark.letter}</i>
+            {site}
+          </button>
+        );
+      })}
+    </>
   );
 }

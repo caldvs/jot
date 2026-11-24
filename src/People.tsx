@@ -3,6 +3,7 @@
  * A person is a file in people/; to-dos and notes refer to them by @handle ("@maya").
  */
 import { Fragment, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import { PaneDivider } from './PaneDivider';
 import * as Icon from './icons';
 import { MarkdownEditor } from './MarkdownEditor';
 import { addPerson, initials, MENTION_RE, mentionsIn, noteText, personFor, tagColor, type Data, type Person } from './store';
@@ -222,6 +223,7 @@ export function PeopleView({ data, setData }: { data: Data; setData: Dispatch<Se
           </button>
         ))}
       </div>
+      <PaneDivider kind="list" />
       <div className="person-pane">
         {open ? (
           <div className="person-detail">

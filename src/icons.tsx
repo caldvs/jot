@@ -89,3 +89,9 @@ export const People = (p: SVGProps<SVGSVGElement>) => (
     <path d="M15.5 5.6a3 3 0 0 1 0 5.8M17.5 14.6c1.6.5 2.6 1.9 3 4.4" />
   </svg>
 );
+export const Sidebar = (p: SVGProps<SVGSVGElement>) => (
+  <I {...p}>
+    <rect x="3.5" y="4.5" width="17" height="15" rx="3" />
+    <path d="M9.5 4.5v15" />
+  </I>
+);

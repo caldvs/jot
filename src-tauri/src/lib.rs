@@ -205,6 +205,21 @@ fn reveal_folder() -> Result<(), String> {
     Ok(())
 }
 
+/// Opens a web address in the default browser. Only http(s), so a note can't open a file or an app.
+#[tauri::command]
+fn open_url(url: String) -> Result<(), String> {
+    if !web_url(&url) {
+        return Err("Only web addresses can be opened".into());
+    }
+    std::process::Command::new("open").arg(&url).spawn().map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+fn web_url(url: &str) -> bool {
+    let lower = url.to_ascii_lowercase();
+    (lower.starts_with("https://") || lower.starts_with("http://")) && !url.chars().any(|c| c.is_whitespace() || c.is_control())
+}
+
 /// The folder the old Todos app last had open, and its markdown files. Only read, never changed.
 #[tauri::command]
 fn old_todos_folder() -> Option<(String, Vec<(String, String)>)> {
@@ -231,7 +246,8 @@ pub fn run() {
             old_todos_folder,
             read_image,
             save_image,
-            copy_into_folder
+            copy_into_folder,
+            open_url
         ])
         .run(tauri::generate_context!())
         .expect("error while running Jot");
@@ -240,6 +256,16 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_web_addresses_open() {
+        assert!(web_url("https://github.com/a/b"));
+        assert!(web_url("HTTP://x.com"));
+        assert!(!web_url("file:///etc/passwd"));
+        assert!(!web_url("/Applications/Calculator.app"));
+        assert!(!web_url("https://x.com/a b"));
+        assert!(!web_url("-a https://x.com"));
+    }
 
     #[test]
     fn base64_round_trips() {
