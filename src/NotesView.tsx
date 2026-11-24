@@ -1,11 +1,12 @@
-import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ClipboardEvent, type Dispatch, type ReactNode, type SetStateAction } from 'react';
-import { createPortal } from 'react-dom';
-import { folder } from './folder';
+import { useEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { TodosView } from './TodosView';
+import { MarkdownEditor, type MarkdownEditorHandle } from './MarkdownEditor';
+import { Participants } from './People';
 import { DatePicker } from './DatePicker';
 import { useOfferUndo } from './Undo';
 import * as Icon from './icons';
-import { ago, dayLabel, noteTag, restore, retag, slugTag, tagColor, tagStyle, tagsOf, todayKey, todoTags, trashEntry, trashNote, uid, type Data, type Entry, type Note } from './store';
+import { addPerson, ago, dayLabel, personFor, recurringBadge, noteTag, restore, retag, slugTag, tagStyle, tagsOf, todayKey, todoTags, trashEntry, trashNote, uid, type Data, type Entry, type Note } from './store';
+import { IMAGE_MD } from './NoteImage';
 
 type Props = { tag?: string; data: Data; setData: Dispatch<SetStateAction<Data>> };
 
@@ -109,6 +110,27 @@ export function NotesView({ tag, data, setData }: Props) {
     );
   };
 
+  /** A recurring note as a tile: an avatar with its initials, and its name under it. */
+  const tile = (n: Note) => {
+    const badge = recurringBadge(n, data.people);
+    const latest = n.entries?.[0];
+    const label = n.title.trim() || 'New recurring note';
+    return (
+      <button
+        key={n.id}
+        type="button"
+        className={n.id === openId ? 'recur-tile on' : 'recur-tile'}
+        title={`${label}\n${n.entries!.length} ${n.entries!.length === 1 ? 'entry' : 'entries'}${latest ? ` · last ${dayLabel(latest.date, true)}` : ''}`}
+        onClick={() => select(n.id)}
+      >
+        <span className="recur-avatar" style={{ background: badge.color }}>
+          {badge.text}
+        </span>
+        <span className="recur-name">{badge.person && /^1[:-]1/i.test(label) ? badge.person.name : label}</span>
+      </button>
+    );
+  };
+
   return (
     <div className="notes">
       <div className="note-list">
@@ -125,7 +147,7 @@ export function NotesView({ tag, data, setData }: Props) {
               <Icon.Plus width={14} height={14} />
             </button>
           </div>
-          {recurring.map(card)}
+          {recurring.length > 0 && <div className="recur-grid">{recurring.map(tile)}</div>}
           {!recurring.length && (
             <button type="button" className="note-hint" onClick={() => create(true)}>
               For meetings and 1:1s: one note with a dated entry each time.
@@ -142,9 +164,21 @@ export function NotesView({ tag, data, setData }: Props) {
 
       <div className="editor">
         {open && isRecurring(open) ? (
-          <RecurringEditor key={open.id} note={open} autoFocus={fresh === open.id} onChange={update} onDelete={remove} onDeleteEntry={(e) => removeEntry(open.id, e)} actions={actions} />
+          <RecurringEditor
+            key={open.id}
+            note={open}
+            data={data}
+            setData={setData}
+            autoFocus={fresh === open.id}
+            onChange={update}
+            onDelete={remove}
+            onDeleteEntry={(e) => removeEntry(open.id, e)}
+            actions={actions}
+          />
         ) : open ? (
           <NoteEditor
+            data={data}
+            setData={setData}
             key={open.id}
             note={open}
             autoFocus={fresh === open.id}
@@ -179,220 +213,10 @@ export function NotesView({ tag, data, setData }: Props) {
 
 const newEntry = (tag?: string): Entry => ({ id: uid(), date: todayKey(), body: tag ? `\n\n#${tag}` : '', createdAt: Date.now() });
 
-const HASHTAG = /(^|\s)(#[\p{L}\d][\p{L}\d/_-]*)/gu;
-
-/**
- * A text area whose #tags show as coloured chips while you type. The text area's own text is invisible;
- * an identical copy underneath draws it, with the tags styled. Same font and wrapping, so they line up exactly.
- */
-const TaggedText = forwardRef<
-  HTMLTextAreaElement,
-  {
-    className: string;
-    value: string;
-    placeholder?: string;
-    onChange: (v: string) => void;
-    onPaste?: (e: ClipboardEvent<HTMLTextAreaElement>) => void;
-  }
->(function TaggedText({ className, value, placeholder, onChange, onPaste }, ref) {
-  const inner = useRef<HTMLTextAreaElement>(null);
-  useImperativeHandle(ref, () => inner.current!, []);
-  // Grows to fit its text, so the note scrolls as one page rather than in boxes.
-  useLayoutEffect(() => {
-    const el = inner.current;
-    if (!el) return;
-    el.style.height = 'auto';
-    el.style.height = `${el.scrollHeight}px`;
-  }, [value]);
-  const parts: ReactNode[] = [];
-  let at = 0;
-  for (const m of value.matchAll(HASHTAG)) {
-    const start = m.index! + m[1].length;
-    parts.push(value.slice(at, start));
-    parts.push(
-      <span key={start} className="tag inline" style={tagStyle(m[2].slice(1).toLowerCase())}>
-        {m[2]}
-      </span>,
-    );
-    at = start + m[2].length;
-  }
-  parts.push(value.slice(at));
-  return (
-    <div className={`tagged ${className}-wrap`}>
-      <div className={`${className} tagged-copy`} aria-hidden="true">
-        {parts}
-        {/* a trailing newline needs something after it to take up its line */}
-        {'\u200b'}
-      </div>
-      <textarea ref={inner} rows={1} className={className} value={value} placeholder={placeholder} spellCheck onChange={(e) => onChange(e.target.value)} onPaste={onPaste} />
-    </div>
-  );
-});
-
-/** A line that is only an image: `![alt](attachments/photo.png)`. */
-const IMAGE_LINE = /^\s*!\[([^\]]*)\]\(<?([^)>]+?)>?\)\s*$/;
-/** Image markdown anywhere in text, for previews and word counts. */
-const IMAGE_MD = /!\[[^\]]*\]\([^)]*\)/g;
-
-type Block = { kind: 'text'; text: string } | { kind: 'image'; line: string; alt: string; src: string };
-
-function toBlocks(value: string): Block[] {
-  const blocks: Block[] = [];
-  for (const line of value.split('\n')) {
-    const img = IMAGE_LINE.exec(line);
-    const last = blocks[blocks.length - 1];
-    if (img) blocks.push({ kind: 'image', line, alt: img[1], src: decodeURI(img[2]) });
-    else if (last?.kind === 'text') last.text += `\n${line}`;
-    else blocks.push({ kind: 'text', text: line });
-  }
-  return blocks;
-}
-const fromBlocks = (blocks: Block[]) => blocks.map((b) => (b.kind === 'text' ? b.text : b.line)).join('\n');
-
-const IMAGE_EXT: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp', 'image/heic': 'heic', 'image/svg+xml': 'svg' };
-const imageFiles = (list: FileList | DataTransferItemList | null | undefined) =>
-  [...(list ?? [])].map((x) => (x instanceof File ? x : x.kind === 'file' ? x.getAsFile() : null)).filter((f): f is File => !!f && f.type in IMAGE_EXT);
-
-/** Saves image files into attachments/ and returns their markdown lines. */
-async function saveImages(files: File[], prefix: string) {
-  const f = folder;
-  if (!f) return [];
-  const d = new Date();
-  const when = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}${String(d.getSeconds()).padStart(2, '0')}`;
-  return Promise.all(
-    files.map(async (file, i) => {
-      const path = `attachments/${slugTag(prefix) || 'image'}-${when}${files.length > 1 ? `-${i + 1}` : ''}.${IMAGE_EXT[file.type]}`;
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      let bin = '';
-      for (let j = 0; j < bytes.length; j += 0x8000) bin += String.fromCharCode(...bytes.subarray(j, j + 0x8000));
-      await f.saveImage(path, btoa(bin));
-      return `![](${encodeURI(path)})`;
-    }),
-  );
-}
-
-/**
- * Note or entry text with pictures: each image line shows as the image, with the writing around it editable.
- * Paste or drop an image to add it; it's saved in the Jot folder's attachments/.
- */
-const NoteText = forwardRef<HTMLTextAreaElement, { className: string; value: string; placeholder: string; imagePrefix: string; onChange: (v: string) => void }>(
-  function NoteText({ className, value, placeholder, imagePrefix, onChange }, ref) {
-    const blocks = toBlocks(value);
-    // Somewhere to keep writing after a picture.
-    const trailing = blocks[blocks.length - 1]?.kind === 'image';
-    const shown: Block[] = trailing ? [...blocks, { kind: 'text', text: '' }] : blocks;
-    const set = (i: number, b: Block | null) => {
-      const next = shown.map((x, j) => (j === i ? b : x)).filter((x): x is Block => !!x);
-      if (trailing && next[next.length - 1]?.kind === 'text' && !(next[next.length - 1] as { text: string }).text) next.pop();
-      onChange(fromBlocks(next));
-    };
-    const insertImages = async (i: number, files: File[], el?: HTMLTextAreaElement | null) => {
-      const lines = await saveImages(files, imagePrefix);
-      if (!lines.length) return;
-      const b = shown[i];
-      const text = b.kind === 'text' ? b.text : '';
-      const at = el ? el.selectionStart : text.length;
-      const before = text.slice(0, at).replace(/\n$/, '');
-      const after = text.slice(at).replace(/^\n/, '');
-      const parts = [...(before ? [before] : []), ...lines, after];
-      set(i, { kind: 'text', text: parts.join('\n') });
-    };
-    const firstText = shown.findIndex((b) => b.kind === 'text');
-    return (
-      <div
-        className={`note-text ${className}-text`}
-        onDragOver={(e) => imageFiles(e.dataTransfer.items).length && e.preventDefault()}
-        onDrop={(e) => {
-          const files = imageFiles(e.dataTransfer.files);
-          if (!files.length) return;
-          e.preventDefault();
-          insertImages(shown.length - 1, files);
-        }}
-      >
-        {shown.map((b, i) =>
-          b.kind === 'image' ? (
-            <NoteImage key={`${i}-${b.src}`} src={b.src} alt={b.alt} onRemove={() => set(i, null)} />
-          ) : (
-            <TaggedText
-              key={i}
-              ref={i === firstText ? ref : undefined}
-              className={className}
-              value={b.text}
-              placeholder={value ? undefined : placeholder}
-              onChange={(v) => set(i, { kind: 'text', text: v })}
-              onPaste={(e) => {
-                const files = imageFiles(e.clipboardData.items);
-                if (!files.length) return;
-                e.preventDefault();
-                insertImages(i, files, e.currentTarget);
-              }}
-            />
-          ),
-        )}
-      </div>
-    );
-  },
-);
-
-const imageUrls = new Map<string, Promise<string>>();
-
-/** An image shown large over the whole window. Click anywhere or press Escape to close. */
-function Lightbox({ url, alt, onClose }: { url: string; alt: string; onClose: () => void }) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && (e.preventDefault(), onClose());
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
-  return createPortal(
-    <div className="lightbox" role="dialog" aria-label={alt || 'Image'} onClick={onClose}>
-      <img src={url} alt={alt} draggable={false} />
-    </div>,
-    document.body,
-  );
-}
-
-/** One picture in a note. Click to see it large, over the window. */
-function NoteImage({ src, alt, onRemove }: { src: string; alt: string; onRemove: () => void }) {
-  const [url, setUrl] = useState<string | null>(null);
-  const [failed, setFailed] = useState(false);
-  const [big, setBig] = useState(false);
-  const local = !/^[a-z]+:/i.test(src);
-  useEffect(() => {
-    if (!local) return setUrl(src);
-    if (!folder) return setFailed(true);
-    if (!imageUrls.has(src)) imageUrls.set(src, folder.imageUrl(src));
-    let live = true;
-    imageUrls
-      .get(src)!
-      .then((u) => live && setUrl(u))
-      .catch(() => {
-        imageUrls.delete(src);
-        if (live) setFailed(true);
-      });
-    return () => {
-      live = false;
-    };
-  }, [src, local]);
-  const name = src.split('/').pop();
-  return (
-    <figure className="note-image">
-      {failed ? (
-        <div className="note-image-missing">Image not found: {name}</div>
-      ) : url ? (
-        <img src={url} alt={alt || name} title="Click to enlarge" onClick={() => setBig(true)} onError={() => setFailed(true)} draggable={false} />
-      ) : (
-        <div className="note-image-loading" />
-      )}
-      {big && url && <Lightbox url={url} alt={alt || name || ''} onClose={() => setBig(false)} />}
-      <button type="button" className="note-image-remove" title="Remove image from the note (the file stays in attachments/)" onClick={onRemove}>
-        ×
-      </button>
-    </figure>
-  );
-}
-
 function NoteEditor({
   note,
+  data,
+  setData,
   autoFocus,
   onChange,
   onDelete,
@@ -400,13 +224,16 @@ function NoteEditor({
   actions,
 }: {
   note: Note;
+  data: Data;
+  setData: Dispatch<SetStateAction<Data>>;
   autoFocus: boolean;
   onChange: (p: Partial<Note>) => void;
   onDelete: () => void;
   onMakeRecurring: () => void;
   actions: ReactNode;
 }) {
-  const body = useRef<HTMLTextAreaElement>(null);
+  const addPersonNamed = useAddPerson(data, setData);
+  const body = useRef<MarkdownEditorHandle>(null);
   const words = `${note.title} ${note.body.replace(IMAGE_MD, '')}`.trim().split(/\s+/).filter((w) => w && !w.startsWith('#')).length;
   const tags = tagsOf(note);
 
@@ -439,6 +266,7 @@ function NoteEditor({
             }
           }}
         />
+        <Participants value={note.people ?? []} data={data} setData={setData} onChange={(people) => onChange({ people })} />
         {tags.length > 0 && (
           <div className="tags">
             {tags.map((t) => (
@@ -448,7 +276,17 @@ function NoteEditor({
             ))}
           </div>
         )}
-        <NoteText ref={body} className="note-body" value={note.body} placeholder="Start writing… paste or drop images in too" imagePrefix={note.title} onChange={(v) => onChange({ body: v })} />
+        <MarkdownEditor
+          ref={body}
+          className="note-body"
+          label="Note"
+          value={note.body}
+          placeholder="Start writing… @ to mention someone"
+          onChange={(b) => onChange({ body: b })}
+          imagePrefix={note.title}
+          people={data.people}
+          onAddPerson={addPersonNamed}
+        />
         {actions}
       </div>
     </div>
@@ -461,6 +299,8 @@ const SHOWN = 4;
 /** A recurring note: a title, then a log of dated entries, newest first, each edited where it stands. */
 function RecurringEditor({
   note,
+  data,
+  setData,
   autoFocus,
   onChange,
   onDelete,
@@ -468,6 +308,8 @@ function RecurringEditor({
   actions,
 }: {
   note: Note;
+  data: Data;
+  setData: Dispatch<SetStateAction<Data>>;
   autoFocus: boolean;
   onChange: (p: Partial<Note>) => void;
   onDelete: () => void;
@@ -517,6 +359,17 @@ function RecurringEditor({
             }
           }}
         />
+        <Participants
+          value={note.people ?? []}
+          data={data}
+          setData={setData}
+          label="With"
+          onChange={(people) => {
+            // A new recurring note with one person and no name yet is a 1:1 with them.
+            const one = people.length === 1 && !note.title.trim() ? personFor(data.people, people[0]) : undefined;
+            onChange(one ? { people, title: `1:1 with ${one.name}` } : { people });
+          }}
+        />
         <div className="recur-bar">
           {tags.map((t) => (
             <span key={t} className="tag" style={tagStyle(t)}>
@@ -535,6 +388,10 @@ function RecurringEditor({
             <EntryBlock
               key={e.id}
               entry={e}
+              data={data}
+              setData={setData}
+              // Last time: the nearest earlier entry with people; else the note's regulars.
+              lastTimePeople={entries.slice(entries.indexOf(e) + 1).find((x) => x.people?.length)?.people ?? note.people}
               noteTitle={note.title}
               latest={i === 0}
               lastTime={e.id === lastTimeId}
@@ -557,6 +414,9 @@ function RecurringEditor({
 
 function EntryBlock({
   entry,
+  data,
+  setData,
+  lastTimePeople,
   noteTitle,
   latest,
   lastTime,
@@ -565,6 +425,10 @@ function EntryBlock({
   onDelete,
 }: {
   entry: Entry;
+  data: Data;
+  setData: Dispatch<SetStateAction<Data>>;
+  /** Who came last time, offered as "Same as last time". */
+  lastTimePeople?: string[];
   noteTitle: string;
   latest: boolean;
   lastTime: boolean;
@@ -572,7 +436,8 @@ function EntryBlock({
   onChange: (p: Partial<Entry>) => void;
   onDelete: () => void;
 }) {
-  const ref = useRef<HTMLTextAreaElement>(null);
+  const addPersonNamed = useAddPerson(data, setData);
+  const ref = useRef<MarkdownEditorHandle>(null);
   const [picking, setPicking] = useState(false);
   useEffect(() => {
     if (focus) ref.current?.focus();
@@ -594,7 +459,18 @@ function EntryBlock({
         </button>
         {picking && <DatePicker value={entry.date} onPick={(d) => d && onChange({ date: d })} onClose={() => setPicking(false)} />}
       </header>
-      <NoteText ref={ref} className="entry-body" value={entry.body} placeholder="What came up this time?" imagePrefix={`${noteTitle} ${entry.date}`} onChange={(v) => onChange({ body: v })} />
+      <Participants value={entry.people ?? []} data={data} setData={setData} onChange={(people) => onChange({ people })} lastTime={lastTimePeople} label="Who's here" />
+      <MarkdownEditor
+        ref={ref}
+        className="entry-body"
+        label="Entry"
+        value={entry.body}
+        placeholder="What came up this time? @ to mention someone"
+        onChange={(b) => onChange({ body: b })}
+        imagePrefix={`${noteTitle} ${entry.date}`}
+        people={data.people}
+        onAddPerson={addPersonNamed}
+      />
     </section>
   );
 }
@@ -621,4 +497,16 @@ function NoteActions({ note, data, setData }: { note: Note; data: Data; setData:
       )}
     </section>
   );
+}
+
+/** For the editor's @ suggestions: adds a name to People and gives back their handle. */
+function useAddPerson(data: Data, setData: Dispatch<SetStateAction<Data>>) {
+  const latest = useRef(data);
+  latest.current = data;
+  return (name: string) => {
+    const { data: next, person } = addPerson(latest.current, name);
+    latest.current = next;
+    setData(next);
+    return person.handle;
+  };
 }

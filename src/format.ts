@@ -4,6 +4,7 @@
  *   <Jot folder>/
  *     todos.md                         every to-do, one task line each
  *     notes/Lisbon ideas.md            a one-time note
+ *     people/Maya Okafor.md            a person: @maya in to-dos and notes
  *     recurring/1-1 with Sam/          a recurring note (meeting, 1:1…)
  *       _recurring.md                    its title and the #tag its actions carry
  *       2026-11-24.md                    one entry per date ("2026-11-24 2.md" for a second one that day)
@@ -11,11 +12,12 @@
  *     .jot/trash.json                  the Trash
  *     .jot/app.json                    Jot's own bits (what's been imported)
  *
- * A to-do line:  - [ ] Reply to Sam #platform ! <!-- id:ab12cd34 created:2026-11-21T08:30:00 due:2026-11-27 -->
+ * A to-do line:  - [ ] Reply to @sam #platform ! <!-- id:ab12cd34 created:2026-11-21T08:30:00 due:2026-11-27 -->
+ * A note's or entry's participants:  people: [maya, sam]   (their @handles)
  * Files are plain markdown: edit them anywhere (Obsidian, a text editor) and Jot picks the changes up.
  * Front-matter fields Jot doesn't know are kept as they are.
  */
-import { uid, type Data, type Entry, type Note, type Todo, type Trashed } from './store';
+import { uid, type Data, type Entry, type Note, type Person, type Todo, type Trashed } from './store';
 
 export type Files = Map<string, string>;
 
@@ -97,8 +99,10 @@ export function readFrontMatter(text: string, known: string[]): FrontMatter {
 
 const yamlValue = (v: string) => (/^[\w./-][\w ./:-]*$/.test(v) && !/:\s/.test(v) && !/^\d+$/.test(v) ? v : JSON.stringify(v));
 
-export function writeFrontMatter(fields: [string, string | undefined][], extra = '') {
-  const lines = fields.filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => `${k}: ${yamlValue(v!)}`);
+export function writeFrontMatter(fields: [string, string | string[] | undefined][], extra = '') {
+  const lines = fields
+    .filter(([, v]) => v !== undefined && v !== '' && !(Array.isArray(v) && v.length === 0))
+    .map(([k, v]) => (Array.isArray(v) ? `${k}: [${v.map(yamlValue).join(', ')}]` : `${k}: ${yamlValue(v!)}`));
   if (extra.trim()) lines.push(extra.replace(/\s+$/, ''));
   return `---\n${lines.join('\n')}\n---\n`;
 }
@@ -163,22 +167,33 @@ export function toFiles(d: Data): Files {
   const noteName = namer();
   const folderName = namer();
   for (const n of [...d.notes].sort((a, b) => a.createdAt - b.createdAt)) {
-    const head = (extra: [string, string | undefined][]) =>
+    const head = (extra: [string, string | string[] | undefined][]) =>
       writeFrontMatter([['id', n.id], ['created', stamp(n.createdAt)], ['updated', stamp(n.updatedAt)], ...extra], n.meta);
     const titleLine = n.title.trim() ? `# ${n.title.trim()}\n` : '';
     if (n.entries) {
       const dir = `recurring/${folderName(fileName(n.title, 'Untitled'))}`;
-      files.set(`${dir}/_recurring.md`, head([['tag', n.actionTag]]) + titleLine);
+      files.set(`${dir}/_recurring.md`, head([['tag', n.actionTag], ['people', n.people]]) + titleLine);
       const entryName = namer();
       for (const e of [...n.entries].sort((a, b) => a.date.localeCompare(b.date) || a.createdAt - b.createdAt)) {
         const body = linksForFile(trimEnd(e.body), 2);
-        files.set(`${dir}/${entryName(e.date)}.md`, writeFrontMatter([['id', e.id], ['created', stamp(e.createdAt)]], e.meta) + (body ? `${body}\n` : ''));
+        files.set(
+          `${dir}/${entryName(e.date)}.md`,
+          writeFrontMatter([['id', e.id], ['created', stamp(e.createdAt)], ['people', e.people]], e.meta) + (body ? `${body}\n` : ''),
+        );
       }
     } else {
       const body = linksForFile(trimEnd(n.body), 1);
-      const text = head([['tag', n.actionTag]]) + titleLine + (titleLine && body ? '\n' : '') + (body ? `${body}\n` : '');
+      const text = head([['tag', n.actionTag], ['people', n.people]]) + titleLine + (titleLine && body ? '\n' : '') + (body ? `${body}\n` : '');
       files.set(`notes/${noteName(fileName(n.title, 'Untitled'))}.md`, text);
     }
+  }
+  const personName = namer();
+  for (const p of [...d.people].sort((a, b) => a.createdAt - b.createdAt)) {
+    const details = trimEnd(p.details ?? '');
+    files.set(
+      `people/${personName(fileName(p.name, 'Someone'))}.md`,
+      writeFrontMatter([['id', p.id], ['handle', p.handle], ['created', stamp(p.createdAt)]], p.meta) + `# ${p.name.trim()}\n` + (details ? `\n${details}\n` : ''),
+    );
   }
   files.set('.jot/trash.json', `${JSON.stringify(d.trash, null, 1)}\n`);
   files.set('.jot/app.json', `${JSON.stringify({ importedFrom: d.importedFrom }, null, 1)}\n`);
@@ -187,7 +202,12 @@ export function toFiles(d: Data): Files {
 
 // ---- Files → data ----
 
-const NOTE_KEYS = ['id', 'created', 'updated', 'tag'];
+const NOTE_KEYS = ['id', 'created', 'updated', 'tag', 'people'];
+/** A participants field as a list of handles (one written as "maya" or "[maya, sam]"). */
+const peopleField = (v: unknown) => {
+  const list = (Array.isArray(v) ? v : typeof v === 'string' && v.trim() ? [v] : []).map((x) => String(x).trim().replace(/^@/, '')).filter(Boolean);
+  return list.length ? { people: list } : {};
+};
 
 export function fromFiles(files: Files): Data {
   const now = Date.now();
@@ -216,6 +236,7 @@ export function fromFiles(files: Files): Data {
       createdAt: created,
       updatedAt: unstamp(fm.fields.updated) ?? created,
       ...(typeof fm.fields.tag === 'string' && fm.fields.tag ? { actionTag: fm.fields.tag } : {}),
+      ...peopleField(fm.fields.people),
       ...(fm.extra ? { meta: fm.extra } : {}),
     });
   }
@@ -229,12 +250,13 @@ export function fromFiles(files: Files): Data {
     for (const [path, text] of files) {
       const m = new RegExp(`^recurring/${dir.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/(\\d{4}-\\d{2}-\\d{2})[^/]*\\.md$`).exec(path);
       if (!m) continue;
-      const efm = readFrontMatter(text, ['id', 'created']);
+      const efm = readFrontMatter(text, ['id', 'created', 'people']);
       entries.push({
         id: String(efm.fields.id || uid()),
         date: m[1],
         body: linksForData(trimEnd(efm.body)),
         createdAt: unstamp(efm.fields.created) ?? unstamp(m[1]) ?? now,
+        ...peopleField(efm.fields.people),
         ...(efm.extra ? { meta: efm.extra } : {}),
       });
     }
@@ -248,6 +270,26 @@ export function fromFiles(files: Files): Data {
       createdAt: created,
       updatedAt: unstamp(fm.fields.updated) ?? created,
       ...(typeof fm.fields.tag === 'string' && fm.fields.tag ? { actionTag: fm.fields.tag } : {}),
+      ...peopleField(fm.fields.people),
+      ...(fm.extra ? { meta: fm.extra } : {}),
+    });
+  }
+
+  // People: people/<Name>.md, named by their "# Name" heading (else the file name).
+  const people: Person[] = [];
+  for (const [path, text] of files) {
+    const m = /^people\/([^/]+)\.md$/i.exec(path);
+    if (!m) continue;
+    const fm = readFrontMatter(text, ['id', 'handle', 'created']);
+    const { title, rest } = takeHeading(fm.body);
+    const name = (title ?? m[1]).trim();
+    const handle = typeof fm.fields.handle === 'string' && fm.fields.handle.trim() ? fm.fields.handle.trim().replace(/^@/, '') : '';
+    people.push({
+      id: String(fm.fields.id || uid()),
+      name,
+      handle: handle || name.split(/\s+/)[0].toLowerCase(),
+      createdAt: unstamp(fm.fields.created) ?? now,
+      ...(trimEnd(rest).trim() ? { details: trimEnd(rest).replace(/^\n+/, '') } : {}),
       ...(fm.extra ? { meta: fm.extra } : {}),
     });
   }
@@ -264,8 +306,9 @@ export function fromFiles(files: Files): Data {
   } catch {
     /* ignore */
   }
-  return { todos, notes, trash: Array.isArray(trash) ? trash : [], ...(importedFrom ? { importedFrom } : {}) };
+  return { todos, notes, people, trash: Array.isArray(trash) ? trash : [], ...(importedFrom ? { importedFrom } : {}) };
 }
 
 /** True when the folder has nothing of Jot's in it yet. */
-export const isEmptyFolder = (files: Files) => ![...files.keys()].some((p) => p === 'todos.md' || p.startsWith('notes/') || p.startsWith('recurring/'));
+export const isEmptyFolder = (files: Files) =>
+  ![...files.keys()].some((p) => p === 'todos.md' || p.startsWith('notes/') || p.startsWith('recurring/') || p.startsWith('people/'));

@@ -7,13 +7,19 @@
  *   series/<name>/ (+ dated files)   → a recurring note, an entry per session
  *   series/<name>.md (single file)   → a recurring note; notes with `series: <name>` are its entries
  *   other notes/                     → one-time notes
- *   people/, wins/                   → one-time notes tagged #people / #wins
+ *   people/                          → people (@handles), their details kept
+ *   a note's people / present        → its participants (people made for names not in people/)
+ *   wins/                            → one-time notes tagged #wins
  *   images the notes link to         → copied into Jot's attachments/ (`images` lists what to copy)
+ *
+ * Nothing is lost: front-matter fields Jot doesn't use (a person's role and start date, a win's
+ * category and dimensions, a meeting's people…) are kept in each note's front matter as written,
+ * and the useful ones are also shown as a line at the top of the note.
  *
  * Ids come from the old file paths, so importing again skips what's already here.
  */
 import { parseTodoLine, readFrontMatter, unstamp } from './format';
-import { dayKey, slugTag, todoTags, type Data, type Entry, type Note, type Todo } from './store';
+import { dayKey, handleFor, slugTag, todoTags, type Data, type Entry, type Note, type Person, type Todo } from './store';
 
 type OldFile = { path: string; text: string };
 
@@ -28,7 +34,11 @@ function hashId(s: string) {
 const personName = (ref: string) => (ref.includes(' ') ? ref : ref.split('-').map((w) => (w ? w[0].toUpperCase() + w.slice(1) : w)).join(' '));
 const asList = (v: unknown) => (Array.isArray(v) ? v.map(String) : typeof v === 'string' && v ? [v] : []);
 const isOneOne = (t: unknown) => t === '1:1' || t === 'one-on-one';
-const FIELDS = ['title', 'name', 'type', 'people', 'present', 'attendees', 'members', 'created', 'date', 'series', 'job', 'team', 'email', 'number', 'scope', 'skills', 'dimensions', 'size'];
+const FIELDS = [
+  'title', 'name', 'type', 'people', 'present', 'attendees', 'members', 'created', 'date', 'series',
+  'job', 'role', 'team', 'email', 'relationship', 'reports_to_me', 'start_date',
+  'number', 'scope', 'skills', 'dimensions', 'size', 'category', 'area', 'code',
+];
 
 /** The images one file links to, rewritten to Jot's attachments/; `copy` collects [old path, new path] pairs. */
 function relinkImages(body: string, filePath: string, copy: Map<string, string>) {
@@ -50,7 +60,69 @@ function relinkImages(body: string, filePath: string, copy: Map<string, string>)
   return md.replace(/!\[\[([^\]|]+\.(?:png|jpe?g|gif|webp|heic|svg))(?:\|[^\]]*)?\]\]/gi, (_, name: string) => `![](${encodeURI(add(name.includes('/') ? name : `attachments/${name}`))})`);
 }
 
-type Parsed = OldFile & { fm: Record<string, unknown>; heading: string | null; body: string; todos: Todo[]; created: number; date: string };
+type Parsed = OldFile & {
+  fm: Record<string, unknown>;
+  heading: string | null;
+  body: string;
+  todos: Todo[];
+  created: number;
+  date: string;
+  /** The old front matter Jot has no field for, kept as written. */
+  meta: string;
+};
+
+/** Front-matter lines Jot doesn't map to its own fields: kept on the note so nothing is lost. */
+function keptMeta(f: OldFile): string {
+  const area = f.path.split('/')[0];
+  // A person's `title` is their job title (kept); everywhere else it becomes the note's title.
+  const used = ['id', 'created', 'updated', 'tag', 'series', 'people', 'present', area === 'people' ? 'name' : 'title', ...(area === 'people' ? [] : ['name'])];
+  return readFrontMatter(f.text, used).extra;
+}
+
+const pad2 = (n: number) => String(n).padStart(2, '0');
+/** 2026-12-01 → 01/12/2026 */
+const shown = (day: string) => (/^\d{4}-\d{2}-\d{2}/.test(day) ? `${day.slice(8, 10)}/${day.slice(5, 7)}/${day.slice(0, 4)}` : day);
+/** 2026-11-30 + 3 months → 2027-02-28 (the last day when the month is shorter). */
+function addMonths(day: string, months: number) {
+  const [y, m, d] = day.split('-').map(Number);
+  const last = new Date(y, m - 1 + months + 1, 0).getDate();
+  const t = new Date(y, m - 1 + months, Math.min(d, last));
+  return `${t.getFullYear()}-${pad2(t.getMonth() + 1)}-${pad2(t.getDate())}`;
+}
+/** "[[Technical hiring]]" → "Technical hiring" */
+const unlink = (v: unknown) => String(v ?? '').replace(/^\[\[(?:[^\]|]*\|)?([^\]]*)\]\]$/, '$1').trim();
+const SIZES: Record<string, string> = { '1': 'Standard', '2': 'Significant', '3': 'Large' };
+const RELATIONSHIPS: Record<string, string> = { peer: 'Peer', manager: 'You report to them', other: '' };
+
+/** The line under a person's name: job, team, email; then how you work together and, for a report, probation. */
+function personDetails(fm: Record<string, unknown>): string {
+  const job = [fm.job, fm.title, fm.role].find((x) => typeof x === 'string' && x.trim());
+  const lines = [[job, fm.team, fm.email].filter((x) => typeof x === 'string' && x).join(' · ')];
+  const start = /^\d{4}-\d{2}-\d{2}/.exec(String(fm.start_date ?? ''))?.[0];
+  if (fm.reports_to_me === true || fm.reports_to_me === 'true' || fm.relationship === 'report') {
+    const parts = ['Reports to you'];
+    if (start) {
+      const end = addMonths(start, 3);
+      const [a, b] = [start, end].map((k) => new Date(+k.slice(0, 4), +k.slice(5, 7) - 1, +k.slice(8, 10)).getTime());
+      const mid = new Date(a + Math.round((b - a) / 86_400_000 / 2) * 86_400_000);
+      const midKey = `${mid.getFullYear()}-${pad2(mid.getMonth() + 1)}-${pad2(mid.getDate())}`;
+      parts.push(`started ${shown(start)}`, `probation check-in ${shown(midKey)}`, `end of probation ${shown(end)}`);
+    }
+    lines.push(parts.join(' · '));
+  } else if (typeof fm.relationship === 'string' && RELATIONSHIPS[fm.relationship]) lines.push(RELATIONSHIPS[fm.relationship]);
+  return lines.filter(Boolean).join('\n');
+}
+
+/** The lines under a win's title: size, scope, category › area; then dimensions and skills. */
+function winDetails(fm: Record<string, unknown>): string {
+  const where = [unlink(fm.category), unlink(fm.area)].filter(Boolean).join(' › ');
+  const first = [SIZES[String(fm.size ?? '')], fm.scope, where, fm.code].filter((x) => typeof x === 'string' && x).join(' · ');
+  const second = [asList(fm.dimensions).join(', '), asList(fm.skills).join(', ')].filter(Boolean).join(' · ');
+  return [first, second].filter(Boolean).join('\n');
+}
+
+/** Everyone a note lists, as full names ("sam-patel" → "Sam Patel"). */
+const namesIn = (fm: Record<string, unknown>) => [...asList(fm.people), ...asList(fm.present)].map(personName).filter((n, i, a) => n && a.indexOf(n) === i);
 
 function parse(f: OldFile, copy: Map<string, string>): Parsed {
   const { fields, body } = readFrontMatter(f.text, FIELDS);
@@ -85,7 +157,7 @@ function parse(f: OldFile, copy: Map<string, string>): Parsed {
     }
     kept.push(line);
   }
-  return { ...f, fm: fields, heading, body: relinkImages(tidy(kept.join('\n')), f.path, copy), todos, created, date };
+  return { ...f, fm: fields, heading, body: relinkImages(tidy(kept.join('\n')), f.path, copy), todos, created, date, meta: keptMeta(f) };
 }
 
 /** Drops headings left with nothing under them (an emptied "## Actions", unused template sections). */
@@ -116,14 +188,53 @@ const titleOf = (p: Parsed) => {
 /** Gives a to-do the tag, unless it already has it. */
 const withTag = (t: Todo, tag: string) => (tag && !todoTags(t).includes(tag) ? { ...t, title: `${t.title} #${tag}` } : t);
 
-export function importOld(files: OldFile[]): { todos: Todo[]; notes: Note[]; images: [string, string][] } {
+export function importOld(files: OldFile[], existing: Person[] = []): { todos: Todo[]; notes: Note[]; people: Person[]; images: [string, string][] } {
   const copy = new Map<string, string>();
   const parsed = files.filter((f) => f.path.endsWith('.md')).map((f) => parse(f, copy));
   const todos: Todo[] = [];
   const notes: Note[] = [];
-  const entryOf = (p: Parsed): Entry => ({ id: hashId(`entry:${p.path}`), date: p.date, body: p.body, createdAt: p.created });
-  const recurring = (key: string, title: string, tag: string, members: Parsed[], extraEntries: Entry[] = []): Note => {
-    const entries = [...members.map(entryOf), ...extraEntries].sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt);
+
+  // People first: people/ files, then anyone a note names who isn't one. Matched by name.
+  const people: Person[] = [];
+  const known = () => [...existing, ...people];
+  const handleOf = (name: string, from?: Parsed): string => {
+    const n = name.trim();
+    const found = known().find((p) => p.name.toLowerCase() === n.toLowerCase());
+    if (found) return found.handle;
+    const person: Person = {
+      id: hashId(`person:${from?.path ?? n.toLowerCase()}`),
+      name: n,
+      handle: handleFor(n, known().map((p) => p.handle)),
+      createdAt: from?.created ?? Date.now(),
+    };
+    people.push(person);
+    return person.handle;
+  };
+  for (const p of parsed.filter((p) => p.path.startsWith('people/'))) {
+    const name = typeof p.fm.name === 'string' && p.fm.name.trim() ? p.fm.name.trim() : titleOf(p);
+    if (!name) continue;
+    const handle = handleOf(name, p);
+    const person = people.find((x) => x.handle === handle);
+    if (person) {
+      person.details = [personDetails(p.fm), p.body].filter(Boolean).join('\n\n') || undefined;
+      if (p.meta) person.meta = p.meta;
+    }
+    // To-dos written in a person's file: kept, tagged with them so they're easy to find.
+    todos.push(...p.todos.map((t) => withTag(t, slugTag(handle))));
+  }
+  const participants = (p: Parsed) => {
+    const handles = namesIn(p.fm).map((n) => handleOf(n));
+    return handles.length ? { people: handles } : {};
+  };
+  const entryOf = (p: Parsed, seriesTitle = ''): Entry => {
+    // A session written as its own note keeps its name ("Catch up") and who was there.
+    const own = p.path.startsWith('notes/') ? titleOf(p) : '';
+    const name = own && own.toLowerCase() !== seriesTitle.toLowerCase() ? `**${own}**` : '';
+    const body = [name, p.body].filter(Boolean).join('\n\n');
+    return { id: hashId(`entry:${p.path}`), date: p.date, body, createdAt: p.created, ...participants(p), ...(p.meta ? { meta: p.meta } : {}) };
+  };
+  const recurring = (key: string, title: string, tag: string, members: Parsed[], extraEntries: Entry[] = [], meta = '', regulars: string[] = []): Note => {
+    const entries = [...members.map((m) => entryOf(m, title)), ...extraEntries].sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt);
     members.forEach((m) => todos.push(...m.todos.map((t) => withTag(t, tag))));
     const times = entries.map((e) => e.createdAt);
     return {
@@ -134,6 +245,8 @@ export function importOld(files: OldFile[]): { todos: Todo[]; notes: Note[]; ima
       actionTag: tag,
       createdAt: times.length ? Math.min(...times) : Date.now(),
       updatedAt: times.length ? Math.max(...times) : Date.now(),
+      ...(meta ? { meta } : {}),
+      ...(regulars.length ? { people: regulars } : {}),
     };
   };
   const used = new Set<Parsed>();
@@ -155,9 +268,10 @@ export function importOld(files: OldFile[]): { todos: Todo[]; notes: Note[]; ima
     sessions.forEach((p) => used.add(p));
     const tag = folder ? folder.split('/')[1] : slugTag(title);
     // A single-file series may have its own notes written in it: that's an entry too.
-    const own = !folder && s.body ? [entryOf(s)] : [];
+    const own = !folder && s.body ? [entryOf(s, title)] : [];
     todos.push(...s.todos.map((t) => withTag(t, tag)));
-    notes.push(recurring(s.path, title, slugTag(tag), sessions, own));
+    const regulars = [...asList(s.fm.attendees), ...asList(s.fm.members)].map(personName).map((n) => handleOf(n));
+    notes.push(recurring(s.path, title, slugTag(tag), sessions, own, s.meta, regulars));
   }
 
   // 1:1s: every 1:1 note with the same person becomes one recurring note.
@@ -170,20 +284,16 @@ export function importOld(files: OldFile[]): { todos: Todo[]; notes: Note[]; ima
   for (const [key, list] of byPerson) {
     const who = personName(asList(list[0].fm.people)[0]);
     // The old app linked a person's to-dos by first name: #maya for 1:1s with Maya Okafor.
-    notes.push(recurring(`1:1:${key}`, `1:1 with ${who}`, slugTag(who.split(' ')[0]), list));
+    notes.push(recurring(`1:1:${key}`, `1:1 with ${who}`, slugTag(who.split(' ')[0]), list, [], '', [handleOf(who)]));
   }
 
   // Everything else: one-time notes. People and wins get a tag so they're easy to find.
-  for (const p of parsed.filter((p) => !used.has(p) && /^(notes|people|wins)\//.test(p.path))) {
+  for (const p of parsed.filter((p) => !used.has(p) && /^(notes|wins)\//.test(p.path))) {
     const area = p.path.split('/')[0];
-    // A person's `title` is their job title, so they're named by `name`.
-    const title = area === 'people' && typeof p.fm.name === 'string' ? p.fm.name : titleOf(p);
-    const details =
-      area === 'people'
-        ? [p.fm.job ?? p.fm.title, p.fm.team, p.fm.email].filter((x) => typeof x === 'string' && x).join(' · ')
-        : area === 'wins'
-          ? [p.fm.scope, ...asList(p.fm.skills)].filter((x) => typeof x === 'string' && x).join(' · ')
-          : '';
+    // A person's `title` is their job title, so they're named by `name`. A win keeps its number: "02 Built the gateway".
+    const num = area === 'wins' ? String(p.fm.number ?? /^(\d+b?) /.exec(p.path.split('/').pop() ?? '')?.[1] ?? '').trim() : '';
+    const title = area === 'people' && typeof p.fm.name === 'string' ? p.fm.name : `${num ? `${num} ` : ''}${titleOf(p)}`;
+    const details = area === 'wins' ? winDetails(p.fm) : '';
     const tagLine = area === 'notes' ? '' : `#${area}`;
     const body = [details, p.body, tagLine].filter(Boolean).join('\n\n');
     const tag = slugTag(title);
@@ -195,16 +305,24 @@ export function importOld(files: OldFile[]): { todos: Todo[]; notes: Note[]; ima
       createdAt: p.created,
       updatedAt: p.created,
       ...(p.todos.length ? { actionTag: tag } : {}),
+      ...participants(p),
+      ...(p.meta ? { meta: p.meta } : {}),
     });
   }
-  return { todos, notes, images: [...copy] };
+  return { todos, notes, people, images: [...copy] };
 }
 
 /** Adds what's new to the data. Anything already imported (same id) is left as it is. */
-export function mergeImport(d: Data, add: { todos: Todo[]; notes: Note[] }, from: string): { data: Data; todos: number; notes: number } {
+export function mergeImport(d: Data, add: { todos: Todo[]; notes: Note[]; people?: Person[] }, from: string): { data: Data; todos: number; notes: number } {
   const haveTodo = new Set([...d.todos, ...d.trash.filter((x) => x.kind === 'todo').map((x) => x.item as Todo)].map((t) => t.id));
   const haveNote = new Set([...d.notes, ...d.trash.filter((x) => x.kind === 'note').map((x) => x.item as Note)].map((n) => n.id));
   const todos = add.todos.filter((t) => !haveTodo.has(t.id) && (haveTodo.add(t.id), true));
   const notes = add.notes.filter((n) => !haveNote.has(n.id));
-  return { data: { ...d, todos: [...d.todos, ...todos], notes: [...d.notes, ...notes], importedFrom: from }, todos: todos.length, notes: notes.length };
+  const havePerson = new Set(d.people.flatMap((p) => [p.id, p.name.toLowerCase()]));
+  const people = (add.people ?? []).filter((p) => !havePerson.has(p.id) && !havePerson.has(p.name.toLowerCase()));
+  return {
+    data: { ...d, todos: [...d.todos, ...todos], notes: [...d.notes, ...notes], people: [...d.people, ...people], importedFrom: from },
+    todos: todos.length,
+    notes: notes.length,
+  };
 }

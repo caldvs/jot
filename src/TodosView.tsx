@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, type CSSProperties, type Dispatch, type SetStateAction } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { DatePicker } from './DatePicker';
 import { useOfferUndo } from './Undo';
 import * as Icon from './icons';
-import { dayKey, dayLabel, noteTag, plainTitle, priorityOf, restore, tagColor, tagStyle, todayKey, todoTags, trashTodo, uid, type Data, type Todo } from './store';
+import { addPerson, dayKey, dayLabel, noteTag, plainTitle, priorityOf, restore, tagColor, tagStyle, todayKey, todoTags, trashTodo, uid, type Data, type Person, type Todo } from './store';
+import { matchPeople, personColor, WithMentions } from './People';
 
 export type TodoScope = { kind: 'all' } | { kind: 'logbook' } | { kind: 'search'; query: string } | { kind: 'note'; tag: string };
 
@@ -134,8 +135,8 @@ export function TodosView({ scope, data, setData, embedded }: Props) {
 
   const body = (
     <>
-      {scope.kind === 'all' && <AddTodo onAdd={add} tags={allTags} />}
-      {scope.kind === 'note' && <AddTodo onAdd={add} tags={allTags} placeholder="New action — ! high, !! urgent" />}
+      {scope.kind === 'all' && <AddTodo onAdd={add} tags={allTags} data={data} setData={setData} />}
+      {scope.kind === 'note' && <AddTodo onAdd={add} tags={allTags} data={data} setData={setData} placeholder="New action — @person, ! high, !! urgent" />}
       {(scope.kind === 'all' || scope.kind === 'logbook') && filterTags.length > 0 && (
         <div className="filters" role="toolbar" aria-label="Filter by tag">
           <button type="button" className={!activeFilter ? 'filter on' : 'filter'} onClick={() => setFilter(null)}>
@@ -170,6 +171,7 @@ export function TodosView({ scope, data, setData, embedded }: Props) {
               <ul className="todos">
                 {s.items.map((t) => (
                   <TodoRow
+                    people={data.people}
                     key={t.id}
                     todo={t}
                     hideTag={s.tag ?? activeFilter ?? (scope.kind === 'note' ? scope.tag : undefined)}
@@ -212,14 +214,53 @@ const emptyText = (k: TodoScope['kind']) =>
     note: '',
   })[k];
 
-function AddTodo({ onAdd, tags, placeholder = 'New To-Do — #tag to group, ! high, !! urgent' }: { onAdd: (title: string) => void; tags: string[]; placeholder?: string }) {
+function AddTodo({
+  onAdd,
+  tags,
+  data,
+  setData,
+  placeholder = 'New To-Do — @person, #tag to group, ! high, !! urgent',
+}: {
+  onAdd: (title: string) => void;
+  tags: string[];
+  data: Data;
+  setData: Dispatch<SetStateAction<Data>>;
+  placeholder?: string;
+}) {
   const [value, setValue] = useState('');
   const [pick, setPick] = useState(0);
-  // Typing "#pl" at the end suggests existing tags; Tab or Enter completes the highlighted one.
+  // Typing "#pl" at the end suggests existing tags, "@ma" suggests people; Tab or Enter completes.
   const typing = /(?:^|\s)#([\p{L}\d/_-]*)$/u.exec(value);
-  const matches = typing ? tags.filter((t) => t.startsWith(typing[1].toLowerCase()) && t !== typing[1].toLowerCase()).slice(0, 6) : [];
-  const complete = (tag: string) => {
-    setValue(value.slice(0, value.length - typing![1].length) + tag + ' ');
+  const mentioning = !typing ? /(?:^|\s)@([\p{L}\d._-]*)$/u.exec(value) : null;
+  const people = mentioning ? matchPeople(data.people, mentioning[1]).slice(0, 6) : [];
+  const newPerson = mentioning && mentioning[1].length > 1 && !data.people.some((p) => p.handle === mentioning[1].toLowerCase()) ? mentioning[1] : null;
+  const matches: { key: string; label: ReactNode; color: string; apply: () => string }[] = typing
+    ? tags
+        .filter((t) => t.startsWith(typing[1].toLowerCase()) && t !== typing[1].toLowerCase())
+        .slice(0, 6)
+        .map((t) => ({ key: `#${t}`, label: `#${t}`, color: tagColor(t), apply: () => t }))
+    : mentioning
+      ? [
+          ...people.map((p) => ({ key: `@${p.handle}`, label: <>{p.name} <span className="suggest-quiet">@{p.handle}</span></>, color: personColor(p.handle), apply: () => p.handle })),
+          ...(newPerson
+            ? [
+                {
+                  key: '+new',
+                  label: <>Add “{newPerson}” to People</>,
+                  color: '#8e8e93',
+                  apply: () => {
+                    const { data: next, person } = addPerson(data, newPerson);
+                    setData(next);
+                    return person.handle;
+                  },
+                },
+              ]
+            : []),
+        ]
+      : [];
+  const complete = (m: (typeof matches)[number]) => {
+    const typed = (typing ?? mentioning)![1];
+    setValue(value.slice(0, value.length - typed.length) + m.apply() + ' ');
     setPick(0);
   };
   return (
@@ -257,19 +298,20 @@ function AddTodo({ onAdd, tags, placeholder = 'New To-Do — #tag to group, ! hi
       />
       {matches.length > 0 && (
         <div className="suggest" role="listbox">
-          {matches.map((t, i) => (
+          {matches.map((m, i) => (
             <button
-              key={t}
+              key={m.key}
               type="button"
               role="option"
               aria-selected={i === pick}
               className={i === pick ? 'on' : undefined}
               onMouseDown={(e) => {
                 e.preventDefault();
-                complete(t);
+                complete(m);
               }}
             >
-              <i style={{ background: tagColor(t) }} />#{t}
+              <i style={{ background: m.color }} />
+              {m.label}
             </button>
           ))}
         </div>
@@ -280,6 +322,7 @@ function AddTodo({ onAdd, tags, placeholder = 'New To-Do — #tag to group, ! hi
 
 function TodoRow({
   todo,
+  people,
   hideTag,
   showDoneAt,
   leaving,
@@ -288,6 +331,8 @@ function TodoRow({
   onDelete,
 }: {
   todo: Todo;
+  /** Everyone in People, so @mentions show as name pills. */
+  people: Person[];
   /** Just ticked: fades out before it leaves the list. */
   leaving?: boolean;
   /** The tag this row is already grouped under, so its chip isn't repeated. */
@@ -325,7 +370,7 @@ function TodoRow({
         />
       ) : (
         <span className="todo-title" onClick={() => setEditing(true)}>
-          {plainTitle(todo.title) || todo.title}
+          <WithMentions text={plainTitle(todo.title) || todo.title} people={people} />
         </span>
       )}
       <span className="todo-meta">

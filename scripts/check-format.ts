@@ -14,7 +14,7 @@ const walk = (root: string, dir = root): { path: string; text: string }[] =>
 
 const old = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? `${process.env.HOME}/Developer/todos/demo-notes`;
 const imported = importOld(walk(old));
-const { data } = mergeImport({ todos: [], notes: [], trash: [] }, imported, old);
+const { data } = mergeImport({ todos: [], notes: [], people: [], trash: [] }, imported, old);
 
 const files = toFiles(data);
 const back = fromFiles(files);
@@ -42,9 +42,9 @@ if (norm(back) !== norm(data)) {
   diff(A, B, 'data');
 }
 
-console.log(`${imported.todos.length} to-dos, ${imported.notes.length} notes, ${imported.images.length} images imported; round trip ${ok ? 'OK' : 'FAILED'}`);
+console.log(`${imported.todos.length} to-dos, ${imported.notes.length} notes, ${imported.people.length} people, ${imported.images.length} images imported; round trip ${ok ? 'OK' : 'FAILED'}`);
 for (const [from, to] of imported.images) console.log(`  image ${from} → ${to}`);
-const again2 = mergeImport(data, importOld(walk(old)), old);
+const again2 = mergeImport(data, importOld(walk(old), data.people), old);
 console.log(`re-import adds ${again2.todos} to-dos, ${again2.notes} notes`);
 for (const n of data.notes) console.log(n.entries ? `  ↻ ${n.title} [#${n.actionTag}] ${n.entries.length} entries` : `  • ${n.title || '(untitled)'}${n.actionTag ? ` [#${n.actionTag}]` : ''}`);
 if (process.argv.includes('--show')) for (const [p, t] of files) console.log(`\n===== ${p}\n${t}`);

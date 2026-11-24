@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import * as Icon from './icons';
 import { NotesView } from './NotesView';
+import { PeopleView } from './People';
 import { folder } from './folder';
 import { importOld, mergeImport } from './importTodos';
 import { noteText, tagsOf, type Data } from './store';
@@ -9,7 +10,7 @@ import { useData, type SyncState } from './useData';
 import { TodosView, type TodoScope } from './TodosView';
 import { TrashView } from './TrashView';
 
-export type View = { kind: 'todos'; scope: TodoScope } | { kind: 'notes'; tag?: string } | { kind: 'trash' };
+export type View = { kind: 'todos'; scope: TodoScope } | { kind: 'notes'; tag?: string } | { kind: 'people' } | { kind: 'trash' };
 
 export function App() {
   const [data, setData, sync] = useData();
@@ -22,6 +23,17 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
   const [view, setView] = useState<View>({ kind: 'todos', scope: { kind: 'all' } });
   const [query, setQuery] = useState('');
   const searchRef = useRef<HTMLInputElement>(null);
+
+  // "Comes up in" on the People page opens a note: go to Notes first, then open it there.
+  useEffect(() => {
+    const onGoto = (e: Event) => {
+      const id = (e as CustomEvent<string>).detail;
+      setView((v) => (v.kind === 'notes' ? v : { kind: 'notes' }));
+      setTimeout(() => window.dispatchEvent(new CustomEvent('jot:open-note', { detail: id })));
+    };
+    window.addEventListener('jot:goto-note', onGoto);
+    return () => window.removeEventListener('jot:goto-note', onGoto);
+  }, []);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -87,6 +99,9 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
             ))}
           </div>
           <div className="group">
+            <Row v={{ kind: 'people' }} icon={<Icon.People className="c-purple" />} label="People" count={data.people.length} />
+          </div>
+          <div className="group">
             <Row v={{ kind: 'trash' }} icon={<Icon.Trash className="c-quiet" />} label="Trash" count={data.trash.length} />
           </div>
         </nav>
@@ -100,6 +115,8 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
           <TodosView key={JSON.stringify(view.scope)} scope={view.scope} data={data} setData={setData} />
         ) : view.kind === 'trash' ? (
           <TrashView data={data} setData={setData} />
+        ) : view.kind === 'people' ? (
+          <PeopleView data={data} setData={setData} />
         ) : (
           <NotesView key={view.tag ?? ''} tag={view.tag} data={data} setData={setData} />
         )}
@@ -151,7 +168,7 @@ function FolderFooter({ data, setData, sync }: { data: Data; setData: Dispatch<S
   }, [data.importedFrom]);
   if (!folder) return null;
 
-  const found = old && importOld(old.files);
+  const found = old && importOld(old.files, data.people);
   const run = () => {
     if (!old || !found) return;
     const before = data;
@@ -171,7 +188,7 @@ function FolderFooter({ data, setData, sync }: { data: Data; setData: Dispatch<S
           {asking ? (
             <>
               <p>
-                Copy {found.notes.length} notes and {found.todos.length} to-dos from <b>{old!.path.split('/').pop()}</b> into Jot? That folder isn’t changed.
+                Copy {found.notes.length} notes, {found.todos.length} to-dos and {found.people.length} people from <b>{old!.path.split('/').pop()}</b> into Jot? That folder isn’t changed.
               </p>
               <div className="import-actions">
                 <button type="button" className="text-btn" onClick={() => setAsking(false)}>
