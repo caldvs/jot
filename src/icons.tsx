@@ -1,0 +1,78 @@
+import type { SVGProps } from 'react';
+
+const I = ({ children, ...p }: SVGProps<SVGSVGElement>) => (
+  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...p}>
+    {children}
+  </svg>
+);
+
+export const Calendar = (p: SVGProps<SVGSVGElement>) => (
+  <I {...p}>
+    <rect x="3.5" y="5" width="17" height="15.5" rx="3" />
+    <path d="M3.5 10h17M8 3v4M16 3v4" />
+  </I>
+);
+export const Logbook = (p: SVGProps<SVGSVGElement>) => (
+  <I {...p}>
+    <rect x="4.5" y="3.5" width="15" height="17" rx="3" />
+    <path d="m8.5 12 2.5 2.5 4.5-5" />
+  </I>
+);
+export const Note = (p: SVGProps<SVGSVGElement>) => (
+  <I {...p}>
+    <path d="M14.5 3.5H7a2.5 2.5 0 0 0-2.5 2.5v12A2.5 2.5 0 0 0 7 20.5h10a2.5 2.5 0 0 0 2.5-2.5V8.5Z" />
+    <path d="M14.5 3.5v5h5M8.5 13h7M8.5 16.5h4.5" />
+  </I>
+);
+export const Hash = (p: SVGProps<SVGSVGElement>) => (
+  <I {...p}>
+    <path d="M9.5 4 8 20M16 4l-1.5 16M4.5 9h16M3.5 15h16" />
+  </I>
+);
+export const Plus = (p: SVGProps<SVGSVGElement>) => (
+  <I {...p}>
+    <path d="M12 5v14M5 12h14" />
+  </I>
+);
+export const Search = (p: SVGProps<SVGSVGElement>) => (
+  <I {...p}>
+    <circle cx="11" cy="11" r="6.5" />
+    <path d="m16 16 4 4" />
+  </I>
+);
+export const Compose = (p: SVGProps<SVGSVGElement>) => (
+  <I {...p}>
+    <path d="M12 4.5H7A2.5 2.5 0 0 0 4.5 7v10A2.5 2.5 0 0 0 7 19.5h10a2.5 2.5 0 0 0 2.5-2.5v-5" />
+    <path d="M17.6 3.9a1.9 1.9 0 0 1 2.7 2.7L12.5 14.4 9 15l.6-3.5Z" />
+  </I>
+);
+export const Trash = (p: SVGProps<SVGSVGElement>) => (
+  <I {...p}>
+    <path d="M4.5 7h15M10 11v6M14 11v6M6 7l1 11.5A2 2 0 0 0 9 20.5h6a2 2 0 0 0 2-2L18 7M9 7V4.5h6V7" />
+  </I>
+);
+export const Check = (p: SVGProps<SVGSVGElement>) => (
+  <I {...p} strokeWidth={3}>
+    <path d="m5.5 12.5 4 4 9-9" />
+  </I>
+);
+export const Todos = (p: SVGProps<SVGSVGElement>) => (
+  <I {...p}>
+    <rect x="3.5" y="3.5" width="17" height="17" rx="4.5" />
+    <path d="m8 12.2 2.8 2.8L16.2 9.5" />
+  </I>
+);
+export const Clock = (p: SVGProps<SVGSVGElement>) => (
+  <I {...p} strokeWidth={2.2}>
+    <circle cx="12" cy="12" r="8.5" />
+    <path d="M12 7.5V12l3 2" />
+  </I>
+);
+export const Repeat = (p: SVGProps<SVGSVGElement>) => (
+  <I {...p} strokeWidth={2}>
+    <path d="M17 3.5 20 6.5l-3 3" />
+    <path d="M4 11.5V10a3.5 3.5 0 0 1 3.5-3.5H20" />
+    <path d="M7 20.5 4 17.5l3-3" />
+    <path d="M20 12.5V14a3.5 3.5 0 0 1-3.5 3.5H4" />
+  </I>
+);
