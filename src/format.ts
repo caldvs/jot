@@ -7,6 +7,7 @@
  *     recurring/1-1 with Sam/          a recurring note (meeting, 1:1…)
  *       _recurring.md                    its title and the #tag its actions carry
  *       2026-11-24.md                    one entry per date ("2026-11-24 2.md" for a second one that day)
+ *     attachments/                     images, linked from notes as ![](../attachments/photo.png)
  *     .jot/trash.json                  the Trash
  *     .jot/app.json                    Jot's own bits (what's been imported)
  *
@@ -102,6 +103,14 @@ export function writeFrontMatter(fields: [string, string | undefined][], extra =
   return `---\n${lines.join('\n')}\n---\n`;
 }
 
+/**
+ * Image links. In Jot's data they're relative to the folder (`attachments/x.png`); in a file they're relative
+ * to that file, as markdown expects: `../attachments/x.png` from notes/, `../../attachments/x.png` from an entry.
+ */
+const IMAGE_LINK = /(!\[[^\]]*\]\(<?)(?:\.\.\/)*attachments\//g;
+const linksForFile = (body: string, depth: number) => body.replace(IMAGE_LINK, `$1${'../'.repeat(depth)}attachments/`);
+const linksForData = (body: string) => body.replace(IMAGE_LINK, '$1attachments/');
+
 /** Drops one trailing newline, so a body round-trips. */
 const trimEnd = (s: string) => s.replace(/\r\n/g, '\n').replace(/\n$/, '');
 
@@ -162,11 +171,11 @@ export function toFiles(d: Data): Files {
       files.set(`${dir}/_recurring.md`, head([['tag', n.actionTag]]) + titleLine);
       const entryName = namer();
       for (const e of [...n.entries].sort((a, b) => a.date.localeCompare(b.date) || a.createdAt - b.createdAt)) {
-        const body = trimEnd(e.body);
+        const body = linksForFile(trimEnd(e.body), 2);
         files.set(`${dir}/${entryName(e.date)}.md`, writeFrontMatter([['id', e.id], ['created', stamp(e.createdAt)]], e.meta) + (body ? `${body}\n` : ''));
       }
     } else {
-      const body = trimEnd(n.body);
+      const body = linksForFile(trimEnd(n.body), 1);
       const text = head([['tag', n.actionTag]]) + titleLine + (titleLine && body ? '\n' : '') + (body ? `${body}\n` : '');
       files.set(`notes/${noteName(fileName(n.title, 'Untitled'))}.md`, text);
     }
@@ -203,7 +212,7 @@ export function fromFiles(files: Files): Data {
     notes.push({
       id: String(fm.fields.id || uid()),
       title: title ?? untitled(one[1]),
-      body: trimEnd(rest),
+      body: linksForData(trimEnd(rest)),
       createdAt: created,
       updatedAt: unstamp(fm.fields.updated) ?? created,
       ...(typeof fm.fields.tag === 'string' && fm.fields.tag ? { actionTag: fm.fields.tag } : {}),
@@ -224,7 +233,7 @@ export function fromFiles(files: Files): Data {
       entries.push({
         id: String(efm.fields.id || uid()),
         date: m[1],
-        body: trimEnd(efm.body),
+        body: linksForData(trimEnd(efm.body)),
         createdAt: unstamp(efm.fields.created) ?? unstamp(m[1]) ?? now,
         ...(efm.extra ? { meta: efm.extra } : {}),
       });

@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 
 export type Todo = {
   id: string;
@@ -171,6 +172,9 @@ export function priorityOf(t: Todo): 0 | 1 | 2 {
   const words = t.title.split(/\s+/);
   return words.includes('!!') ? 2 : words.includes('!') ? 1 : 0;
 }
+
+/** Sets a tag chip's colour: `<span className="tag" style={tagStyle(t)}>`. Every chip in the app is styled by `.tag`. */
+export const tagStyle = (tag: string) => ({ '--tag': tagColor(tag) }) as CSSProperties;
 
 const TAG_COLORS = ['#007aff', '#af52de', '#ff9500', '#34c759', '#ff2d55', '#5ac8fa', '#a2845e', '#5856d6'];
 /** Each tag keeps one colour, picked from its name. */

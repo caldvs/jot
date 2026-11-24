@@ -46,6 +46,43 @@ function folderApi(): Plugin {
             const old = existsSync(settings) ? JSON.parse(readFileSync(settings, 'utf8')).vaultPath : null;
             return send(old && existsSync(old) ? [old, walk(old, false)] : null);
           }
+          const q = new URL(req.url ?? '', 'http://x');
+          const image = (rel: string | null) => {
+            if (!rel || !rel.startsWith('attachments/') || rel.split('/').some((p) => !p || p === '..') || !/\.(png|jpe?g|gif|webp|heic|svg)$/i.test(rel)) throw new Error(`Not an image: ${rel}`);
+            return join(root, rel);
+          };
+          if (q.pathname === '/image') {
+            const ext = (q.searchParams.get('path') ?? '').split('.').pop()!.toLowerCase();
+            res.setHeader('content-type', ext === 'svg' ? 'image/svg+xml' : `image/${ext === 'jpg' ? 'jpeg' : ext}`);
+            return res.end(readFileSync(image(q.searchParams.get('path'))));
+          }
+          if ((q.pathname === '/save-image' || q.pathname === '/copy-in') && req.method === 'POST') {
+            let body = '';
+            req.on('data', (c) => (body += c));
+            req.on('end', () => {
+              try {
+                const j = JSON.parse(body);
+                if (q.pathname === '/save-image') {
+                  const path = image(j.path);
+                  mkdirSync(dirname(path), { recursive: true });
+                  writeFileSync(path, Buffer.from(j.data, 'base64'));
+                } else {
+                  for (const [from, to] of j.files as [string, string][]) {
+                    const src = join(j.fromRoot, from);
+                    const dest = image(to);
+                    if (from.split('/').includes('..') || existsSync(dest) || !existsSync(src)) continue;
+                    mkdirSync(dirname(dest), { recursive: true });
+                    writeFileSync(dest, readFileSync(src));
+                  }
+                }
+                send(null);
+              } catch (e) {
+                res.statusCode = 500;
+                send(String(e));
+              }
+            });
+            return;
+          }
           if (req.url === '/write' && req.method === 'POST') {
             let body = '';
             req.on('data', (c) => (body += c));

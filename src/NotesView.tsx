@@ -1,9 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ClipboardEvent, type Dispatch, type ReactNode, type SetStateAction } from 'react';
+import { createPortal } from 'react-dom';
+import { folder } from './folder';
 import { TodosView } from './TodosView';
 import { DatePicker } from './DatePicker';
 import { useOfferUndo } from './Undo';
 import * as Icon from './icons';
-import { ago, dayLabel, noteTag, restore, retag, slugTag, tagColor, tagsOf, todayKey, todoTags, trashEntry, trashNote, uid, type Data, type Entry, type Note } from './store';
+import { ago, dayLabel, noteTag, restore, retag, slugTag, tagColor, tagStyle, tagsOf, todayKey, todoTags, trashEntry, trashNote, uid, type Data, type Entry, type Note } from './store';
 
 type Props = { tag?: string; data: Data; setData: Dispatch<SetStateAction<Data>> };
 
@@ -85,7 +87,7 @@ export function NotesView({ tag, data, setData }: Props) {
 
   const card = (n: Note) => {
     const latest = n.entries?.[0];
-    const text = (latest ? latest.body : n.body).replace(/\s+/g, ' ').trim();
+    const text = (latest ? latest.body : n.body).replace(IMAGE_MD, '🖼 Image').replace(/\s+/g, ' ').trim();
     return (
       <button key={n.id} type="button" className={n.id === openId ? 'note-card on' : 'note-card'} onClick={() => select(n.id)}>
         <span className="note-card-title">
@@ -177,16 +179,216 @@ export function NotesView({ tag, data, setData }: Props) {
 
 const newEntry = (tag?: string): Entry => ({ id: uid(), date: todayKey(), body: tag ? `\n\n#${tag}` : '', createdAt: Date.now() });
 
-/** Grows a textarea to fit its text. */
-function useAutoGrow(value: string) {
-  const ref = useRef<HTMLTextAreaElement>(null);
+const HASHTAG = /(^|\s)(#[\p{L}\d][\p{L}\d/_-]*)/gu;
+
+/**
+ * A text area whose #tags show as coloured chips while you type. The text area's own text is invisible;
+ * an identical copy underneath draws it, with the tags styled. Same font and wrapping, so they line up exactly.
+ */
+const TaggedText = forwardRef<
+  HTMLTextAreaElement,
+  {
+    className: string;
+    value: string;
+    placeholder?: string;
+    onChange: (v: string) => void;
+    onPaste?: (e: ClipboardEvent<HTMLTextAreaElement>) => void;
+  }
+>(function TaggedText({ className, value, placeholder, onChange, onPaste }, ref) {
+  const inner = useRef<HTMLTextAreaElement>(null);
+  useImperativeHandle(ref, () => inner.current!, []);
+  // Grows to fit its text, so the note scrolls as one page rather than in boxes.
   useLayoutEffect(() => {
-    const el = ref.current;
+    const el = inner.current;
     if (!el) return;
     el.style.height = 'auto';
     el.style.height = `${el.scrollHeight}px`;
   }, [value]);
-  return ref;
+  const parts: ReactNode[] = [];
+  let at = 0;
+  for (const m of value.matchAll(HASHTAG)) {
+    const start = m.index! + m[1].length;
+    parts.push(value.slice(at, start));
+    parts.push(
+      <span key={start} className="tag inline" style={tagStyle(m[2].slice(1).toLowerCase())}>
+        {m[2]}
+      </span>,
+    );
+    at = start + m[2].length;
+  }
+  parts.push(value.slice(at));
+  return (
+    <div className={`tagged ${className}-wrap`}>
+      <div className={`${className} tagged-copy`} aria-hidden="true">
+        {parts}
+        {/* a trailing newline needs something after it to take up its line */}
+        {'\u200b'}
+      </div>
+      <textarea ref={inner} rows={1} className={className} value={value} placeholder={placeholder} spellCheck onChange={(e) => onChange(e.target.value)} onPaste={onPaste} />
+    </div>
+  );
+});
+
+/** A line that is only an image: `![alt](attachments/photo.png)`. */
+const IMAGE_LINE = /^\s*!\[([^\]]*)\]\(<?([^)>]+?)>?\)\s*$/;
+/** Image markdown anywhere in text, for previews and word counts. */
+const IMAGE_MD = /!\[[^\]]*\]\([^)]*\)/g;
+
+type Block = { kind: 'text'; text: string } | { kind: 'image'; line: string; alt: string; src: string };
+
+function toBlocks(value: string): Block[] {
+  const blocks: Block[] = [];
+  for (const line of value.split('\n')) {
+    const img = IMAGE_LINE.exec(line);
+    const last = blocks[blocks.length - 1];
+    if (img) blocks.push({ kind: 'image', line, alt: img[1], src: decodeURI(img[2]) });
+    else if (last?.kind === 'text') last.text += `\n${line}`;
+    else blocks.push({ kind: 'text', text: line });
+  }
+  return blocks;
+}
+const fromBlocks = (blocks: Block[]) => blocks.map((b) => (b.kind === 'text' ? b.text : b.line)).join('\n');
+
+const IMAGE_EXT: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp', 'image/heic': 'heic', 'image/svg+xml': 'svg' };
+const imageFiles = (list: FileList | DataTransferItemList | null | undefined) =>
+  [...(list ?? [])].map((x) => (x instanceof File ? x : x.kind === 'file' ? x.getAsFile() : null)).filter((f): f is File => !!f && f.type in IMAGE_EXT);
+
+/** Saves image files into attachments/ and returns their markdown lines. */
+async function saveImages(files: File[], prefix: string) {
+  const f = folder;
+  if (!f) return [];
+  const d = new Date();
+  const when = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}${String(d.getSeconds()).padStart(2, '0')}`;
+  return Promise.all(
+    files.map(async (file, i) => {
+      const path = `attachments/${slugTag(prefix) || 'image'}-${when}${files.length > 1 ? `-${i + 1}` : ''}.${IMAGE_EXT[file.type]}`;
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      let bin = '';
+      for (let j = 0; j < bytes.length; j += 0x8000) bin += String.fromCharCode(...bytes.subarray(j, j + 0x8000));
+      await f.saveImage(path, btoa(bin));
+      return `![](${encodeURI(path)})`;
+    }),
+  );
+}
+
+/**
+ * Note or entry text with pictures: each image line shows as the image, with the writing around it editable.
+ * Paste or drop an image to add it; it's saved in the Jot folder's attachments/.
+ */
+const NoteText = forwardRef<HTMLTextAreaElement, { className: string; value: string; placeholder: string; imagePrefix: string; onChange: (v: string) => void }>(
+  function NoteText({ className, value, placeholder, imagePrefix, onChange }, ref) {
+    const blocks = toBlocks(value);
+    // Somewhere to keep writing after a picture.
+    const trailing = blocks[blocks.length - 1]?.kind === 'image';
+    const shown: Block[] = trailing ? [...blocks, { kind: 'text', text: '' }] : blocks;
+    const set = (i: number, b: Block | null) => {
+      const next = shown.map((x, j) => (j === i ? b : x)).filter((x): x is Block => !!x);
+      if (trailing && next[next.length - 1]?.kind === 'text' && !(next[next.length - 1] as { text: string }).text) next.pop();
+      onChange(fromBlocks(next));
+    };
+    const insertImages = async (i: number, files: File[], el?: HTMLTextAreaElement | null) => {
+      const lines = await saveImages(files, imagePrefix);
+      if (!lines.length) return;
+      const b = shown[i];
+      const text = b.kind === 'text' ? b.text : '';
+      const at = el ? el.selectionStart : text.length;
+      const before = text.slice(0, at).replace(/\n$/, '');
+      const after = text.slice(at).replace(/^\n/, '');
+      const parts = [...(before ? [before] : []), ...lines, after];
+      set(i, { kind: 'text', text: parts.join('\n') });
+    };
+    const firstText = shown.findIndex((b) => b.kind === 'text');
+    return (
+      <div
+        className={`note-text ${className}-text`}
+        onDragOver={(e) => imageFiles(e.dataTransfer.items).length && e.preventDefault()}
+        onDrop={(e) => {
+          const files = imageFiles(e.dataTransfer.files);
+          if (!files.length) return;
+          e.preventDefault();
+          insertImages(shown.length - 1, files);
+        }}
+      >
+        {shown.map((b, i) =>
+          b.kind === 'image' ? (
+            <NoteImage key={`${i}-${b.src}`} src={b.src} alt={b.alt} onRemove={() => set(i, null)} />
+          ) : (
+            <TaggedText
+              key={i}
+              ref={i === firstText ? ref : undefined}
+              className={className}
+              value={b.text}
+              placeholder={value ? undefined : placeholder}
+              onChange={(v) => set(i, { kind: 'text', text: v })}
+              onPaste={(e) => {
+                const files = imageFiles(e.clipboardData.items);
+                if (!files.length) return;
+                e.preventDefault();
+                insertImages(i, files, e.currentTarget);
+              }}
+            />
+          ),
+        )}
+      </div>
+    );
+  },
+);
+
+const imageUrls = new Map<string, Promise<string>>();
+
+/** An image shown large over the whole window. Click anywhere or press Escape to close. */
+function Lightbox({ url, alt, onClose }: { url: string; alt: string; onClose: () => void }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && (e.preventDefault(), onClose());
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  return createPortal(
+    <div className="lightbox" role="dialog" aria-label={alt || 'Image'} onClick={onClose}>
+      <img src={url} alt={alt} draggable={false} />
+    </div>,
+    document.body,
+  );
+}
+
+/** One picture in a note. Click to see it large, over the window. */
+function NoteImage({ src, alt, onRemove }: { src: string; alt: string; onRemove: () => void }) {
+  const [url, setUrl] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [big, setBig] = useState(false);
+  const local = !/^[a-z]+:/i.test(src);
+  useEffect(() => {
+    if (!local) return setUrl(src);
+    if (!folder) return setFailed(true);
+    if (!imageUrls.has(src)) imageUrls.set(src, folder.imageUrl(src));
+    let live = true;
+    imageUrls
+      .get(src)!
+      .then((u) => live && setUrl(u))
+      .catch(() => {
+        imageUrls.delete(src);
+        if (live) setFailed(true);
+      });
+    return () => {
+      live = false;
+    };
+  }, [src, local]);
+  const name = src.split('/').pop();
+  return (
+    <figure className="note-image">
+      {failed ? (
+        <div className="note-image-missing">Image not found: {name}</div>
+      ) : url ? (
+        <img src={url} alt={alt || name} title="Click to enlarge" onClick={() => setBig(true)} onError={() => setFailed(true)} draggable={false} />
+      ) : (
+        <div className="note-image-loading" />
+      )}
+      {big && url && <Lightbox url={url} alt={alt || name || ''} onClose={() => setBig(false)} />}
+      <button type="button" className="note-image-remove" title="Remove image from the note (the file stays in attachments/)" onClick={onRemove}>
+        ×
+      </button>
+    </figure>
+  );
 }
 
 function NoteEditor({
@@ -204,8 +406,8 @@ function NoteEditor({
   onMakeRecurring: () => void;
   actions: ReactNode;
 }) {
-  const body = useAutoGrow(note.body);
-  const words = `${note.title} ${note.body}`.trim().split(/\s+/).filter((w) => w && !w.startsWith('#')).length;
+  const body = useRef<HTMLTextAreaElement>(null);
+  const words = `${note.title} ${note.body.replace(IMAGE_MD, '')}`.trim().split(/\s+/).filter((w) => w && !w.startsWith('#')).length;
   const tags = tagsOf(note);
 
   return (
@@ -240,13 +442,13 @@ function NoteEditor({
         {tags.length > 0 && (
           <div className="tags">
             {tags.map((t) => (
-              <span key={t} className="tag">
+              <span key={t} className="tag" style={tagStyle(t)}>
                 #{t}
               </span>
             ))}
           </div>
         )}
-        <textarea ref={body} className="note-body" value={note.body} placeholder="Start writing…" onChange={(e) => onChange({ body: e.target.value })} />
+        <NoteText ref={body} className="note-body" value={note.body} placeholder="Start writing… paste or drop images in too" imagePrefix={note.title} onChange={(v) => onChange({ body: v })} />
         {actions}
       </div>
     </div>
@@ -317,7 +519,7 @@ function RecurringEditor({
         />
         <div className="recur-bar">
           {tags.map((t) => (
-            <span key={t} className="tag">
+            <span key={t} className="tag" style={tagStyle(t)}>
               #{t}
             </span>
           ))}
@@ -333,6 +535,7 @@ function RecurringEditor({
             <EntryBlock
               key={e.id}
               entry={e}
+              noteTitle={note.title}
               latest={i === 0}
               lastTime={e.id === lastTimeId}
               focus={focusId === e.id}
@@ -352,8 +555,24 @@ function RecurringEditor({
   );
 }
 
-function EntryBlock({ entry, latest, lastTime, focus, onChange, onDelete }: { entry: Entry; latest: boolean; lastTime: boolean; focus: boolean; onChange: (p: Partial<Entry>) => void; onDelete: () => void }) {
-  const ref = useAutoGrow(entry.body);
+function EntryBlock({
+  entry,
+  noteTitle,
+  latest,
+  lastTime,
+  focus,
+  onChange,
+  onDelete,
+}: {
+  entry: Entry;
+  noteTitle: string;
+  latest: boolean;
+  lastTime: boolean;
+  focus: boolean;
+  onChange: (p: Partial<Entry>) => void;
+  onDelete: () => void;
+}) {
+  const ref = useRef<HTMLTextAreaElement>(null);
   const [picking, setPicking] = useState(false);
   useEffect(() => {
     if (focus) ref.current?.focus();
@@ -375,7 +594,7 @@ function EntryBlock({ entry, latest, lastTime, focus, onChange, onDelete }: { en
         </button>
         {picking && <DatePicker value={entry.date} onPick={(d) => d && onChange({ date: d })} onClose={() => setPicking(false)} />}
       </header>
-      <textarea ref={ref} className="entry-body" value={entry.body} placeholder="What came up this time?" onChange={(e) => onChange({ body: e.target.value })} />
+      <NoteText ref={ref} className="entry-body" value={entry.body} placeholder="What came up this time?" imagePrefix={`${noteTitle} ${entry.date}`} onChange={(v) => onChange({ body: v })} />
     </section>
   );
 }
@@ -389,7 +608,7 @@ function NoteActions({ note, data, setData }: { note: Note; data: Data; setData:
       <h3 className="note-actions-head">
         Actions
         {tag && (
-          <span className="note-actions-tag" style={{ color: tagColor(tag) }}>
+          <span className="tag" style={tagStyle(tag)}>
             #{tag}
           </span>
         )}

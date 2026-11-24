@@ -42,7 +42,8 @@ if (norm(back) !== norm(data)) {
   diff(A, B, 'data');
 }
 
-console.log(`${imported.todos.length} to-dos, ${imported.notes.length} notes imported; round trip ${ok ? 'OK' : 'FAILED'}`);
+console.log(`${imported.todos.length} to-dos, ${imported.notes.length} notes, ${imported.images.length} images imported; round trip ${ok ? 'OK' : 'FAILED'}`);
+for (const [from, to] of imported.images) console.log(`  image ${from} → ${to}`);
 const again2 = mergeImport(data, importOld(walk(old)), old);
 console.log(`re-import adds ${again2.todos} to-dos, ${again2.notes} notes`);
 for (const n of data.notes) console.log(n.entries ? `  ↻ ${n.title} [#${n.actionTag}] ${n.entries.length} entries` : `  • ${n.title || '(untitled)'}${n.actionTag ? ` [#${n.actionTag}]` : ''}`);

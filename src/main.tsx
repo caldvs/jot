@@ -3,9 +3,14 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { UndoProvider } from './Undo';
 import './styles.css';
+import { enableWindowDrag } from './windowDrag';
 
 // In the Mac app the window is transparent with vibrancy, and macOS draws the real traffic lights.
-if ('__TAURI_INTERNALS__' in window) document.documentElement.classList.add('native');
+const tauri = (window as unknown as { __TAURI_INTERNALS__?: Parameters<typeof enableWindowDrag>[0] }).__TAURI_INTERNALS__;
+if (tauri) {
+  document.documentElement.classList.add('native');
+  enableWindowDrag(tauri);
+}
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

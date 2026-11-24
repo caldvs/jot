@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type Dispatch, type Se
 import { DatePicker } from './DatePicker';
 import { useOfferUndo } from './Undo';
 import * as Icon from './icons';
-import { dayKey, dayLabel, noteTag, plainTitle, priorityOf, restore, tagColor, todayKey, todoTags, trashTodo, uid, type Data, type Todo } from './store';
+import { dayKey, dayLabel, noteTag, plainTitle, priorityOf, restore, tagColor, tagStyle, todayKey, todoTags, trashTodo, uid, type Data, type Todo } from './store';
 
 export type TodoScope = { kind: 'all' } | { kind: 'logbook' } | { kind: 'search'; query: string } | { kind: 'note'; tag: string };
 
@@ -13,8 +13,9 @@ type Props = {
   embedded?: boolean;
 };
 
-/** How long a ticked to-do stays in the list; the CSS fade ends at the same moment. */
+/** How long ticked to-dos stay in the list after the last tick; the last FADE_MS of it they fade out. */
 const LINGER_MS = 5000;
+const FADE_MS = 600; // matches the todo-leave animation in styles.css
 
 export function TodosView({ scope, data, setData, embedded }: Props) {
   // Ticked here: they stay in place (struck through) until you leave the view, like Things.
@@ -30,24 +31,37 @@ export function TodosView({ scope, data, setData, embedded }: Props) {
     setData((d) => trashTodo(d, id));
     if (gone) offerUndo(`Moved “${plainTitle(gone.title) || gone.title}” to Trash`, () => setData((d) => restore(d, id)));
   };
-  // A ticked to-do stays, struck through, for 5 seconds (fading out at the end), then leaves the list.
-  const timers = useRef(new Map<string, number>());
+  // Ticked to-dos stay, struck through, until 5 seconds after the last tick, then fade out together.
+  // Each tick restarts the shared countdown, so a quick run of ticks leaves as one.
+  const [fading, setFading] = useState(false);
+  const timers = useRef<number[]>([]);
+  const stopCountdown = () => {
+    timers.current.forEach((t) => window.clearTimeout(t));
+    timers.current = [];
+    setFading(false);
+  };
   useEffect(() => () => timers.current.forEach((t) => window.clearTimeout(t)), []);
-  const unlinger = (id: string) => {
-    window.clearTimeout(timers.current.get(id));
-    timers.current.delete(id);
-    setLingering((s) => {
-      const n = new Set(s);
-      n.delete(id);
-      return n;
-    });
+  const restartCountdown = () => {
+    stopCountdown();
+    timers.current = [
+      window.setTimeout(() => setFading(true), LINGER_MS - FADE_MS),
+      window.setTimeout(() => {
+        setLingering(new Set());
+        setFading(false);
+      }, LINGER_MS),
+    ];
   };
   const toggle = (t: Todo) => {
     if (!t.done) {
       setLingering((s) => new Set(s).add(t.id));
-      window.clearTimeout(timers.current.get(t.id));
-      timers.current.set(t.id, window.setTimeout(() => unlinger(t.id), LINGER_MS));
-    } else unlinger(t.id);
+      restartCountdown();
+    } else {
+      // Unticked before it left: it stays. The others keep their countdown.
+      const n = new Set(lingering);
+      n.delete(t.id);
+      setLingering(n);
+      if (!n.size) stopCountdown();
+    }
     update(t.id, t.done ? { done: false, doneAt: undefined } : { done: true, doneAt: Date.now() });
   };
 
@@ -160,7 +174,7 @@ export function TodosView({ scope, data, setData, embedded }: Props) {
                     todo={t}
                     hideTag={s.tag ?? activeFilter ?? (scope.kind === 'note' ? scope.tag : undefined)}
                     showDoneAt={scope.kind === 'logbook'}
-                    leaving={t.done && scope.kind !== 'logbook' && lingering.has(t.id)}
+                    leaving={fading && t.done && scope.kind !== 'logbook' && lingering.has(t.id)}
                     onToggle={() => toggle(t)}
                     onChange={(p) => update(t.id, p)}
                     onDelete={() => remove(t.id)}
@@ -318,7 +332,7 @@ function TodoRow({
         {todoTags(todo)
           .filter((t) => t !== hideTag)
           .map((t) => (
-            <span key={t} className="tag-chip" style={{ color: tagColor(t), background: `${tagColor(t)}1a` }}>
+            <span key={t} className="tag" style={tagStyle(t)}>
               #{t}
             </span>
           ))}

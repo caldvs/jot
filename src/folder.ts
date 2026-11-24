@@ -6,6 +6,11 @@ export type Folder = {
   reveal(): Promise<void>;
   /** The old Todos app's folder and its files, if it has one. */
   oldTodos(): Promise<[string, [string, string][]] | null>;
+  /** An image in attachments/ as something an <img> can show. */
+  imageUrl(path: string): Promise<string>;
+  saveImage(path: string, base64: string): Promise<void>;
+  /** Copies [from, to] files out of another folder (the old Todos one) into attachments/. */
+  copyIn(fromRoot: string, files: [string, string][]): Promise<void>;
 };
 
 type Internals = { invoke: (cmd: string, args?: Record<string, unknown>) => Promise<unknown> };
@@ -17,12 +22,19 @@ const viaTauri = (t: Internals): Folder => ({
   write: (changes) => t.invoke('write_folder', { changes }) as Promise<void>,
   reveal: () => t.invoke('reveal_folder') as Promise<void>,
   oldTodos: () => t.invoke('old_todos_folder') as Promise<[string, [string, string][]] | null>,
+  imageUrl: (path) => t.invoke('read_image', { path }) as Promise<string>,
+  saveImage: (path, data) => t.invoke('save_image', { path, data }) as Promise<void>,
+  copyIn: (fromRoot, files) => t.invoke('copy_into_folder', { fromRoot, files }) as Promise<void>,
 });
 
 const get = async <T>(url: string): Promise<T> => {
   const r = await fetch(url);
   if (!r.ok) throw new Error(await r.text());
   return r.json();
+};
+const post = async (url: string, body: unknown) => {
+  const r = await fetch(url, { method: 'POST', body: JSON.stringify(body) });
+  if (!r.ok) throw new Error(await r.text());
 };
 const viaDevServer: Folder = {
   path: () => get('/__jot/path'),
@@ -33,6 +45,9 @@ const viaDevServer: Folder = {
   },
   reveal: () => get('/__jot/reveal'),
   oldTodos: () => get('/__jot/old'),
+  imageUrl: async (path) => `/__jot/image?path=${encodeURIComponent(path)}`,
+  saveImage: (path, data) => post('/__jot/save-image', { path, data }),
+  copyIn: (fromRoot, files) => post('/__jot/copy-in', { fromRoot, files }),
 };
 
 /** null in a plain built page with no server behind it: Jot then keeps data in local storage. */

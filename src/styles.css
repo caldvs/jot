@@ -20,6 +20,10 @@
 }
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; margin: 0; }
+/* An app, not a page: pressing and dragging doesn't select labels and headings, and the pointer stays an arrow.
+   Only the places you type in (titles, note text, to-do fields) select text. */
+html { -webkit-user-select: none; user-select: none; cursor: default; }
+input, textarea, [contenteditable] { -webkit-user-select: text; user-select: text; cursor: text; }
 body {
   background:
     radial-gradient(60% 70% at 0% 0%, #cfe0ff 0%, rgb(207 224 255 / 0) 70%),
@@ -226,7 +230,6 @@ input, textarea { border: 0; outline: 0; background: transparent; }
 .editor-scroll > * { display: block; width: 100%; max-width: 680px; margin-left: auto; margin-right: auto; }
 .note-title { font-size: 30px; font-weight: 700; letter-spacing: -0.022em; padding: 0; }
 .tags { display: flex !important; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
-.tag { padding: 2px 9px; border-radius: 999px; background: var(--tint); color: #0a63c9; font-size: 12.5px; font-weight: 600; }
 .note-body { resize: none; overflow: hidden; margin-top: 16px; min-height: 300px; font-size: 16px; line-height: 1.65; color: var(--ink-2); }
 .editor-empty { flex: 1; display: grid; place-content: center; justify-items: center; gap: 12px; color: var(--faint); }
 .editor-empty p { margin: 0; }
@@ -251,11 +254,9 @@ html.native body {
 /* macOS draws the real traffic lights here; keep the space so they sit inside the sidebar. */
 html.native .lights i { visibility: hidden; }
 html.native .lights { height: 32px; }
-/* Text isn't selectable in window chrome, like a native app. */
-html.native .sidebar, html.native .note-list-head, html.native .editor-bar, html.native .section-head { -webkit-user-select: none; user-select: none; }
+
 
 /* ---- #tags on to-dos ---- */
-.tag-chip { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 999px; font-size: 12px; font-weight: 600; }
 .section-head { display: flex; align-items: baseline; gap: 8px; }
 .section-count { font-size: 12px; font-weight: 600; color: var(--faint); }
 .add { position: relative; }
@@ -439,14 +440,14 @@ html.native .sidebar, html.native .note-list-head, html.native .editor-bar, html
 .trash-row:hover .trash-actions, .trash-actions:focus-within { opacity: 1; }
 
 /* ---- Actions inside a note ---- */
-.note-actions { margin: 8px 0 22px; padding: 12px 14px 6px; border-radius: 12px; background: rgb(0 0 0 / 0.025); border: 0.5px solid rgb(0 0 0 / 0.06); }
+/* auto on the sides keeps it centred in the note column, like everything else in .editor-scroll */
+.note-actions { margin: 8px auto 22px; padding: 12px 14px 6px; border-radius: 12px; background: rgb(0 0 0 / 0.025); border: 0.5px solid rgb(0 0 0 / 0.06); }
 .note-actions-head { display: flex; align-items: baseline; gap: 8px; margin: 0 0 6px; font-size: 12px; font-weight: 700; letter-spacing: 0.02em; text-transform: uppercase; color: var(--quiet); }
-.note-actions-tag { font-weight: 600; text-transform: none; letter-spacing: 0; font-size: 12px; }
 .note-actions-hint { margin: 2px 0 10px; color: var(--faint); font-size: 13px; }
 .note-actions .add { margin-bottom: 4px; }
 
-/* ---- Ticked to-dos fade out (the last 0.6s of the 5s LINGER_MS in TodosView) ---- */
-.todo.leaving { overflow: hidden; animation: todo-leave 0.6s ease-in 4.4s forwards; }
+/* ---- Ticked to-dos fade out together (FADE_MS, at the end of LINGER_MS in TodosView) ---- */
+.todo.leaving { overflow: hidden; animation: todo-leave 0.6s ease-in forwards; }
 @keyframes todo-leave {
   0% { opacity: 1; max-height: 80px; }
   65% { opacity: 0; max-height: 80px; }
@@ -465,3 +466,62 @@ html.native .sidebar, html.native .note-list-head, html.native .editor-bar, html
 .import-card b { color: var(--ink); font-weight: 600; }
 .import-actions { display: flex; justify-content: flex-end; gap: 4px; padding: 4px 6px 8px; }
 .import-actions .btn { height: 26px; padding: 0 12px; font-size: 12px; }
+
+/* ---- #tags as chips inside note and entry text (TaggedText in NotesView) ---- */
+.tagged { position: relative; }
+.note-body-wrap { margin-top: 16px; }
+.tagged > .note-body, .tagged > .entry-body { margin: 0; padding: 0; border: 0; white-space: pre-wrap; overflow-wrap: break-word; word-break: normal; tab-size: 4; }
+/* The copy that draws the text: same box, under the text area. */
+.tagged-copy { position: absolute; inset: 0; min-height: 0 !important; pointer-events: none; overflow: hidden; }
+/* The text area you type in: its text is drawn by the copy, so only the caret and selection show. */
+.tagged > textarea { position: relative; display: block; width: 100%; color: transparent; caret-color: var(--ink); background: transparent; }
+.tagged > textarea::placeholder { color: var(--faint); }
+.tagged > textarea::selection { color: transparent; background: rgb(0 122 255 / 0.22); }
+
+/* ---- Tag chips: one look everywhere (note title row, to-dos, Actions, inside note text) ----
+   Set the colour with tagStyle(tag) from store.ts. */
+.tag {
+  --tag-bg: color-mix(in srgb, var(--tag, var(--blue)) 13%, transparent);
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 6px;
+  background: var(--tag-bg);
+  color: var(--tag, var(--blue));
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: nowrap;
+}
+/* Inside note text the chip can't change the text's size or width, or it would drift from the cursor:
+   a spread shadow gives it the same padding and corners, and a hairline text-shadow the same weight. */
+.tag.inline { display: inline; height: auto; padding: 0; border-radius: 4px; font: inherit; box-shadow: 0 0 0 2px var(--tag-bg); text-shadow: 0 0 0.4px currentColor; white-space: pre-wrap; }
+
+/* ---- Images in notes and entries (NoteText / NoteImage in NotesView) ---- */
+.note-body-text { margin-top: 16px; }
+.note-text > .note-body-wrap { margin-top: 0; }
+/* Only the last stretch of writing keeps the tall empty space to click into. */
+.note-text > .tagged:not(:last-child) > .note-body,
+.note-text > .tagged:not(:last-child) > .entry-body { min-height: 0; }
+.note-image { position: relative; margin: 10px 0; width: fit-content; max-width: 100%; }
+.note-image img { display: block; max-width: 100%; max-height: 440px; border-radius: 10px; box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.1), 0 6px 18px rgb(30 40 80 / 0.08); cursor: zoom-in; }
+.note-image-loading { width: 240px; height: 140px; border-radius: 10px; background: var(--hover); }
+.note-image-missing { padding: 10px 12px; border-radius: 10px; background: var(--hover); color: var(--faint); font-size: 13px; }
+.note-image-remove {
+  position: absolute; top: 8px; right: 8px; width: 26px; height: 26px; border-radius: 50%;
+  background: rgb(0 0 0 / 0.55); color: #fff; font-size: 17px; line-height: 1; opacity: 0; transition: opacity 0.12s;
+}
+.note-image:hover .note-image-remove { opacity: 1; }
+.note-image-remove:hover { background: rgb(0 0 0 / 0.75); }
+
+/* ---- An image enlarged over the window ---- */
+.lightbox {
+  position: fixed; inset: 0; z-index: 200; display: flex; align-items: center; justify-content: center; padding: 40px;
+  background: rgb(245 246 250 / 0.72); backdrop-filter: blur(24px) saturate(1.4); -webkit-backdrop-filter: blur(24px) saturate(1.4);
+  cursor: zoom-out; animation: lightbox-in 0.18s ease-out;
+}
+.lightbox img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 12px; box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.1), 0 24px 60px rgb(30 40 80 / 0.25); animation: lightbox-img 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.1); }
+@keyframes lightbox-in { from { opacity: 0; } }
+@keyframes lightbox-img { from { transform: scale(0.94); opacity: 0.6; } }

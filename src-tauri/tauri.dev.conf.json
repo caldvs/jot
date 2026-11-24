@@ -1,5 +1,5 @@
 {
   "identifier": "app.jot.dev",
   "productName": "Jot Dev",
-  "app": { "windows": [{ "label": "main", "title": "Jot Dev", "width": 1180, "height": 760, "minWidth": 820, "minHeight": 520, "titleBarStyle": "Overlay", "hiddenTitle": true, "trafficLightPosition": { "x": 26, "y": 30 }, "transparent": true, "theme": "Light", "windowEffects": { "effects": ["underWindowBackground"], "state": "followsWindowActiveState" } }] }
+  "app": { "windows": [{ "label": "main", "title": "Jot Dev", "dragDropEnabled": false, "width": 1180, "height": 760, "minWidth": 820, "minHeight": 520, "titleBarStyle": "Overlay", "hiddenTitle": true, "trafficLightPosition": { "x": 26, "y": 30 }, "transparent": true, "theme": "Light", "windowEffects": { "effects": ["underWindowBackground"], "state": "followsWindowActiveState" } }] }
 }

@@ -14,7 +14,7 @@ export type View = { kind: 'todos'; scope: TodoScope } | { kind: 'notes'; tag?: 
 export function App() {
   const [data, setData, sync] = useData();
   // Until the folder has been read: just the empty window.
-  if (!data) return <div className="window" data-tauri-drag-region />;
+  if (!data) return <div className="window" />;
   return <Workspace data={data} setData={setData} sync={sync} />;
 }
 
@@ -57,9 +57,9 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
   );
 
   return (
-    <div className="window" data-tauri-drag-region>
+    <div className="window">
       <aside className="sidebar">
-        <div className="lights" aria-hidden="true" data-tauri-drag-region>
+        <div className="lights" aria-hidden="true">
           <i />
           <i />
           <i />
@@ -156,6 +156,8 @@ function FolderFooter({ data, setData, sync }: { data: Data; setData: Dispatch<S
     if (!old || !found) return;
     const before = data;
     const result = mergeImport(data, found, old.path);
+    // Images first, so the notes that show them find them there.
+    folder!.copyIn(old.path, found.images).catch(() => {});
     setData(result.data);
     setAsking(false);
     offerUndo(`Imported ${result.notes} notes and ${result.todos} to-dos from Todos`, () => setData(before));

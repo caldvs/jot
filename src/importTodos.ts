@@ -8,6 +8,7 @@
  *   series/<name>.md (single file)   → a recurring note; notes with `series: <name>` are its entries
  *   other notes/                     → one-time notes
  *   people/, wins/                   → one-time notes tagged #people / #wins
+ *   images the notes link to         → copied into Jot's attachments/ (`images` lists what to copy)
  *
  * Ids come from the old file paths, so importing again skips what's already here.
  */
@@ -29,9 +30,29 @@ const asList = (v: unknown) => (Array.isArray(v) ? v.map(String) : typeof v === 
 const isOneOne = (t: unknown) => t === '1:1' || t === 'one-on-one';
 const FIELDS = ['title', 'name', 'type', 'people', 'present', 'attendees', 'members', 'created', 'date', 'series', 'job', 'team', 'email', 'number', 'scope', 'skills', 'dimensions', 'size'];
 
+/** The images one file links to, rewritten to Jot's attachments/; `copy` collects [old path, new path] pairs. */
+function relinkImages(body: string, filePath: string, copy: Map<string, string>) {
+  const dir = filePath.split('/').slice(0, -1);
+  const target = (name: string) => `attachments/${name.replace(/[\\/:*?"<>|#^[\]]/g, '-')}`;
+  const add = (from: string) => {
+    const name = from.split('/').pop()!;
+    const to = copy.get(from) ?? target(name);
+    copy.set(from, to);
+    return to;
+  };
+  const md = body.replace(/!\[([^\]]*)\]\(<?([^)>\s]+)>?\)/g, (all, alt: string, url: string) => {
+    if (/^[a-z]+:/i.test(url)) return all; // web or data: images stay as they are
+    const parts = [...dir];
+    for (const p of decodeURI(url).split('/')) p === '..' ? parts.pop() : p !== '.' && parts.push(p);
+    return `![${alt}](${encodeURI(add(parts.join('/')))})`;
+  });
+  // Obsidian embeds: ![[photo.png]] — looked for in attachments/ (the old app's folder for them).
+  return md.replace(/!\[\[([^\]|]+\.(?:png|jpe?g|gif|webp|heic|svg))(?:\|[^\]]*)?\]\]/gi, (_, name: string) => `![](${encodeURI(add(name.includes('/') ? name : `attachments/${name}`))})`);
+}
+
 type Parsed = OldFile & { fm: Record<string, unknown>; heading: string | null; body: string; todos: Todo[]; created: number; date: string };
 
-function parse(f: OldFile): Parsed {
+function parse(f: OldFile, copy: Map<string, string>): Parsed {
   const { fields, body } = readFrontMatter(f.text, FIELDS);
   const fileDate = /(\d{4}-\d{2}-\d{2})/.exec(f.path.split('/').pop() ?? '')?.[1];
   const created = unstamp(fields.created) ?? unstamp(fields.date) ?? unstamp(fileDate) ?? Date.now();
@@ -64,7 +85,7 @@ function parse(f: OldFile): Parsed {
     }
     kept.push(line);
   }
-  return { ...f, fm: fields, heading, body: tidy(kept.join('\n')), todos, created, date };
+  return { ...f, fm: fields, heading, body: relinkImages(tidy(kept.join('\n')), f.path, copy), todos, created, date };
 }
 
 /** Drops headings left with nothing under them (an emptied "## Actions", unused template sections). */
@@ -95,8 +116,9 @@ const titleOf = (p: Parsed) => {
 /** Gives a to-do the tag, unless it already has it. */
 const withTag = (t: Todo, tag: string) => (tag && !todoTags(t).includes(tag) ? { ...t, title: `${t.title} #${tag}` } : t);
 
-export function importOld(files: OldFile[]): { todos: Todo[]; notes: Note[] } {
-  const parsed = files.filter((f) => f.path.endsWith('.md')).map(parse);
+export function importOld(files: OldFile[]): { todos: Todo[]; notes: Note[]; images: [string, string][] } {
+  const copy = new Map<string, string>();
+  const parsed = files.filter((f) => f.path.endsWith('.md')).map((f) => parse(f, copy));
   const todos: Todo[] = [];
   const notes: Note[] = [];
   const entryOf = (p: Parsed): Entry => ({ id: hashId(`entry:${p.path}`), date: p.date, body: p.body, createdAt: p.created });
@@ -175,7 +197,7 @@ export function importOld(files: OldFile[]): { todos: Todo[]; notes: Note[] } {
       ...(p.todos.length ? { actionTag: tag } : {}),
     });
   }
-  return { todos, notes };
+  return { todos, notes, images: [...copy] };
 }
 
 /** Adds what's new to the data. Anything already imported (same id) is left as it is. */
