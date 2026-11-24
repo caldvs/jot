@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateA
 import { folder } from './folder';
 import { fromFiles, isEmptyFolder, toFiles, type Files } from './format';
 import { fresh, loadLocal, saveLocal, type Data } from './store';
+import { loadOwnTemplates } from './templates';
 
 /** Files Jot owns. Anything else in the folder (a README, attachments…) is never touched. */
 const isJotFile = (p: string) =>
@@ -59,6 +60,7 @@ export function useData(): [Data | null, Dispatch<SetStateAction<Data>>, SyncSta
         const [path, list] = await Promise.all([folder!.path(), folder!.read()]);
         const files: Files = new Map(list);
         if (!live) return;
+        loadOwnTemplates(files);
         disk.current = files;
         setSync({ folder: path, error: null });
         setRaw(isEmptyFolder(files) ? (loadLocal() ?? fresh()) : fromFiles(files));
@@ -87,6 +89,7 @@ export function useData(): [Data | null, Dispatch<SetStateAction<Data>>, SyncSta
       if (timer.current !== undefined) return;
       try {
         const files: Files = new Map(await folder!.read());
+        loadOwnTemplates(files);
         const keys = new Set([...files.keys(), ...disk.current.keys()].filter(isJotFile));
         if ([...keys].every((p) => files.get(p) === disk.current.get(p))) return;
         disk.current = files;

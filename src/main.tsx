@@ -5,20 +5,27 @@ import { UndoProvider } from './Undo';
 import './styles.css';
 import { enableWindowDrag } from './windowDrag';
 import { scrollbarsOnScroll } from './scrollbars';
+import { Capture, isCaptureWindow } from './Capture';
 
-scrollbarsOnScroll();
+const capture = isCaptureWindow();
+if (!capture) scrollbarsOnScroll();
 
 // In the Mac app the window is transparent with vibrancy, and macOS draws the real traffic lights.
 const tauri = (window as unknown as { __TAURI_INTERNALS__?: Parameters<typeof enableWindowDrag>[0] }).__TAURI_INTERNALS__;
 if (tauri) {
   document.documentElement.classList.add('native');
-  enableWindowDrag(tauri);
+  if (!capture) enableWindowDrag(tauri);
 }
+if (capture) document.documentElement.classList.add('capture-page');
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <UndoProvider>
-      <App />
-    </UndoProvider>
+    {capture ? (
+      <Capture />
+    ) : (
+      <UndoProvider>
+        <App />
+      </UndoProvider>
+    )}
   </StrictMode>,
 );

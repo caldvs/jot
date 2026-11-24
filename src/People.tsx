@@ -6,11 +6,11 @@ import { Fragment, useEffect, useMemo, useRef, useState, type Dispatch, type Set
 import { PaneDivider } from './PaneDivider';
 import * as Icon from './icons';
 import { MarkdownEditor } from './MarkdownEditor';
-import { addPerson, initials, MENTION_RE, mentionsIn, noteText, personFor, tagColor, type Data, type Person } from './store';
+import { addPerson, initials, MENTION_RE, mentionsIn, noteText, personColor, personFor, tagColor, type Data, type Person } from './store';
 import { useOfferUndo } from './Undo';
 
 /** A person's colour: the same one their name gets everywhere. */
-export const personColor = (handle: string) => tagColor(handle);
+export { personColor } from './store';
 
 /** "@maya" shown as a pill with their initial and first name. Unknown handles show as a plain grey pill. */
 export function MentionPill({ handle, people }: { handle: string; people: Person[] }) {
@@ -215,6 +215,11 @@ export function PeopleView({ data, setData }: { data: Data; setData: Dispatch<Se
   const offerUndo = useOfferUndo();
   const people = useMemo(() => [...data.people].sort((a, b) => a.name.localeCompare(b.name)), [data.people]);
   const [openId, setOpenId] = useState<string | null>(people[0]?.id ?? null);
+  useEffect(() => {
+    const onOpen = (e: Event) => setOpenId((e as CustomEvent<string>).detail);
+    window.addEventListener('jot:open-person', onOpen);
+    return () => window.removeEventListener('jot:open-person', onOpen);
+  }, []);
   const [newName, setNewName] = useState('');
   const open = data.people.find((p) => p.id === openId) ?? null;
   const update = (id: string, patch: Partial<Person>) => setData((d) => ({ ...d, people: d.people.map((p) => (p.id === id ? { ...p, ...patch } : p)) }));

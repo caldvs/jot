@@ -4,7 +4,7 @@ import { NotesView } from './NotesView';
 import { PeopleView } from './People';
 import { folder } from './folder';
 import { importOld, mergeImport } from './importTodos';
-import { noteText, tagsOf, type Data } from './store';
+import { noteText, setPeopleOrder, tagsOf, todayKey, uid, type Data } from './store';
 import { useOfferUndo } from './Undo';
 import { useData, type SyncState } from './useData';
 import { TodosView, type TodoScope } from './TodosView';
@@ -12,8 +12,15 @@ import { TrashView } from './TrashView';
 import { ImageDrop } from './ImageDrop';
 import { layout, useLayout, type Fit } from './layout';
 import { PaneDivider } from './PaneDivider';
+import { Palette, type PaletteActions } from './Palette';
+import { TodayView } from './TodayView';
+import { listen } from '@tauri-apps/api/event';
 
-export type View = { kind: 'todos'; scope: TodoScope } | { kind: 'notes'; tag?: string } | { kind: 'people' } | { kind: 'trash' };
+export type View = { kind: 'today' } | { kind: 'todos'; scope: TodoScope } | { kind: 'notes'; tag?: string } | { kind: 'people' } | { kind: 'trash' };
+
+type Invoke = (cmd: string, args?: Record<string, unknown>) => Promise<unknown>;
+/** The Mac app's bridge to Rust, or undefined in a browser. */
+const tauriInvoke = (window as unknown as { __TAURI_INTERNALS__?: { invoke: Invoke } }).__TAURI_INTERNALS__?.invoke;
 
 export function App() {
   const [data, setData, sync] = useData();
@@ -26,6 +33,8 @@ export function App() {
 const PLACES: View[] = [{ kind: 'todos', scope: { kind: 'all' } }, { kind: 'todos', scope: { kind: 'logbook' } }, { kind: 'notes' }, { kind: 'people' }];
 
 function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetStateAction<Data>>; sync: SyncState }) {
+  // Avatar colours go round in the order people were added (before anything below draws a face).
+  useMemo(() => setPeopleOrder(data.people), [data.people]);
   const [view, setView] = useState<View>({ kind: 'todos', scope: { kind: 'all' } });
   const [query, setQuery] = useState('');
   const searchRef = useRef<HTMLInputElement>(null);
@@ -47,6 +56,60 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
   useEffect(() => {
     if (!fitted.rail) setTagsOpen(false);
   }, [fitted.rail]);
+
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  // Going somewhere that needs its view on screen first (a note in Notes, a person in People):
+  // switch view, then tell it once it's there.
+  const after = (event: string, detail: unknown) => setTimeout(() => window.dispatchEvent(new CustomEvent(event, { detail })));
+  const openNote = (id: string) => {
+    setQuery('');
+    setView((v) => (v.kind === 'notes' && !v.tag ? v : { kind: 'notes' }));
+    after('jot:open-note', id);
+  };
+  const newEntry = (id: string) => {
+    openNote(id);
+    setTimeout(() => after('jot:new-entry', id));
+  };
+  const actions: PaletteActions = {
+    go: (v) => go(v),
+    openNote,
+    newEntry,
+    newNote: (recurring) => {
+      setQuery('');
+      setView((v) => (v.kind === 'notes' && !v.tag ? v : { kind: 'notes' }));
+      after('jot:new-note', recurring);
+    },
+    openPerson: (id) => {
+      go({ kind: 'people' });
+      after('jot:open-person', id);
+    },
+    search: (q) => {
+      setQuery(q);
+      searchRef.current?.focus();
+    },
+    toggleSidebar,
+    capture: tauriInvoke ? () => void tauriInvoke('show_capture') : undefined,
+  };
+
+  // Quick capture (⌃⌥J, from any app) sends what was typed here: a to-do, or a note whose first line is its title.
+  const offerUndo = useOfferUndo();
+  useEffect(() => {
+    if (!tauriInvoke) return;
+    const off = listen<[string, string]>('jot:capture', ({ payload: [kind, text] }) => {
+      const now = Date.now();
+      if (kind === 'note') {
+        const [first, ...rest] = text.split('\n');
+        const note = { id: uid(), title: first.trim(), body: rest.join('\n').trim(), createdAt: now, updatedAt: now };
+        setData((d) => ({ ...d, notes: [...d.notes, note] }));
+        offerUndo(`Added the note “${note.title}”`, () => setData((d) => ({ ...d, notes: d.notes.filter((n) => n.id !== note.id) })));
+      } else {
+        const todo = { id: uid(), title: text.replace(/\s+/g, ' ').trim(), done: false, createdAt: now };
+        setData((d) => ({ ...d, todos: [...d.todos, todo] }));
+        offerUndo(`Added the to-do “${todo.title}”`, () => setData((d) => ({ ...d, todos: d.todos.filter((t) => t.id !== todo.id) })));
+      }
+    });
+    return () => void off.then((f) => f());
+  }, [setData, offerUndo]);
 
   // "Comes up in" on the People page opens a note: go to Notes first, then open it there.
   useEffect(() => {
@@ -77,6 +140,16 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
         e.preventDefault();
         toggleSidebar();
       }
+      // ⌘K (or ⌘P) opens the palette. In a note, ⌘K with text selected makes a link instead (the editor takes it first).
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && (e.key.toLowerCase() === 'k' || e.key.toLowerCase() === 'p') && !e.defaultPrevented) {
+        e.preventDefault();
+        setPaletteOpen((o) => !o);
+      }
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 't') {
+        e.preventDefault();
+        setView({ kind: 'today' });
+        setQuery('');
+      }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f') {
         e.preventDefault();
         searchRef.current?.focus();
@@ -101,6 +174,8 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
   }, []);
 
   const open = data.todos.filter((t) => !t.done);
+  const today = todayKey();
+  const dueToday = open.filter((t) => t.due && t.due <= today).length;
   const tags = useMemo(() => {
     const m = new Map<string, number>();
     data.notes.forEach((n) => tagsOf(n).forEach((t) => m.set(t, (m.get(t) ?? 0) + 1)));
@@ -116,7 +191,7 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
 
 
   const Row = ({ v, icon, label, count, badge, tag }: { v: View; icon: ReactNode; label: string; count?: number; badge?: boolean; tag?: boolean }) => {
-    const key = PLACES.findIndex((p) => JSON.stringify(p) === JSON.stringify(v)) + 1;
+    const key = v.kind === 'today' ? 'T' : PLACES.findIndex((p) => JSON.stringify(p) === JSON.stringify(v)) + 1 || 0;
     const tip = `${label}${fitted.rail && count ? ` · ${count}` : ''}${key ? `  ⌘${key}` : ''}`;
     return (
       <button type="button" className={`nav${tag ? ' nav-tag' : ''}${is(v) && !query ? ' on' : ''}`} title={fitted.rail || key ? tip : undefined} onClick={() => go(v)}>
@@ -170,6 +245,7 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
 
         <nav className="nav-scroll">
           <div className="group">
+            <Row v={{ kind: 'today' }} icon={<Icon.Calendar className="c-red" />} label="Today" count={dueToday} badge />
             <Row v={{ kind: 'todos', scope: { kind: 'all' } }} icon={<Icon.Todos className="c-blue" />} label="To-Dos" count={open.length} badge />
             <Row v={{ kind: 'todos', scope: { kind: 'logbook' } }} icon={<Icon.Logbook className="c-green" />} label="Logbook" />
           </div>
@@ -212,6 +288,8 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
       <main className="content">
         {query ? (
           <SearchResults query={query} data={data} setData={setData} onOpenNote={(id) => { setQuery(''); setView({ kind: 'notes' }); setTimeout(() => window.dispatchEvent(new CustomEvent('jot:open-note', { detail: id }))); }} />
+        ) : view.kind === 'today' ? (
+          <TodayView data={data} setData={setData} openNote={openNote} newEntry={newEntry} goLogbook={() => go({ kind: 'todos', scope: { kind: 'logbook' } })} />
         ) : view.kind === 'todos' ? (
           <TodosView key={JSON.stringify(view.scope)} scope={view.scope} data={data} setData={setData} />
         ) : view.kind === 'trash' ? (
@@ -223,6 +301,7 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
         )}
       </main>
       <ImageDrop />
+      {paletteOpen && <Palette data={data} setData={setData} onClose={() => setPaletteOpen(false)} actions={actions} />}
     </div>
   );
 }

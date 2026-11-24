@@ -1,9 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 
-type Offer = { id: number; text: string; undo: () => void };
-const UndoContext = createContext<(text: string, undo: () => void) => void>(() => {});
+type Offer = { id: number; text: string; undo?: () => void };
+const UndoContext = createContext<(text: string, undo?: () => void) => void>(() => {});
 
-/** Call after a delete: shows "text · Undo" for a few seconds. ⌘Z also undoes while it's showing. */
+/** Call after a delete: shows "text · Undo" for a few seconds. ⌘Z also undoes while it's showing.
+ *  Without an undo it's just a short notice ("Copied"). */
 export const useOfferUndo = () => useContext(UndoContext);
 
 const SHOW_MS = 8000;
@@ -22,19 +23,23 @@ export function UndoProvider({ children }: { children: ReactNode }) {
     timer.current = window.setTimeout(() => setOffer(null), SHOW_MS);
   }, []);
   const offerUndo = useCallback(
-    (text: string, undo: () => void) => {
+    (text: string, undo?: () => void) => {
       setOffer({ id: ++n.current, text, undo });
-      arm();
+      if (undo) arm();
+      else {
+        window.clearTimeout(timer.current);
+        timer.current = window.setTimeout(() => setOffer(null), 2200);
+      }
     },
     [arm],
   );
   const run = useCallback(() => {
-    offer?.undo();
+    offer?.undo?.();
     dismiss();
   }, [offer, dismiss]);
 
   useEffect(() => {
-    if (!offer) return;
+    if (!offer?.undo) return;
     const onKey = (e: KeyboardEvent) => {
       // In a text field ⌘Z undoes typing, as usual; elsewhere it undoes the delete.
       const el = document.activeElement;
@@ -60,9 +65,11 @@ export function UndoProvider({ children }: { children: ReactNode }) {
           onMouseLeave={arm}
         >
           <span className="toast-text">{offer.text}</span>
-          <button type="button" className="toast-undo" onClick={run}>
-            Undo
-          </button>
+          {offer.undo && (
+            <button type="button" className="toast-undo" onClick={run}>
+              Undo
+            </button>
+          )}
           <button type="button" className="toast-close" aria-label="Dismiss" onClick={dismiss}>
             ×
           </button>

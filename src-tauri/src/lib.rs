@@ -3,6 +3,11 @@
 
 use std::fs;
 use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
+use tauri::window::{Effect, EffectState, EffectsBuilder};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
 /// The folder: $JOT_FOLDER if set; in a dev build, jot/dev-folder (shared with the browser at localhost:5181);
 /// otherwise ~/Documents/Jot.
@@ -235,9 +240,119 @@ fn old_todos_folder() -> Option<(String, Vec<(String, String)>)> {
     Some((root.to_string_lossy().to_string(), out))
 }
 
+// ---- Quick capture: ⌃⌥J from any app opens a small box to jot a to-do or a note into Jot ----
+
+fn capture_shortcut() -> Shortcut {
+    Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyJ)
+}
+
+/// Was Jot already the app in front when the box opened? If not, closing it goes back to the app you were in.
+static WAS_ACTIVE: AtomicBool = AtomicBool::new(false);
+/// When the box last opened (ms), so the focus shuffle of opening it doesn't read as clicking away.
+static OPENED_AT: AtomicU64 = AtomicU64::new(0);
+
+fn now_ms() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
+}
+
+fn open_capture(app: &AppHandle) {
+    let Some(w) = app.get_webview_window("capture") else { return };
+    if w.is_visible().unwrap_or(false) {
+        close_capture(app, false);
+        return;
+    }
+    let active = app.webview_windows().values().any(|w| w.is_focused().unwrap_or(false));
+    WAS_ACTIVE.store(active, Ordering::SeqCst);
+    OPENED_AT.store(now_ms(), Ordering::SeqCst);
+    let _ = w.center();
+    let _ = w.show();
+    let _ = w.set_focus();
+    let _ = w.emit("jot:capture-open", ());
+}
+
+/// Hides the box. Opened from another app (and not clicked away from): give that app its focus back.
+fn close_capture(app: &AppHandle, clicked_away: bool) {
+    if let Some(w) = app.get_webview_window("capture") {
+        let _ = w.hide();
+    }
+    #[cfg(target_os = "macos")]
+    if !clicked_away && !WAS_ACTIVE.load(Ordering::SeqCst) {
+        let _ = app.hide();
+    }
+}
+
+#[tauri::command]
+fn show_capture(app: AppHandle) {
+    open_capture(&app);
+}
+
+#[tauri::command]
+fn hide_capture(app: AppHandle) {
+    close_capture(&app, false);
+}
+
+/// Hands what was typed to the main window, which adds it (kind: "todo" or "note"), then closes the box.
+#[tauri::command]
+fn capture(app: AppHandle, kind: String, text: String) -> Result<(), String> {
+    app.emit_to("main", "jot:capture", (kind, text)).map_err(|e| e.to_string())?;
+    close_capture(&app, false);
+    Ok(())
+}
+
+fn capture_window(app: &AppHandle) -> tauri::Result<()> {
+    WebviewWindowBuilder::new(app, "capture", WebviewUrl::App("index.html".into()))
+        .title("Quick capture")
+        .inner_size(600.0, 148.0)
+        .resizable(false)
+        .decorations(false)
+        .transparent(true)
+        .shadow(true)
+        .always_on_top(true)
+        .visible_on_all_workspaces(true)
+        .skip_taskbar(true)
+        .visible(false)
+        .theme(Some(tauri::Theme::Light))
+        .effects(EffectsBuilder::new().effect(Effect::Popover).state(EffectState::Active).radius(16.0).build())
+        .center()
+        .build()?;
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(|app, shortcut, event| {
+                    if event.state() == ShortcutState::Pressed && shortcut == &capture_shortcut() {
+                        open_capture(app);
+                    }
+                })
+                .build(),
+        )
+        .setup(|app| {
+            capture_window(app.handle())?;
+            // Another copy of Jot (the dev build, say) may hold the shortcut already: then this one goes without.
+            if let Err(e) = app.global_shortcut().register(capture_shortcut()) {
+                eprintln!("Quick capture shortcut not available: {e}");
+            }
+            Ok(())
+        })
+        .on_window_event(|window, event| match event {
+            // Clicking away from the box closes it.
+            WindowEvent::Focused(false) if window.label() == "capture" => {
+                if now_ms().saturating_sub(OPENED_AT.load(Ordering::SeqCst)) > 400 {
+                    close_capture(window.app_handle(), true);
+                }
+            }
+            // Closing the main window hides it, as Mac apps do: Jot keeps running for quick capture,
+            // and clicking its Dock icon brings the window back.
+            WindowEvent::CloseRequested { api, .. } if window.label() == "main" => {
+                api.prevent_close();
+                let _ = window.hide();
+            }
+            _ => {}
+        })
         .invoke_handler(tauri::generate_handler![
             folder_path,
             read_folder,
@@ -247,10 +362,23 @@ pub fn run() {
             read_image,
             save_image,
             copy_into_folder,
-            open_url
+            open_url,
+            show_capture,
+            hide_capture,
+            capture
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Jot");
+        .build(tauri::generate_context!())
+        .expect("error while running Jot")
+        .run(|app, event| {
+            #[cfg(target_os = "macos")]
+            if let RunEvent::Reopen { .. } = event {
+                if let Some(w) = app.get_webview_window("main") {
+                    let _ = w.show();
+                    let _ = w.set_focus();
+                }
+            }
+            let _ = (app, event);
+        });
 }
 
 #[cfg(test)]

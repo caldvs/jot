@@ -46,6 +46,8 @@ export type Note = {
   actionTag?: string;
   /** Who it's with: people's @handles. (A recurring note keeps them per entry.) */
   people?: string[];
+  /** A recurring note's template: each new entry starts from it (see templates.ts). */
+  template?: string;
   /** Front-matter lines Jot doesn't use, kept as written. */
   meta?: string;
 };
@@ -202,6 +204,26 @@ export const plainTitle = (title: string) =>
     .replace(/\s+/g, ' ')
     .trim();
 
+/**
+ * Moves a to-do to another category: To-Dos groups by the first #tag, so that tag becomes `to`
+ * (any other tags stay). `null` moves it to no category: every tag comes off.
+ */
+export function withCategory(title: string, to: string | null) {
+  const TAG = /(^|\s)#((?=[\p{L}\d/_-]*\p{L})[\p{L}\d][\p{L}\d/_-]*)/gu;
+  const tidy = (s: string) => s.replace(/\s+/g, ' ').trim();
+  if (to === null) return tidy(title.replace(TAG, '$1'));
+  const tag = slugTag(to);
+  if (!tag) return title;
+  const first = [...title.matchAll(TAG)][0];
+  // Drop the tag if it's already further along, so it isn't there twice.
+  const rest = (s: string) => s.replace(TAG, (m, pre: string, t: string) => (t.toLowerCase() === tag ? pre : m));
+  if (!first) return `${tidy(title)} #${tag}`;
+  const at = first.index! + first[1].length;
+  const before = title.slice(0, at);
+  const after = title.slice(at + 1 + first[2].length);
+  return tidy(`${before}#${tag}${rest(after)}`);
+}
+
 export type Priority = -1 | 0 | 1 | 2;
 /** A standalone `!!` is urgent (2), `!` is high (1), `?` is low (-1), otherwise normal (0). */
 export function priorityOf(t: Todo): Priority {
@@ -224,6 +246,25 @@ export function tagColor(tag: string) {
   let h = 0;
   for (const c of tag) h = (h * 31 + c.charCodeAt(0)) >>> 0;
   return TAG_COLORS[h % TAG_COLORS.length];
+}
+
+/**
+ * People's avatar colours. Rather than hashing (where eight colours soon repeat), everyone gets the next
+ * colour in turn, in the order they were added, so the first sixteen people all look different.
+ * The order is set from the app's People list (setPeopleOrder); a handle not in it falls back to a hash.
+ */
+const PERSON_COLORS = ['#e5484d', '#0091ff', '#30a46c', '#8e4ec6', '#f76b15', '#12a594', '#d6409f', '#3e63dd', '#c99a2e', '#5b8ba8', '#7c66dc', '#0797b9', '#978365', '#ad5d8a', '#46a758', '#ad7f58'];
+let personOrder = new Map<string, number>();
+export function setPeopleOrder(people: Person[]) {
+  const sorted = [...people].sort((a, b) => a.createdAt - b.createdAt || a.handle.localeCompare(b.handle));
+  personOrder = new Map(sorted.map((p, i) => [p.handle.toLowerCase(), i]));
+}
+export function personColor(handle: string) {
+  const i = personOrder.get(handle.toLowerCase());
+  if (i !== undefined) return PERSON_COLORS[i % PERSON_COLORS.length];
+  let h = 0;
+  for (const c of handle.toLowerCase()) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return PERSON_COLORS[h % PERSON_COLORS.length];
 }
 
 /** Example recurring notes: a weekly meeting and a 1:1. */
@@ -384,7 +425,7 @@ export function recurringBadge(note: Note, people: Person[]): { text: string; co
   const person = (note.people?.length === 1 ? personFor(people, note.people[0]) : undefined) ?? (named ? personFor(people, named) : undefined);
   // One-word names get two letters ("Zara" → ZA), like a one-word meeting.
   const two = (name: string) => (name.trim().split(/\s+/).length > 1 ? initials(name) : name.trim().slice(0, 2).toUpperCase());
-  if (person) return { text: two(person.name), color: tagColor(person.handle), person };
+  if (person) return { text: two(person.name), color: personColor(person.handle), person };
   if (named) return { text: two(named), color: tagColor(slugTag(named)) };
   const words = note.title.trim().split(/\s+/).filter((w) => w && !SMALL.has(w.toLowerCase()));
   const text = words.length >= 2 ? (words[0][0] + words[1][0]).toUpperCase() : words[0] ? words[0].slice(0, 2).toUpperCase() : '··';

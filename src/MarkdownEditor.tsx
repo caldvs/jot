@@ -21,7 +21,8 @@ import { LinkWidget, linkHandling } from './linkView';
 import { SelectionBar } from './FormatBar';
 import { insertLink, setStyle, toggleList, toggleMark } from './formatting';
 import { IMAGE_LINE, imageFiles, NoteImage, saveImages } from './NoteImage';
-import { initials, MENTION_RE, personFor, tagColor, type Person } from './store';
+import { allTemplates, insertTemplate } from './templates';
+import { initials, MENTION_RE, personColor, personFor, tagColor, type Person } from './store';
 
 /** Everyone in People, for mention pills and @ suggestions. */
 const NOBODY: Person[] = [];
@@ -38,7 +39,7 @@ class MentionWidget extends WidgetType {
     return o.handle === this.handle && o.name === this.name;
   }
   toDOM() {
-    const color = this.name ? tagColor(this.handle) : '#8e8e93';
+    const color = this.name ? personColor(this.handle) : '#8e8e93';
     const pill = document.createElement('span');
     pill.className = this.name ? 'mention' : 'mention unknown';
     pill.style.color = color;
@@ -667,6 +668,25 @@ function mentionSource(addPerson: { current?: (name: string) => string | null })
   };
 }
 
+/** "/" at the start of a line offers templates: "/retro", "/1:1"… */
+function templateSource(ctx: CompletionContext) {
+  const word = ctx.matchBefore(/^\s*\/[\p{L}\d :&()/+-]*$/u);
+  if (!word || word.text.trim().length > 40) return null;
+  const q = word.text.trim().slice(1).toLowerCase();
+  const list = allTemplates().filter((t) => !q || t.name.toLowerCase().includes(q) || t.group.toLowerCase().includes(q));
+  if (!list.length) return null;
+  const line = ctx.state.doc.lineAt(ctx.pos);
+  return {
+    from: word.from + word.text.indexOf('/'),
+    filter: false,
+    options: list.map((t) => ({
+      label: t.name,
+      detail: t.group,
+      apply: (view: EditorView, _c: Completion, _from: number, to: number) => insertTemplate(view, t, line.from, to),
+    })),
+  };
+}
+
 /** Return on an empty "- ", "- [ ] " or "1. " ends the list instead of carrying it on. */
 const endEmptyItem = Prec.highest(
   keymap.of([
@@ -691,7 +711,8 @@ const formatKeys = keymap.of([
   { key: 'Mod-u', run: (v) => (toggleMark(v, 'underline'), true) },
   { key: 'Mod-Shift-x', run: (v) => (toggleMark(v, 'strike'), true) },
   { key: 'Mod-Shift-h', run: (v) => (toggleMark(v, 'highlight'), true) },
-  { key: 'Mod-k', run: (v) => (insertLink(v), true) },
+  // ⌘K links selected text; with nothing selected it opens the palette (App) instead.
+  { key: 'Mod-k', run: (v) => !v.state.selection.main.empty && (insertLink(v), true) },
   { key: 'Mod-Alt-1', run: (v) => (setStyle(v, 'title'), true) },
   { key: 'Mod-Alt-2', run: (v) => (setStyle(v, 'heading'), true) },
   { key: 'Mod-Alt-3', run: (v) => (setStyle(v, 'subheading'), true) },
@@ -717,7 +738,8 @@ export function subscribeEditors(fn: () => void) {
 }
 const notify = () => watchers.forEach((f) => f());
 
-export type MarkdownEditorHandle = { focus(): void };
+/** focus(at): put the cursor at that place in the text (else wherever it was). */
+export type MarkdownEditorHandle = { focus(at?: number): void };
 
 export const MarkdownEditor = forwardRef<
   MarkdownEditorHandle,
@@ -775,7 +797,7 @@ export const MarkdownEditor = forwardRef<
           drawSelection(),
           placeholderExt(placeholder ?? ''),
           peopleSlot.current.of(peopleFacet.of(people)),
-          autocompletion({ override: [mentionSource(adder)], icons: false }),
+          autocompletion({ override: [mentionSource(adder), templateSource], icons: false }),
           livePreview,
           imageInput(prefix),
           blockEnd,
@@ -841,7 +863,14 @@ export const MarkdownEditor = forwardRef<
     view.current?.dispatch({ effects: peopleSlot.current.reconfigure(peopleFacet.of(people)) });
   }, [people]);
 
-  useImperativeHandle(ref, () => ({ focus: () => view.current?.focus() }));
+  useImperativeHandle(ref, () => ({
+    focus: (at?: number) => {
+      const v = view.current;
+      if (!v) return;
+      if (at !== undefined && at >= 0 && at <= v.state.doc.length) v.dispatch({ selection: { anchor: at }, scrollIntoView: true });
+      v.focus();
+    },
+  }));
 
   return (
     <>

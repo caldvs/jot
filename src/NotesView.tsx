@@ -9,6 +9,8 @@ import * as Icon from './icons';
 import { addPerson, ago, dayLabel, initials, personFor, recurringBadge, tagColor, noteTag, restore, retag, slugTag, tagStyle, tagsOf, todayKey, todoTags, trashEntry, trashNote, uid, type Data, type Entry, type Note } from './store';
 import { firstImage, IMAGE_MD, NoteThumb } from './NoteImage';
 import { FormatBar } from './FormatBar';
+import { copyText, entrySummary, noteSummary, type SummaryStyle } from './summary';
+import { fillTemplate, groupTemplates, templateById, templateText, useTemplates } from './templates';
 import { hasMeetingPeople, regularsOf, REGULAR_MIN, REGULAR_WINDOW } from './regulars';
 
 type Props = { tag?: string; data: Data; setData: Dispatch<SetStateAction<Data>> };
@@ -22,6 +24,8 @@ const shortDate = (key: string, weekday = false) => {
   const thisYear = d.getFullYear() === new Date().getFullYear();
   return d.toLocaleDateString('en-GB', { ...(weekday ? { weekday: 'short' } : {}), day: 'numeric', month: 'short', ...(thisYear ? {} : { year: 'numeric' }) });
 };
+/** An entry nothing was written in: empty, or just its note's template as it started. */
+const untouched = (e: Entry, n: Note) => !e.body.trim() || (!!n.template && e.body.trim() === templateText(n.template).trim());
 /** A note nobody wrote anything in. */
 const isBlank = (n: Note) => !n.title.trim() && !n.body.trim() && !(n.entries ?? []).some((e) => e.body.trim());
 
@@ -40,13 +44,20 @@ export function NotesView({ tag, data, setData }: Props) {
     window.addEventListener('jot:open-note', onOpen);
     return () => window.removeEventListener('jot:open-note', onOpen);
   }, []);
+  // From the palette: start a new note.
+  const createRef = useRef<(recur: boolean) => void>(() => {});
+  useEffect(() => {
+    const onNew = (e: Event) => createRef.current((e as CustomEvent<boolean>).detail);
+    window.addEventListener('jot:new-note', onNew);
+    return () => window.removeEventListener('jot:new-note', onNew);
+  }, []);
 
   // Leaving a note: throw it away if nothing was written; drop a recurring note's empty entries.
   const select = (id: string | null) => {
     if (open && open.id !== id) {
       if (isBlank(open)) setData((d) => ({ ...d, notes: d.notes.filter((n) => n.id !== open.id) }));
-      else if (open.entries?.some((e) => !e.body.trim()))
-        setData((d) => ({ ...d, notes: d.notes.map((n) => (n.id === open.id ? { ...n, entries: n.entries!.filter((e) => e.body.trim()) } : n)) }));
+      else if (open.entries?.some((e) => untouched(e, open)))
+        setData((d) => ({ ...d, notes: d.notes.map((n) => (n.id === open.id ? { ...n, entries: n.entries!.filter((e) => !untouched(e, n)) } : n)) }));
     }
     setOpenId(id);
   };
@@ -60,6 +71,7 @@ export function NotesView({ tag, data, setData }: Props) {
     setFresh(n.id);
     select(n.id);
   };
+  createRef.current = create;
   const update = (patch: Partial<Note>) =>
     setData((d) => {
       const note = d.notes.find((n) => n.id === openId);
@@ -89,7 +101,8 @@ export function NotesView({ tag, data, setData }: Props) {
   };
   const removeEntry = (noteId: string, entry: Entry) => {
     // An empty entry is just removed; one with writing in it goes to the Trash.
-    if (!entry.body.trim()) {
+    const note = data.notes.find((n) => n.id === noteId);
+    if (!entry.body.trim() || (note && untouched(entry, note))) {
       setData((d) => ({ ...d, notes: d.notes.map((n) => (n.id === noteId ? { ...n, entries: n.entries!.filter((e) => e.id !== entry.id) } : n)) }));
       return;
     }
@@ -151,7 +164,7 @@ export function NotesView({ tag, data, setData }: Props) {
         ) : faces.length ? (
           <span className="recur-faces">
             {faces.map((p) => (
-              <span key={p!.handle} className="recur-face" style={{ background: tagColor(p!.handle) }}>
+              <span key={p!.handle} className="recur-face" style={{ background: personColor(p!.handle) }}>
                 {initials(p!.name)}
               </span>
             ))}
@@ -296,6 +309,7 @@ function NoteEditor({
           <span className="editor-meta" title={`Edited ${ago(note.updatedAt).toLowerCase()}`}>
             {words} {words === 1 ? 'word' : 'words'}
           </span>
+          <CopyMenu make={(style) => noteSummary(data, note, style)} />
           <button type="button" className="text-btn" title="Turn into a recurring note: this text becomes its first entry" onClick={onMakeRecurring}>
             <Icon.Repeat width={14} height={14} /> Make recurring
           </button>
@@ -391,18 +405,30 @@ function RecurringEditor({
   const today = todayKey();
   const tags = tagsOf(note);
 
+  const template = templateById(note.template);
+  // Where typing starts in an entry that's still just its template.
+  const startAt = template ? fillTemplate(template).cursor : -1;
   const setEntries = (next: Entry[]) => onChange({ entries: [...next].sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt) });
   const addEntry = () => {
     // Today's entry already started and empty: go to it rather than adding another.
-    const existing = entries.find((e) => e.date === today && !e.body.trim());
+    const existing = entries.find((e) => e.date === today && untouched(e, note));
     if (existing) return setFocusId(existing.id);
     // Who's here starts as whoever was there last time (people change, so not the note's own list).
     // A 1:1 is always the same two of you, so its entries stay without people.
     const last = entries.find((x) => x.people?.length)?.people ?? note.people;
-    const e = { ...newEntry(), ...(!oneToOne && last?.length ? { people: [...last] } : {}) };
+    // With a template, the entry starts from it.
+    const e = { ...newEntry(), ...(template ? { body: fillTemplate(template).text } : {}), ...(!oneToOne && last?.length ? { people: [...last] } : {}) };
     setEntries([e, ...entries]);
     setFocusId(e.id);
   };
+  // From the palette or Today: "New entry in …" for this note.
+  const addRef = useRef(addEntry);
+  addRef.current = addEntry;
+  useEffect(() => {
+    const onNew = (e: Event) => (e as CustomEvent<string>).detail === note.id && addRef.current();
+    window.addEventListener('jot:new-entry', onNew);
+    return () => window.removeEventListener('jot:new-entry', onNew);
+  }, [note.id]);
   const visible = showAll ? entries : entries.slice(0, SHOWN);
   // The most recent entry before today: the context to read before writing today's.
   const lastTimeId = entries.find((e) => e.date < today)?.id;
@@ -468,6 +494,7 @@ function RecurringEditor({
             <h3>Meetings</h3>
             {entries.length > 0 && <span className="note-actions-count">{entries.length}</span>}
             <i />
+            <TemplatePicker value={note.template} onChange={(t) => onChange({ template: t })} />
             <button type="button" className="entries-new" onClick={addEntry}>
               <Icon.Plus width={13} height={13} /> New entry
             </button>
@@ -481,10 +508,11 @@ function RecurringEditor({
                 setData={setData}
                 // Last time: the nearest earlier entry with people; else the note's regulars.
                 lastTimePeople={entries.slice(entries.indexOf(e) + 1).find((x) => x.people?.length)?.people ?? note.people}
-                noteTitle={note.title}
+                note={note}
                 latest={i === 0}
                 lastTime={e.id === lastTimeId}
                 focus={focusId === e.id}
+                focusAt={untouched(e, note) && e.body ? startAt : undefined}
                 selected={selectedId === e.id}
                 oneToOne={oneToOne}
                 onSelect={() => setSelectedId(e.id)}
@@ -510,22 +538,25 @@ function EntryBlock({
   data,
   setData,
   lastTimePeople,
-  noteTitle,
+  note,
   latest,
   lastTime,
   focus,
+  focusAt,
   selected,
   onSelect,
   oneToOne,
   onChange,
   onDelete,
 }: {
+  /** Where the cursor goes when it's focused (an entry that's just its template). */
+  focusAt?: number;
   entry: Entry;
   data: Data;
   setData: Dispatch<SetStateAction<Data>>;
   /** Who came last time, offered as "Same as last time". */
   lastTimePeople?: string[];
-  noteTitle: string;
+  note: Note;
   latest: boolean;
   lastTime: boolean;
   focus: boolean;
@@ -544,7 +575,7 @@ function EntryBlock({
     if (!selected) setPicking(false);
   }, [selected]);
   useEffect(() => {
-    if (focus) ref.current?.focus();
+    if (focus) ref.current?.focus(focusAt);
   }, [focus]);
   // "Fri 20 Nov": the weekday first and quieter, like a calendar (the year only when it isn't this year).
   const day = new Date(`${entry.date}T12:00`);
@@ -576,6 +607,9 @@ function EntryBlock({
         {entry.date > todayKey() && <span className="entry-pill quiet">Upcoming</span>}
         <span className="grow" />
         {(!oneToOne || (entry.people?.length ?? 0) > 0) && <ParticipantsChip value={entry.people ?? []} data={data} setData={setData} onChange={(people) => onChange({ people })} lastTime={lastTimePeople} label="Who's here" />}
+        <span className="entry-copy">
+          <CopyMenu small make={(style) => entrySummary(data, note, entry, style)} />
+        </span>
         <button type="button" className="icon-btn sm entry-delete" title="Delete entry" onClick={onDelete}>
           <Icon.Trash width={14} height={14} />
         </button>
@@ -588,11 +622,97 @@ function EntryBlock({
         value={entry.body}
         placeholder="What came up this time? @ to mention someone"
         onChange={(b) => onChange({ body: b })}
-        imagePrefix={`${noteTitle} ${entry.date}`}
+        imagePrefix={`${note.title} ${entry.date}`}
         people={data.people}
         onAddPerson={addPersonNamed}
       />
     </section>
+  );
+}
+
+/** A copy button with a small menu: the note or meeting written up as markdown, or for Slack. */
+function CopyMenu({ make, small }: { make: (style: SummaryStyle) => string; small?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLSpanElement>(null);
+  const notice = useOfferUndo();
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
+    window.addEventListener('mousedown', close);
+    return () => window.removeEventListener('mousedown', close);
+  }, [open]);
+  const copy = async (style: SummaryStyle) => {
+    setOpen(false);
+    const ok = await copyText(make(style));
+    notice(ok ? (style === 'slack' ? 'Copied for Slack' : 'Copied as Markdown') : 'Couldn’t copy');
+  };
+  return (
+    <span className="copy-menu" ref={box}>
+      <button type="button" className={small ? 'icon-btn sm' : 'icon-btn'} title="Copy a summary to paste elsewhere" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <Icon.Copy width={small ? 14 : 17} height={small ? 14 : 17} />
+      </button>
+      {open && (
+        <span className="fmt-menu right copy-pop" role="menu">
+          <span className="tpl-head">Copy summary</span>
+          <button type="button" role="menuitem" className="fmt-menu-item" onClick={() => copy('markdown')}>
+            <span>As Markdown</span>
+            <kbd>Docs, GitHub</kbd>
+          </button>
+          <button type="button" role="menuitem" className="fmt-menu-item" onClick={() => copy('slack')}>
+            <span>For Slack</span>
+            <kbd>Slack, email</kbd>
+          </button>
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** "Template ▾" by New entry: what each new entry in this recurring note starts from. */
+function TemplatePicker({ value, onChange }: { value?: string; onChange: (id: string | undefined) => void }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLSpanElement>(null);
+  const templates = useTemplates();
+  const current = templateById(value);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
+    window.addEventListener('mousedown', close);
+    return () => window.removeEventListener('mousedown', close);
+  }, [open]);
+  const pick = (id: string | undefined) => {
+    onChange(id);
+    setOpen(false);
+  };
+  return (
+    <span className="tpl-pick" ref={box}>
+      <button type="button" className={current ? 'tpl-pick-btn on' : 'tpl-pick-btn'} title="New entries start from this template" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        {current ? current.name : 'No template'}
+        <svg viewBox="0 0 10 10" width="9" height="9" aria-hidden="true">
+          <path d="M2 3.5l3 3 3-3" />
+        </svg>
+      </button>
+      {open && (
+        <span className="fmt-menu tpl-menu right" role="menu">
+          <span className="tpl-scroll">
+            <span className="tpl-head">New entries start with</span>
+            <button type="button" role="menuitemradio" aria-checked={!current} className={`fmt-menu-item${!current ? ' on' : ''}`} onClick={() => pick(undefined)}>
+              <span>Nothing (blank)</span>
+            </button>
+            {groupTemplates(templates).map(([group, list]) => (
+              <span key={group} className="tpl-group">
+                <span className="tpl-head">{group}</span>
+                {list.map((t) => (
+                  <button key={t.id} type="button" role="menuitemradio" aria-checked={t.id === value} className={`fmt-menu-item${t.id === value ? ' on' : ''}`} onClick={() => pick(t.id)}>
+                    <span>{t.name}</span>
+                  </button>
+                ))}
+              </span>
+            ))}
+          </span>
+        </span>
+      )}
+    </span>
   );
 }
 

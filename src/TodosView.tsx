@@ -1,12 +1,14 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type Dispatch, type ReactNode, type SetStateAction } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { DatePicker } from './DatePicker';
 import { useOfferUndo } from './Undo';
 import * as Icon from './icons';
 import { linkInfo, openLink, splitLinks } from './links';
-import { addPerson, dayKey, dayLabel, noteTag, plainTitle, priorityOf, restore, withPriority, type Priority, tagColor, tagStyle, todayKey, todoTags, trashTodo, uid, type Data, type Person, type Todo } from './store';
+import { addDays, addPerson, dayKey, withCategory, dayLabel, noteTag, plainTitle, priorityOf, restore, withPriority, type Priority, tagColor, tagStyle, todayKey, todoTags, trashTodo, uid, type Data, type Person, type Todo } from './store';
 import { matchPeople, personColor, WithMentions } from './People';
+import { ContextMenu, type MenuItem } from './ContextMenu';
+import { copyText } from './summary';
 
-export type TodoScope = { kind: 'all' } | { kind: 'logbook' } | { kind: 'search'; query: string } | { kind: 'note'; tag: string };
+export type TodoScope = { kind: 'all' } | { kind: 'today' } | { kind: 'logbook' } | { kind: 'search'; query: string } | { kind: 'note'; tag: string };
 
 type Props = {
   scope: TodoScope;
@@ -100,6 +102,13 @@ export function TodosView({ scope, data, setData, embedded }: Props) {
       sections = days.map((d) => ({ title: dayLabel(d, true), items: items.filter((t) => dayKey(new Date(t.doneAt ?? 0)) === d) }));
       break;
     }
+    case 'today': {
+      // Due today, and anything overdue above it.
+      const today = todayKey();
+      const late = (t: Todo) => (t.due! < today ? 0 : 1);
+      sections = [{ items: all.filter((t) => visible(t) && t.due && t.due <= today).sort((a, b) => late(a) - late(b) || byDue(a, b)) }];
+      break;
+    }
     case 'note': {
       // A note's actions: its open to-dos, plus any ticked while you're here.
       sections = [{ items: all.filter((t) => visible(t) && todoTags(t).includes(scope.tag)).sort(byDue) }];
@@ -113,7 +122,7 @@ export function TodosView({ scope, data, setData, embedded }: Props) {
   }
 
   const add = (title: string) => {
-    const t: Todo = { id: uid(), title, done: false, createdAt: Date.now() };
+    const t: Todo = { id: uid(), title, done: false, createdAt: Date.now(), ...(scope.kind === 'today' ? { due: todayKey() } : {}) };
     // Added while filtered, or inside a note: it gets that tag, so it doesn't vanish from view.
     const tag = scope.kind === 'note' ? scope.tag : filter;
     if (tag && !todoTags(t).includes(tag)) t.title = `${title} #${tag}`;
@@ -127,6 +136,11 @@ export function TodosView({ scope, data, setData, embedded }: Props) {
   const allTags = [...new Set(all.flatMap(todoTags))].sort();
   // A tag that belongs to a note's actions is shown as the note's title: "1:1 with Sam", not "1-1-with-sam".
   const tagName = (tag: string) => data.notes.find((n) => n.title.trim() && noteTag(n) === tag)?.title.trim() ?? tag;
+  // Where a to-do can be moved (right-click › Move to): every tag to-dos already use, and each meeting's actions.
+  const categories = [...new Set([...allTags, ...data.notes.filter((n) => n.entries && n.title.trim()).map(noteTag)])]
+    .filter(Boolean)
+    .map((tag) => ({ tag, label: tagName(tag) }))
+    .sort((a, b) => a.label.localeCompare(b.label));
   const empty = sections.every((s) => s.items.length === 0);
   // A filter for a tag that no longer exists (its last to-do was ticked or deleted) shows nothing; drop it.
   const activeFilter = filter && filterTags.includes(filter) ? filter : null;
@@ -181,6 +195,7 @@ export function TodosView({ scope, data, setData, embedded }: Props) {
                     onToggle={() => toggle(t)}
                     onChange={(p) => update(t.id, p)}
                     onDelete={() => remove(t.id)}
+                    categories={categories}
                   />
                 ))}
               </ul>
@@ -189,6 +204,7 @@ export function TodosView({ scope, data, setData, embedded }: Props) {
       )}
       {/* In a note, adding goes last: a quiet line under the actions, with the shortcuts shown only while you type. */}
       {scope.kind === 'note' && <AddTodo onAdd={add} tags={allTags} data={data} setData={setData} placeholder="Add action" quiet />}
+      {scope.kind === 'today' && <AddTodo onAdd={add} tags={allTags} data={data} setData={setData} placeholder="Add a to-do for today" quiet />}
       {empty && !embedded && <p className="empty">{activeFilter ? `Nothing tagged ${activeFilter} here.` : emptyText(scope.kind)}</p>}
     </>
   );
@@ -215,6 +231,7 @@ const emptyText = (k: TodoScope['kind']) =>
     logbook: 'Completed to-dos will show up here.',
     search: '',
     note: '',
+    today: '',
   })[k];
 
 function AddTodo({
@@ -379,7 +396,10 @@ function TodoRow({
   onToggle,
   onChange,
   onDelete,
+  categories,
 }: {
+  /** Tags it can be moved to, with the names they show under. */
+  categories: { tag: string; label: string }[];
   todo: Todo;
   /** Everyone in People, so @mentions show as name pills. */
   people: Person[];
@@ -399,9 +419,80 @@ function TodoRow({
   const overdue = !todo.done && todo.due && todo.due < today;
   const row = useRef<HTMLLIElement>(null);
   useCollapse(row, !!leaving);
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const closeMenu = useCallback(() => setMenu(null), []);
+  const group = todoTags(todo)[0];
+  const prio = priorityOf(todo);
+  // The next Saturday (today if it is one) and the next Monday.
+  const weekday = new Date().getDay();
+  const weekend = addDays((6 - weekday + 7) % 7);
+  const nextWeek = addDays(((8 - weekday) % 7) || 7);
+  const dateItem = (label: string, due: string | undefined, hint?: string): MenuItem => ({ label, hint, checked: todo.due === due && !!due ? true : undefined, run: () => onChange({ due }) });
+  const menuItems: MenuItem[] = [
+    { label: todo.done ? 'Mark as not done' : 'Mark as done', icon: <Icon.Check width={13} height={13} />, run: onToggle },
+    { label: 'Edit', icon: <Icon.Compose width={13} height={13} />, run: () => setEditing(true) },
+    { kind: 'sep' },
+    {
+      kind: 'sub',
+      label: 'Move to',
+      icon: <Icon.Hash width={13} height={13} />,
+      items: [
+        { label: 'No category', checked: !group ? true : undefined, run: () => onChange({ title: withCategory(todo.title, null) }) },
+        { kind: 'sep' },
+        ...categories.map(
+          (c): MenuItem => ({
+            label: (
+              <>
+                <i className="ctx-dot" style={{ background: tagColor(c.tag) }} />
+                {c.label}
+              </>
+            ),
+            checked: group === c.tag ? true : undefined,
+            run: () => onChange({ title: withCategory(todo.title, c.tag) }),
+          }),
+        ),
+      ],
+      footer: <NewCategory onAdd={(name) => (onChange({ title: withCategory(todo.title, name) }), closeMenu())} />,
+    },
+    ...(!todo.done
+      ? ([
+          {
+            kind: 'sub',
+            label: 'When',
+            icon: <Icon.Calendar width={13} height={13} />,
+            items: [
+              dateItem('Today', todayKey()),
+              dateItem('Tomorrow', addDays(1)),
+              ...(weekday !== 6 && weekday !== 0 ? [dateItem('This weekend', weekend, dayLabel(weekend))] : []),
+              dateItem('Next week', nextWeek, dayLabel(nextWeek, true)),
+              { label: 'Pick a date…', run: () => setPicking(true) },
+              ...(todo.due ? ([{ kind: 'sep' }, { label: 'No date', run: () => onChange({ due: undefined }) }] as MenuItem[]) : []),
+            ],
+          },
+          {
+            kind: 'sub',
+            label: 'Priority',
+            icon: <span className="ctx-prio">!</span>,
+            items: ([2, 1, 0, -1] as Priority[]).map((p): MenuItem => ({ label: PRIORITY[p].label, hint: { 2: '!!', 1: '!', 0: '', [-1]: '?' }[p], checked: prio === p ? true : undefined, run: () => onChange({ title: withPriority(todo.title, p) }) })),
+          },
+        ] as MenuItem[])
+      : []),
+    { kind: 'sep' },
+    { label: 'Copy text', icon: <Icon.Copy width={13} height={13} />, run: () => void copyText(plainTitle(todo.title) || todo.title) },
+    { label: 'Delete', icon: <Icon.Trash width={13} height={13} />, danger: true, run: onDelete },
+  ];
 
   return (
-    <li ref={row} className={['todo', todo.done && 'done', leaving && 'leaving', picking && 'picking', PRIORITY[priorityOf(todo)].cls].filter(Boolean).join(' ')}>
+    <li
+      ref={row}
+      className={['todo', todo.done && 'done', leaving && 'leaving', (picking || menu) && 'picking', PRIORITY[priorityOf(todo)].cls].filter(Boolean).join(' ')}
+      onContextMenu={(e) => {
+        if (editing) return; // the text field's own menu (cut, copy, paste)
+        e.preventDefault();
+        setMenu({ x: e.clientX, y: e.clientY });
+      }}
+    >
+      {menu && <ContextMenu at={menu} items={menuItems} onClose={closeMenu} />}
       <button type="button" className={todo.done ? 'box on' : 'box'} onClick={onToggle} aria-label={todo.done ? 'Mark not done' : 'Mark done'}>
         {todo.done && <Icon.Check width={11} height={11} />}
       </button>
@@ -451,6 +542,23 @@ function TodoRow({
       )}
       {picking && <DatePicker value={todo.due} onPick={(d) => onChange({ due: d })} onClose={() => setPicking(false)} />}
     </li>
+  );
+}
+
+/** "New category…" at the foot of Move to: type a name, Return moves the to-do there. */
+function NewCategory({ onAdd }: { onAdd: (name: string) => void }) {
+  const [name, setName] = useState('');
+  return (
+    <form
+      className="ctx-new"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (name.trim()) onAdd(name.trim());
+      }}
+    >
+      <Icon.Plus width={13} height={13} />
+      <input placeholder="New category…" value={name} onChange={(e) => setName(e.target.value)} />
+    </form>
   );
 }
 

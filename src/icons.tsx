@@ -95,3 +95,14 @@ export const Sidebar = (p: SVGProps<SVGSVGElement>) => (
     <path d="M9.5 4.5v15" />
   </I>
 );
+export const Copy = (p: SVGProps<SVGSVGElement>) => (
+  <I {...p}>
+    <rect x="8.5" y="8.5" width="12" height="12" rx="2.5" />
+    <path d="M15.5 8.5V6A2.5 2.5 0 0 0 13 3.5H6A2.5 2.5 0 0 0 3.5 6v7A2.5 2.5 0 0 0 6 15.5h2.5" />
+  </I>
+);
+export const Bolt = (p: SVGProps<SVGSVGElement>) => (
+  <I {...p}>
+    <path d="M13 3 5 13.5h6L10 21l8-10.5h-6Z" />
+  </I>
+);
