@@ -1,0 +1,262 @@
+/**
+ * Jot's folder of markdown files, and how its data maps onto them.
+ *
+ *   <Jot folder>/
+ *     todos.md                         every to-do, one task line each
+ *     notes/Lisbon ideas.md            a one-time note
+ *     recurring/1-1 with Sam/          a recurring note (meeting, 1:1…)
+ *       _recurring.md                    its title and the #tag its actions carry
+ *       2026-11-24.md                    one entry per date ("2026-11-24 2.md" for a second one that day)
+ *     .jot/trash.json                  the Trash
+ *     .jot/app.json                    Jot's own bits (what's been imported)
+ *
+ * A to-do line:  - [ ] Reply to Sam #platform ! <!-- id:ab12cd34 created:2026-11-21T08:30:00 due:2026-11-27 -->
+ * Files are plain markdown: edit them anywhere (Obsidian, a text editor) and Jot picks the changes up.
+ * Front-matter fields Jot doesn't know are kept as they are.
+ */
+import { uid, type Data, type Entry, type Note, type Todo, type Trashed } from './store';
+
+export type Files = Map<string, string>;
+
+// ---- Small helpers ----
+
+const pad = (n: number) => String(n).padStart(2, '0');
+/** Local time as 2026-11-21T08:30:00. */
+export function stamp(t: number) {
+  const d = new Date(t);
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+}
+/** 2026-11-21, 2026-11-21T08:30 or 2026-11-21T08:30:00 (local) → ms. */
+export function unstamp(s: unknown): number | undefined {
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?)?/.exec(String(s ?? ''));
+  if (!m) return undefined;
+  return new Date(+m[1], +m[2] - 1, +m[3], +(m[4] ?? 0), +(m[5] ?? 0), +(m[6] ?? 0)).getTime();
+}
+
+/** A title as a file or folder name: no slashes or colons, nothing macOS or Obsidian chokes on. */
+export function fileName(title: string, fallback: string) {
+  const name = title
+    .replace(/[\\/:*?"<>|#^[\]\u0000-\u001f]/g, '-')
+    .replace(/\s+/g, ' ')
+    .replace(/^[\s.-]+|[\s.]+$/g, '')
+    .slice(0, 100)
+    .trim();
+  return name || fallback;
+}
+
+/** Hands out names, adding " 2", " 3"… on a clash. macOS file names ignore case, so this does too. */
+function namer() {
+  const used = new Set<string>();
+  return (base: string) => {
+    let name = base;
+    for (let i = 2; used.has(name.toLowerCase()); i++) name = `${base} ${i}`;
+    used.add(name.toLowerCase());
+    return name;
+  };
+}
+
+// ---- Front matter ----
+
+export type FrontMatter = { fields: Record<string, unknown>; extra: string; body: string };
+
+const unquote = (v: string) => {
+  const t = v.trim();
+  if ((t.startsWith('"') && t.endsWith('"')) || (t.startsWith("'") && t.endsWith("'"))) return t.slice(1, -1).replace(/\\"/g, '"');
+  return t;
+};
+
+/**
+ * Reads a `---` block at the top: `key: value`, `key: [a, b]` and `key:` followed by `- item` lines.
+ * `known` keys are parsed; every other line is kept verbatim in `extra`, to be written back unchanged.
+ */
+export function readFrontMatter(text: string, known: string[]): FrontMatter {
+  const m = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(text);
+  if (!m) return { fields: {}, extra: '', body: text };
+  const fields: Record<string, unknown> = {};
+  const extra: string[] = [];
+  const lines = m[1].split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    const kv = /^([A-Za-z_][\w-]*):\s*(.*)$/.exec(lines[i]);
+    // A key's block: its own line plus the indented / "- " lines under it.
+    let j = i + 1;
+    while (j < lines.length && /^(\s+|-\s)/.test(lines[j])) j++;
+    const block = lines.slice(i, j);
+    i = j - 1;
+    if (!kv || !known.includes(kv[1])) {
+      extra.push(...block);
+      continue;
+    }
+    const [, key, raw] = kv;
+    if (raw.trim().startsWith('[')) fields[key] = raw.trim().replace(/^\[|\]$/g, '').split(',').map(unquote).filter(Boolean);
+    else if (!raw.trim() && block.length > 1) fields[key] = block.slice(1).map((l) => unquote(l.replace(/^\s*-\s*/, ''))).filter(Boolean);
+    else fields[key] = unquote(raw);
+  }
+  return { fields, extra: extra.join('\n'), body: text.slice(m[0].length) };
+}
+
+const yamlValue = (v: string) => (/^[\w./-][\w ./:-]*$/.test(v) && !/:\s/.test(v) && !/^\d+$/.test(v) ? v : JSON.stringify(v));
+
+export function writeFrontMatter(fields: [string, string | undefined][], extra = '') {
+  const lines = fields.filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => `${k}: ${yamlValue(v!)}`);
+  if (extra.trim()) lines.push(extra.replace(/\s+$/, ''));
+  return `---\n${lines.join('\n')}\n---\n`;
+}
+
+/** Drops one trailing newline, so a body round-trips. */
+const trimEnd = (s: string) => s.replace(/\r\n/g, '\n').replace(/\n$/, '');
+
+/** `# Title` as the first line of the body, if there is one. */
+function takeHeading(body: string): { title: string | null; rest: string } {
+  const m = /^\s*#[ \t]+(.+?)[ \t]*(?:\r?\n|$)/.exec(body);
+  if (!m) return { title: null, rest: body };
+  return { title: m[1], rest: body.slice(m[0].length).replace(/^\r?\n/, '') };
+}
+
+// ---- To-dos ----
+
+const TODO_RE = /^\s*[-*+]\s+\[([ xX])\]\s?(.*?)\s*(?:<!--(.*?)-->)?\s*$/;
+
+export function todoLine(t: Todo) {
+  const meta = [`id:${t.id}`, `created:${stamp(t.createdAt)}`];
+  if (t.due) meta.push(`due:${t.due}`);
+  if (t.done && t.doneAt) meta.push(`done:${stamp(t.doneAt)}`);
+  return `- [${t.done ? 'x' : ' '}] ${t.title.trim()} <!-- ${meta.join(' ')} -->`;
+}
+
+/** A task line → a to-do, or null if the line isn't one. */
+export function parseTodoLine(line: string, fallbackTime: number): Todo | null {
+  const m = TODO_RE.exec(line);
+  if (!m || !m[2].trim()) return null;
+  const meta = Object.fromEntries(
+    (m[3] ?? '')
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((p) => [p.slice(0, p.indexOf(':') < 0 ? p.length : p.indexOf(':')), p.slice(p.indexOf(':') + 1)]),
+  );
+  const done = m[1] !== ' ';
+  return {
+    id: meta.id || uid(),
+    title: m[2].trim(),
+    done,
+    doneAt: done ? (unstamp(meta.done) ?? fallbackTime) : undefined,
+    due: /^\d{4}-\d{2}-\d{2}$/.test(meta.due ?? '') ? meta.due : undefined,
+    createdAt: unstamp(meta.created) ?? fallbackTime,
+  };
+}
+
+// ---- Data → files ----
+
+export function toFiles(d: Data): Files {
+  const files: Files = new Map();
+  files.set('todos.md', `# To-Dos\n\n${d.todos.map(todoLine).join('\n')}${d.todos.length ? '\n' : ''}`);
+
+  const noteName = namer();
+  const folderName = namer();
+  for (const n of [...d.notes].sort((a, b) => a.createdAt - b.createdAt)) {
+    const head = (extra: [string, string | undefined][]) =>
+      writeFrontMatter([['id', n.id], ['created', stamp(n.createdAt)], ['updated', stamp(n.updatedAt)], ...extra], n.meta);
+    const titleLine = n.title.trim() ? `# ${n.title.trim()}\n` : '';
+    if (n.entries) {
+      const dir = `recurring/${folderName(fileName(n.title, 'Untitled'))}`;
+      files.set(`${dir}/_recurring.md`, head([['tag', n.actionTag]]) + titleLine);
+      const entryName = namer();
+      for (const e of [...n.entries].sort((a, b) => a.date.localeCompare(b.date) || a.createdAt - b.createdAt)) {
+        const body = trimEnd(e.body);
+        files.set(`${dir}/${entryName(e.date)}.md`, writeFrontMatter([['id', e.id], ['created', stamp(e.createdAt)]], e.meta) + (body ? `${body}\n` : ''));
+      }
+    } else {
+      const body = trimEnd(n.body);
+      const text = head([['tag', n.actionTag]]) + titleLine + (titleLine && body ? '\n' : '') + (body ? `${body}\n` : '');
+      files.set(`notes/${noteName(fileName(n.title, 'Untitled'))}.md`, text);
+    }
+  }
+  files.set('.jot/trash.json', `${JSON.stringify(d.trash, null, 1)}\n`);
+  files.set('.jot/app.json', `${JSON.stringify({ importedFrom: d.importedFrom }, null, 1)}\n`);
+  return files;
+}
+
+// ---- Files → data ----
+
+const NOTE_KEYS = ['id', 'created', 'updated', 'tag'];
+
+export function fromFiles(files: Files): Data {
+  const now = Date.now();
+  const todos: Todo[] = [];
+  const seen = new Set<string>();
+  for (const line of (files.get('todos.md') ?? '').split(/\r?\n/)) {
+    const t = parseTodoLine(line, now);
+    if (!t) continue;
+    if (seen.has(t.id)) t.id = uid(); // a line copied by hand
+    seen.add(t.id);
+    todos.push(t);
+  }
+
+  const notes: Note[] = [];
+  const untitled = (name: string) => (/^untitled( \d+)?$/i.test(name) ? '' : name);
+  for (const [path, text] of files) {
+    const one = /^notes\/([^/]+)\.md$/i.exec(path);
+    if (!one) continue;
+    const fm = readFrontMatter(text, NOTE_KEYS);
+    const { title, rest } = takeHeading(fm.body);
+    const created = unstamp(fm.fields.created) ?? now;
+    notes.push({
+      id: String(fm.fields.id || uid()),
+      title: title ?? untitled(one[1]),
+      body: trimEnd(rest),
+      createdAt: created,
+      updatedAt: unstamp(fm.fields.updated) ?? created,
+      ...(typeof fm.fields.tag === 'string' && fm.fields.tag ? { actionTag: fm.fields.tag } : {}),
+      ...(fm.extra ? { meta: fm.extra } : {}),
+    });
+  }
+
+  // Recurring notes: one folder each. A folder made by hand, with only dated files, still counts.
+  const dirs = new Set([...files.keys()].map((p) => /^recurring\/([^/]+)\//.exec(p)?.[1]).filter(Boolean) as string[]);
+  for (const dir of dirs) {
+    const fm = readFrontMatter(files.get(`recurring/${dir}/_recurring.md`) ?? '', NOTE_KEYS);
+    const { title } = takeHeading(fm.body);
+    const entries: Entry[] = [];
+    for (const [path, text] of files) {
+      const m = new RegExp(`^recurring/${dir.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/(\\d{4}-\\d{2}-\\d{2})[^/]*\\.md$`).exec(path);
+      if (!m) continue;
+      const efm = readFrontMatter(text, ['id', 'created']);
+      entries.push({
+        id: String(efm.fields.id || uid()),
+        date: m[1],
+        body: trimEnd(efm.body),
+        createdAt: unstamp(efm.fields.created) ?? unstamp(m[1]) ?? now,
+        ...(efm.extra ? { meta: efm.extra } : {}),
+      });
+    }
+    entries.sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt);
+    const created = unstamp(fm.fields.created) ?? (entries.length ? Math.min(...entries.map((e) => e.createdAt)) : now);
+    notes.push({
+      id: String(fm.fields.id || uid()),
+      title: title ?? untitled(dir),
+      body: '',
+      entries,
+      createdAt: created,
+      updatedAt: unstamp(fm.fields.updated) ?? created,
+      ...(typeof fm.fields.tag === 'string' && fm.fields.tag ? { actionTag: fm.fields.tag } : {}),
+      ...(fm.extra ? { meta: fm.extra } : {}),
+    });
+  }
+
+  let trash: Trashed[] = [];
+  let importedFrom: string | undefined;
+  try {
+    trash = JSON.parse(files.get('.jot/trash.json') ?? '[]');
+  } catch {
+    /* a broken trash file: start with an empty Trash */
+  }
+  try {
+    importedFrom = JSON.parse(files.get('.jot/app.json') ?? '{}').importedFrom;
+  } catch {
+    /* ignore */
+  }
+  return { todos, notes, trash: Array.isArray(trash) ? trash : [], ...(importedFrom ? { importedFrom } : {}) };
+}
+
+/** True when the folder has nothing of Jot's in it yet. */
+export const isEmptyFolder = (files: Files) => ![...files.keys()].some((p) => p === 'todos.md' || p.startsWith('notes/') || p.startsWith('recurring/'));

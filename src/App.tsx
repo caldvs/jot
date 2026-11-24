@@ -1,14 +1,24 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import * as Icon from './icons';
 import { NotesView } from './NotesView';
-import { noteText, tagsOf, useData } from './store';
+import { folder } from './folder';
+import { importOld, mergeImport } from './importTodos';
+import { noteText, tagsOf, type Data } from './store';
+import { useOfferUndo } from './Undo';
+import { useData, type SyncState } from './useData';
 import { TodosView, type TodoScope } from './TodosView';
 import { TrashView } from './TrashView';
 
 export type View = { kind: 'todos'; scope: TodoScope } | { kind: 'notes'; tag?: string } | { kind: 'trash' };
 
 export function App() {
-  const [data, setData] = useData();
+  const [data, setData, sync] = useData();
+  // Until the folder has been read: just the empty window.
+  if (!data) return <div className="window" data-tauri-drag-region />;
+  return <Workspace data={data} setData={setData} sync={sync} />;
+}
+
+function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetStateAction<Data>>; sync: SyncState }) {
   const [view, setView] = useState<View>({ kind: 'todos', scope: { kind: 'all' } });
   const [query, setQuery] = useState('');
   const searchRef = useRef<HTMLInputElement>(null);
@@ -80,6 +90,7 @@ export function App() {
             <Row v={{ kind: 'trash' }} icon={<Icon.Trash className="c-quiet" />} label="Trash" count={data.trash.length} />
           </div>
         </nav>
+        <FolderFooter data={data} setData={setData} sync={sync} />
       </aside>
 
       <main className="content">
@@ -97,7 +108,7 @@ export function App() {
   );
 }
 
-function SearchResults({ query, data, setData, onOpenNote }: { query: string; data: ReturnType<typeof useData>[0]; setData: ReturnType<typeof useData>[1]; onOpenNote: (id: string) => void }) {
+function SearchResults({ query, data, setData, onOpenNote }: { query: string; data: Data; setData: Dispatch<SetStateAction<Data>>; onOpenNote: (id: string) => void }) {
   const q = query.toLowerCase();
   const notes = data.notes.filter((n) => noteText(n).toLowerCase().includes(q));
   const hasTodos = data.todos.some((t) => t.title.toLowerCase().includes(q));
@@ -122,6 +133,69 @@ function SearchResults({ query, data, setData, onOpenNote }: { query: string; da
         </section>
       )}
       {!hasTodos && !notes.length && <p className="empty">No results</p>}
+    </div>
+  );
+}
+
+/** Bottom of the sidebar: where the files are, saving trouble, and bringing in the old Todos app's notes. */
+function FolderFooter({ data, setData, sync }: { data: Data; setData: Dispatch<SetStateAction<Data>>; sync: SyncState }) {
+  const offerUndo = useOfferUndo();
+  const [old, setOld] = useState<{ path: string; files: { path: string; text: string }[] } | null>(null);
+  const [asking, setAsking] = useState(false);
+  useEffect(() => {
+    if (!folder || data.importedFrom) return;
+    folder
+      .oldTodos()
+      .then((r) => r && r[1].length > 0 && setOld({ path: r[0], files: r[1].map(([path, text]) => ({ path, text })) }))
+      .catch(() => {});
+  }, [data.importedFrom]);
+  if (!folder) return null;
+
+  const found = old && importOld(old.files);
+  const run = () => {
+    if (!old || !found) return;
+    const before = data;
+    const result = mergeImport(data, found, old.path);
+    setData(result.data);
+    setAsking(false);
+    offerUndo(`Imported ${result.notes} notes and ${result.todos} to-dos from Todos`, () => setData(before));
+  };
+  const name = sync.folder?.split('/').pop() ?? 'Jot';
+
+  return (
+    <div className="sidebar-foot">
+      {found && !data.importedFrom && (
+        <div className="import-card">
+          {asking ? (
+            <>
+              <p>
+                Copy {found.notes.length} notes and {found.todos.length} to-dos from <b>{old!.path.split('/').pop()}</b> into Jot? That folder isn’t changed.
+              </p>
+              <div className="import-actions">
+                <button type="button" className="text-btn" onClick={() => setAsking(false)}>
+                  Not now
+                </button>
+                <button type="button" className="btn" onClick={run}>
+                  Import
+                </button>
+              </div>
+            </>
+          ) : (
+            <button type="button" className="import-open" onClick={() => setAsking(true)}>
+              <Icon.Note width={14} height={14} className="c-orange" /> Import from Todos…
+            </button>
+          )}
+        </div>
+      )}
+      {sync.error && (
+        <p className="save-error" title={sync.error}>
+          Not saved: {sync.error}
+        </p>
+      )}
+      <button type="button" className="folder-btn" title={`${sync.folder ?? ''}\nClick to show in Finder`} onClick={() => folder!.reveal()}>
+        <Icon.Folder width={14} height={14} />
+        <span>{name}</span>
+      </button>
     </div>
   );
 }

@@ -1,4 +1,3 @@
-import { useEffect, useState } from 'react';
 
 export type Todo = {
   id: string;
@@ -9,7 +8,7 @@ export type Todo = {
   createdAt: number;
 };
 /** One dated entry in a recurring note, e.g. one week's meeting. */
-export type Entry = { id: string; date: string; body: string; createdAt: number };
+export type Entry = { id: string; date: string; body: string; createdAt: number; /** Front-matter lines Jot doesn't use, kept as written. */ meta?: string };
 /**
  * A note is one-time by default. A recurring note (weekly meeting, 1:1…) has `entries`, newest first,
  * and its `body` is unused.
@@ -23,6 +22,8 @@ export type Note = {
   entries?: Entry[];
   /** The #tag its actions (to-dos added in the note) carry. Follows the title; kept if the title is cleared. */
   actionTag?: string;
+  /** Front-matter lines Jot doesn't use, kept as written. */
+  meta?: string;
 };
 /** Something deleted: it waits in the Trash until restored or deleted for good. */
 export type Trashed = { deletedAt: number } & (
@@ -30,7 +31,7 @@ export type Trashed = { deletedAt: number } & (
   | { kind: 'note'; item: Note }
   | { kind: 'entry'; item: Entry; noteId: string; noteTitle: string }
 );
-export type Data = { todos: Todo[]; notes: Note[]; trash: Trashed[] };
+export type Data = { todos: Todo[]; notes: Note[]; trash: Trashed[]; /** The old Todos folder already brought in. */ importedFrom?: string };
 
 const KEY = 'jot.v1';
 export const uid = () => crypto.randomUUID().slice(0, 8);
@@ -72,7 +73,7 @@ export const noteText = (n: Note) => [n.title, n.body, ...(n.entries ?? []).map(
 
 export const tagsOf = (n: Note) => [...new Set([...noteText(n).matchAll(/(?:^|\s)#([\p{L}\d][\p{L}\d/_-]*)/gu)].map((m) => m[1].toLowerCase()))];
 
-function seed(): Data {
+export function seed(): Data {
   const now = Date.now();
   const t = (title: string, extra: Partial<Todo> = {}): Todo => ({ id: uid(), title, done: false, createdAt: now, ...extra });
   return {
@@ -140,49 +141,20 @@ function migrate(d: Data & { lists?: { id: string; name: string }[] }): Data {
   return { todos, notes: d.notes, trash: d.trash };
 }
 
-function load(): Data {
+/** What Jot kept in this window's local storage before it saved to a folder (and still does in a plain built page). */
+export function loadLocal(): Data | null {
   try {
     const raw = localStorage.getItem(KEY);
     if (raw) return migrate(JSON.parse(raw));
   } catch {
-    /* fall through to seed */
+    /* unreadable: nothing to bring over */
   }
-  return seed();
+  return null;
 }
+export const saveLocal = (d: Data) => localStorage.setItem(KEY, JSON.stringify(d));
 
-export function useData() {
-  const [data, setData] = useState<Data>(load);
-  useEffect(() => {
-    // Dev builds only, once: a few to-dos left open for a while, to show the age chips. Never in the installed app.
-    if (!import.meta.env.DEV) return;
-    if (!localStorage.getItem('jot.demo-recurring')) {
-      localStorage.setItem('jot.demo-recurring', '1');
-      setData((d) => ({ ...d, notes: [...d.notes, ...demoRecurring().filter((n) => !d.notes.some((x) => x.title === n.title))] }));
-    }
-    if (localStorage.getItem('jot.demo-aged-3')) return;
-    localStorage.setItem('jot.demo-aged-3', '1');
-    const ago = (days: number) => Date.now() - days * 864e5;
-    const demos: [string, number][] = [
-      ['Book the annual boiler service #home', 10],
-      ['Reply to the landlord about the lease ! #home', 18],
-      ['Write up the Q3 retro notes #work', 40],
-      ['Sort out the old photo backups', 72],
-    ];
-    setData((d) => ({
-      ...d,
-      todos: [
-        ...d.todos,
-        ...demos
-          .filter(([title]) => !d.todos.some((t) => t.title === title))
-          .map(([title, days]): Todo => ({ id: uid(), title, done: false, createdAt: ago(days) })),
-      ],
-    }));
-  }, []);
-  useEffect(() => {
-    localStorage.setItem(KEY, JSON.stringify(data));
-  }, [data]);
-  return [data, setData] as const;
-}
+/** Where a brand-new Jot starts: sample to-dos and notes in development, empty in the app. */
+export const fresh = (): Data => (import.meta.env.DEV ? seed() : { todos: [], notes: [], trash: [] });
 
 /** A to-do's #tags, lower-cased, in the order written. */
 export const todoTags = (t: Todo) => [...new Set([...t.title.matchAll(/(?:^|\s)#([\p{L}\d][\p{L}\d/_-]*)/gu)].map((m) => m[1].toLowerCase()))];

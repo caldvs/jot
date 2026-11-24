@@ -4,3 +4,4 @@ dist
 .claude/
 src-tauri/target
 src-tauri/gen/schemas
+dev-folder

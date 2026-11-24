@@ -1,4 +1,85 @@
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { dirname, join, relative, resolve } from 'node:path';
 
-export default defineConfig({ plugins: [react()], server: { port: 5181, strictPort: true } });
+/**
+ * In the browser (npm run dev), the same folder commands the Mac app gets from Rust, served at /__jot/*,
+ * on jot/dev-folder (or $JOT_FOLDER). The dev Mac app uses that folder too, so both show the same data.
+ */
+function folderApi(): Plugin {
+  const root = resolve(process.env.JOT_FOLDER || join(__dirname, 'dev-folder'));
+  const walk = (dir: string, withJot: boolean, base = dir): [string, string][] =>
+    !existsSync(dir)
+      ? []
+      : readdirSync(dir).flatMap((name): [string, string][] => {
+          const full = join(dir, name);
+          const rel = relative(base, full).split('\\').join('/');
+          if (statSync(full).isDirectory()) {
+            if (!name.startsWith('.')) return walk(full, withJot, base);
+            if (withJot && rel === '.jot') return readdirSync(full).filter((f) => f.endsWith('.json')).map((f) => [`.jot/${f}`, readFileSync(join(full, f), 'utf8')]);
+            return [];
+          }
+          return name.endsWith('.md') && !name.startsWith('.') ? [[rel, readFileSync(full, 'utf8')]] : [];
+        });
+  const safe = (rel: string) => {
+    if (rel.split('/').some((p) => !p || p === '.' || p === '..') || !(rel.endsWith('.md') || (rel.startsWith('.jot/') && rel.endsWith('.json')))) throw new Error(`Not a Jot file: ${rel}`);
+    return join(root, rel);
+  };
+  return {
+    name: 'jot-folder-api',
+    apply: 'serve',
+    configureServer(server) {
+      server.middlewares.use('/__jot', (req, res) => {
+        const send = (v: unknown) => {
+          res.setHeader('content-type', 'application/json');
+          res.end(JSON.stringify(v ?? null));
+        };
+        try {
+          mkdirSync(root, { recursive: true });
+          if (req.url === '/path') return send(root);
+          if (req.url === '/read') return send(walk(root, true));
+          if (req.url === '/reveal') return spawn('open', [root]), send(null);
+          if (req.url === '/old') {
+            const settings = join(process.env.HOME ?? '', 'Library/Application Support/app.todos.desktop/settings.json');
+            const old = existsSync(settings) ? JSON.parse(readFileSync(settings, 'utf8')).vaultPath : null;
+            return send(old && existsSync(old) ? [old, walk(old, false)] : null);
+          }
+          if (req.url === '/write' && req.method === 'POST') {
+            let body = '';
+            req.on('data', (c) => (body += c));
+            req.on('end', () => {
+              try {
+                for (const [rel, text] of JSON.parse(body) as [string, string | null][]) {
+                  const path = safe(rel);
+                  if (text !== null) {
+                    mkdirSync(dirname(path), { recursive: true });
+                    const tmp = join(dirname(path), `.${rel.split('/').pop()}.jot-tmp`);
+                    writeFileSync(tmp, text);
+                    renameSync(tmp, path);
+                  } else {
+                    if (existsSync(path)) unlinkSync(path);
+                    for (let d = dirname(path); d !== root && readdirSync(d).length === 0; d = dirname(d)) rmdirSync(d);
+                  }
+                }
+                send(null);
+              } catch (e) {
+                res.statusCode = 500;
+                send(String(e));
+              }
+            });
+            return;
+          }
+          res.statusCode = 404;
+          send(null);
+        } catch (e) {
+          res.statusCode = 500;
+          send(String(e));
+        }
+      });
+    },
+  };
+}
+
+export default defineConfig({ plugins: [react(), folderApi()], server: { port: 5181, strictPort: true, watch: { ignored: ['**/dev-folder/**', '**/src-tauri/**'] } } });

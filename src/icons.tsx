@@ -76,3 +76,9 @@ export const Repeat = (p: SVGProps<SVGSVGElement>) => (
     <path d="M20 12.5V14a3.5 3.5 0 0 1-3.5 3.5H4" />
   </I>
 );
+
+export const Folder = (p: SVGProps<SVGSVGElement>) => (
+  <I {...p}>
+    <path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2.2h7a2 2 0 0 1 2 2v7.8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" />
+  </I>
+);

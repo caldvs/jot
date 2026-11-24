@@ -452,3 +452,16 @@ html.native .sidebar, html.native .note-list-head, html.native .editor-bar, html
   65% { opacity: 0; max-height: 80px; }
   100% { opacity: 0; max-height: 0; padding-top: 0; padding-bottom: 0; margin-top: 0; margin-bottom: 0; }
 }
+
+/* ---- Sidebar foot: the Jot folder and importing ---- */
+.sidebar-foot { display: flex; flex-direction: column; gap: 6px; padding: 8px 4px 0; border-top: 0.5px solid rgb(0 0 0 / 0.06); }
+.folder-btn { display: flex; align-items: center; gap: 7px; height: 26px; padding: 0 8px; border-radius: 7px; font-size: 12px; color: var(--quiet); }
+.folder-btn:hover { background: var(--hover); color: var(--ink); }
+.folder-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.save-error { margin: 0; padding: 6px 8px; border-radius: 8px; background: rgb(255 59 48 / 0.1); color: var(--red); font-size: 11.5px; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+.import-card { border-radius: 10px; background: rgb(255 255 255 / 0.6); box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.08); }
+.import-open { display: flex; align-items: center; gap: 7px; width: 100%; height: 30px; padding: 0 10px; font-size: 12.5px; font-weight: 600; color: var(--ink); }
+.import-card p { margin: 0; padding: 10px 10px 4px; font-size: 12px; line-height: 1.4; color: var(--quiet); }
+.import-card b { color: var(--ink); font-weight: 600; }
+.import-actions { display: flex; justify-content: flex-end; gap: 4px; padding: 4px 6px 8px; }
+.import-actions .btn { height: 26px; padding: 0 12px; font-size: 12px; }
