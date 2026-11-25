@@ -4,7 +4,7 @@ import { NotesView } from './NotesView';
 import { PeopleView } from './People';
 import { folder } from './folder';
 import { importOld, mergeImport } from './importTodos';
-import { noteText, setPeopleOrder, tagsOf, todayKey, uid, type Data } from './store';
+import { noteText, setPeopleOrder, todayKey, uid, type Data } from './store';
 import { useOfferUndo } from './Undo';
 import { useData, type SyncState } from './useData';
 import { TodosView, type TodoScope } from './TodosView';
@@ -32,8 +32,8 @@ export function App() {
   return <Workspace data={data} setData={setData} sync={sync} />;
 }
 
-/** The places ⌘1–5 go to: Today, To-Dos, Notes, People, then Logbook. */
-const PLACES: View[] = [{ kind: 'today' }, { kind: 'todos', scope: { kind: 'all' } }, { kind: 'notes' }, { kind: 'people' }, { kind: 'todos', scope: { kind: 'logbook' } }];
+/** The places ⌘1–5 go to, in sidebar order: Today, To-Dos, Notes, What I Did, then People. */
+const PLACES: View[] = [{ kind: 'today' }, { kind: 'todos', scope: { kind: 'all' } }, { kind: 'notes' }, { kind: 'done' }, { kind: 'people' }];
 
 function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetStateAction<Data>>; sync: SyncState }) {
   // Avatar colours go round in the order people were added (before anything below draws a face).
@@ -48,17 +48,6 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
   const toggleSidebar = () => {
     if (!fitRef.current.auto) layout.set({ rail: !fitRef.current.rail });
   };
-  const [tagsOpen, setTagsOpen] = useState(false);
-  const tagsRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!tagsOpen) return;
-    const close = (e: MouseEvent) => !tagsRef.current?.contains(e.target as Node) && setTagsOpen(false);
-    window.addEventListener('mousedown', close);
-    return () => window.removeEventListener('mousedown', close);
-  }, [tagsOpen]);
-  useEffect(() => {
-    if (!fitted.rail) setTagsOpen(false);
-  }, [fitted.rail]);
 
   const [paletteOpen, setPaletteOpen] = useState(false);
   // Going somewhere that needs its view on screen first (a note in Notes, a person in People):
@@ -185,26 +174,20 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
   const open = data.todos.filter((t) => !t.done);
   const today = todayKey();
   const dueToday = open.filter((t) => t.due && t.due <= today).length;
-  const tags = useMemo(() => {
-    const m = new Map<string, number>();
-    data.notes.forEach((n) => tagsOf(n).forEach((t) => m.set(t, (m.get(t) ?? 0) + 1)));
-    return [...m].sort((a, b) => a[0].localeCompare(b[0]));
-  }, [data.notes]);
 
   const go = (v: View) => {
     setView(v);
     setQuery('');
-    setTagsOpen(false);
   };
   const is = (v: View) => JSON.stringify(v) === JSON.stringify(view);
 
 
   const templateCount = useTemplates().length;
-  const Row = ({ v, icon, label, count, badge, tag }: { v: View; icon: ReactNode; label: string; count?: number; badge?: boolean; tag?: boolean }) => {
+  const Row = ({ v, icon, label, count, badge }: { v: View; icon: ReactNode; label: string; count?: number; badge?: boolean }) => {
     const key = PLACES.findIndex((p) => JSON.stringify(p) === JSON.stringify(v)) + 1;
     const tip = `${label}${fitted.rail && count ? ` · ${count}` : ''}${key ? `  ⌘${key}` : ''}`;
     return (
-      <button type="button" className={`nav${tag ? ' nav-tag' : ''}${is(v) && !query ? ' on' : ''}`} title={fitted.rail || key ? tip : undefined} onClick={() => go(v)}>
+      <button type="button" className={`nav${is(v) && !query ? ' on' : ''}`} title={fitted.rail || key ? tip : undefined} onClick={() => go(v)}>
         <span className="nav-icon">{icon}</span>
         <span className="nav-label">{label}</span>
         {showKeys && key ? <kbd className="nav-key">⌘{key}</kbd> : !!count && <span className="nav-count">{count}</span>}
@@ -212,7 +195,6 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
       </button>
     );
   };
-  const tagRows = tags.map(([t, n]) => <Row key={t} tag v={{ kind: 'notes', tag: t }} icon={<Icon.Hash className="c-quiet" width={15} height={15} />} label={t} count={n} />);
 
   return (
     <div
@@ -249,39 +231,16 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
         </label>
 
         <nav className="nav-scroll">
+          {/* Most used first. Tags aren't listed here: a note's #tag still opens the notes with it. */}
           <div className="group">
             <Row v={{ kind: 'today' }} icon={<Icon.Calendar className="c-red" />} label="Today" count={dueToday} badge />
             <Row v={{ kind: 'todos', scope: { kind: 'all' } }} icon={<Icon.Todos className="c-blue" />} label="To-Dos" count={open.length} badge />
-            <Row v={{ kind: 'todos', scope: { kind: 'logbook' } }} icon={<Icon.Logbook className="c-green" />} label="Logbook" />
+            <Row v={{ kind: 'notes' }} icon={<Icon.Note className="c-orange" />} label="Notes" count={data.notes.length} />
             <Row v={{ kind: 'done' }} icon={<Icon.Clock className="c-indigo" />} label="What I Did" />
           </div>
           <div className="group">
-            <Row v={{ kind: 'notes' }} icon={<Icon.Note className="c-orange" />} label="Notes" count={data.notes.length} />
-            {tagRows}
-            {tags.length > 0 && (
-              <div className="tags-menu" ref={tagsRef}>
-                <button
-                  type="button"
-                  className={`nav tags-btn${view.kind === 'notes' && view.tag && !query ? ' on' : ''}`}
-                  title="Tags"
-                  aria-expanded={tagsOpen}
-                  onClick={() => setTagsOpen((o) => !o)}
-                >
-                  <span className="nav-icon">
-                    <Icon.Hash className="c-quiet" width={16} height={16} />
-                  </span>
-                </button>
-                {tagsOpen && (
-                  <div className="tags-pop" role="menu">
-                    <div className="tags-pop-head">Tags</div>
-                    {tagRows}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-          <div className="group">
             <Row v={{ kind: 'people' }} icon={<Icon.People className="c-purple" />} label="People" count={data.people.length} />
+            <Row v={{ kind: 'todos', scope: { kind: 'logbook' } }} icon={<Icon.Logbook className="c-green" />} label="Logbook" />
             <Row v={{ kind: 'templates' }} icon={<Icon.Template className="c-quiet" />} label="Templates" count={templateCount} />
           </div>
           <div className="group">
