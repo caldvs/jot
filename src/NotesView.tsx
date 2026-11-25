@@ -11,7 +11,8 @@ import { firstImage, IMAGE_MD, NoteThumb } from './NoteImage';
 import { FormatBar } from './FormatBar';
 import { copyText, entrySummary, noteSummary, type SummaryStyle } from './summary';
 import { fillTemplate, groupTemplates, templateById, templateText, useTemplates } from './templates';
-import { RepeatsRow } from './ScheduleControl';
+import { ScheduleSeg } from './ScheduleControl';
+import { actionsIn, withoutMarkers } from './actions';
 import { formatRepeats, meetingDates, parseRepeats, scheduleOf, upcomingDates } from './schedule';
 import { NewMeeting, type NewMeetingChoice } from './NewMeeting';
 import { joinOutcome, splitOutcome } from './outcome';
@@ -156,7 +157,7 @@ export function NotesView({ tag, data, setData }: Props) {
 
   const card = (n: Note) => {
     const latest = n.entries?.[0];
-    const source = latest ? latest.body : n.body;
+    const source = withoutMarkers(latest ? latest.body : n.body);
     const from = isRecurring(n) ? undefined : sourceOf(n.body);
     // A clipped page's "Source: …" line is said by the line under the title, so the preview skips it.
     const text = (from ? source.replace(/^\s*\**(?:source|from|via)\**\s*:.*$/im, '') : source).replace(IMAGE_MD, '').replace(/\s+/g, ' ').trim();
@@ -444,20 +445,6 @@ function RecurringEditor({
   const entries = note.entries ?? [];
   const [showAll, setShowAll] = useState(false);
   const [focusId, setFocusId] = useState<string | null>(null);
-  // Who comes and when it repeats are set once and rarely change: they stay out of the way until you edit the
-  // meeting (or there's nothing set yet, when they're how you set it up).
-  const [editing, setEditing] = useState(() => !(note.people?.length || note.repeats));
-  // With nothing open, Actions is just an "Add Action" button; it opens the section ready to type in.
-  const actionTag = noteTag(note);
-  const openActions = actionTag ? data.todos.filter((t) => !t.done && todoTags(t).includes(actionTag)).length : 0;
-  const [addingAction, setAddingAction] = useState(false);
-  useEffect(() => {
-    if (openActions > 0) setAddingAction(false);
-  }, [openActions]);
-  const actionsBox = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (addingAction) actionsBox.current?.querySelector<HTMLInputElement>('input')?.focus();
-  }, [addingAction]);
   // A 1:1 is always the same two people, so its entries don't ask who was there.
   const oneToOne = /^1:1\b/.test(note.title.trim()) || (note.people?.length ?? 0) === 1;
   /** The entry you clicked into: only it shows its bin and lets you change its date. */
@@ -526,9 +513,6 @@ function RecurringEditor({
           <span className="editor-meta">
             {entries.length} {entries.length === 1 ? 'meeting' : 'meetings'}
           </span>
-          <button type="button" className={editing ? 'meet-edit on' : 'meet-edit'} title={editing ? 'Hide who comes and when' : 'Change who comes and when it repeats'} onClick={() => setEditing((v) => !v)}>
-            {editing ? 'Done' : 'Edit meeting'}
-          </button>
           <button type="button" className="icon-btn" title="Delete recurring note and all its entries" onClick={onDelete}>
             <Icon.Trash />
           </button>
@@ -548,25 +532,33 @@ function RecurringEditor({
             }
           }}
         />
-        {editing && (
-          <div className="meet-details">
-            {/* A 1:1's person is the note. A group meeting doesn't keep track of who came: write @name where it matters. */}
+        {/* Everything you can do to the meeting, in one strip: who (a 1:1), when it repeats, its template, a new
+            action, and a new note for the next meeting. */}
+        <div className="meet-strip-row">
+          <div className="meet-strip">
             {oneToOne && (
-              <Participants
-                value={note.people ?? []}
-                data={data}
-                setData={setData}
-                label="With"
-                onChange={(people) => {
-                  // A 1:1 with no name yet is named after its person.
-                  const one = people.length === 1 && !note.title.trim() ? personFor(data.people, people[0]) : undefined;
-                  onChange(one ? { people, title: `1:1 with ${one.name}` } : { people });
-                }}
-              />
+              <span className="seg-people">
+                <ParticipantsChip
+                  value={note.people ?? []}
+                  data={data}
+                  setData={setData}
+                  label="With"
+                  onChange={(people) => {
+                    // A 1:1 with no name yet is named after its person.
+                    const one = people.length === 1 && !note.title.trim() ? personFor(data.people, people[0]) : undefined;
+                    onChange(one ? { people, title: `1:1 with ${one.name}` } : { people });
+                  }}
+                />
+              </span>
             )}
-          <RepeatsRow note={note} onChange={setRepeats} />
+            <ScheduleSeg note={note} onChange={setRepeats} />
+            <TemplatePicker value={note.template} onChange={(t) => onChange({ template: t })} />
+              <button type="button" className="seg go" title={target === today ? 'Start notes for today’s meeting' : `Start notes for ${dayLabel(target).toLowerCase()}’s meeting`} onClick={addEntry}>
+              <Icon.Compose width={14} height={14} />
+              New Note
+            </button>
           </div>
-        )}
+        </div>
         {tags.length > 0 && (
           <div className="recur-bar">
             {tags.map((t) => (
@@ -577,33 +569,9 @@ function RecurringEditor({
           </div>
         )}
 
-        {openActions > 0 || addingAction ? (
-          <div ref={actionsBox}>{actions}</div>
-        ) : (
-          <div className="add-action-row">
-            <button type="button" className="mac-btn" disabled={!actionTag} title={actionTag ? `Add a to-do tagged #${actionTag}` : 'Give the meeting a name first'} onClick={() => setAddingAction(true)}>
-              Add Action
-            </button>
-          </div>
-        )}
+        {/* Open actions from earlier meetings (new ones are checklist lines in the notes: see actions.ts). */}
+        {actions}
         <section className="meetings-sheet">
-          {/* The next meeting, not written yet: laid out like the meetings below (date down the left), with a
-              dashed space where its notes will go: the next page, waiting on top of the stack. */}
-          <div className="next-entry" role="button" tabIndex={-1} onClick={(e) => !(e.target as Element).closest('.tpl-pick') && addEntry()}>
-            <span className="next-entry-side">
-              <span>{parseDay(target).toLocaleDateString('en-GB', { weekday: 'short' })}</span>
-              <b>{parseDay(target).getDate()}</b>
-              <span>{parseDay(target).toLocaleDateString('en-GB', { month: 'short' })}</span>
-            </span>
-            <span className="next-entry-page">
-              <span className="next-entry-label">{target === today ? 'Today’s meeting' : 'Next meeting'}</span>
-              <span className="grow" />
-              <TemplatePicker value={note.template} onChange={(t) => onChange({ template: t })} />
-              <button type="button" className="mac-btn default" onClick={(e) => (e.stopPropagation(), addEntry())}>
-                Start Notes
-              </button>
-            </span>
-          </div>
           <div className="entries">
             {visible.map((e, i) => (
               <EntryBlock
@@ -808,9 +776,10 @@ function TemplatePicker({ value, onChange }: { value?: string; onChange: (id: st
   };
   return (
     <span className="tpl-pick" ref={box}>
-      <button type="button" className={current ? 'tpl-pick-btn on' : 'tpl-pick-btn'} title="New entries start from this template" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-        {current ? current.name : 'No template'}
-        <svg viewBox="0 0 10 10" width="9" height="9" aria-hidden="true">
+      <button type="button" className={`seg${open ? ' on' : ''}${current ? '' : ' unset'}`} title="New notes start from this template" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <Icon.Template width={14} height={14} />
+        <span className="seg-label">{current ? current.name : 'No template'}</span>
+        <svg className="seg-chev" viewBox="0 0 10 10" width="9" height="9" aria-hidden="true">
           <path d="M2 3.5l3 3 3-3" />
         </svg>
       </button>
@@ -847,14 +816,31 @@ function TemplatePicker({ value, onChange }: { value?: string; onChange: (id: st
 function NoteActions({ note, data, setData }: { note: Note; data: Data; setData: Dispatch<SetStateAction<Data>> }) {
   const meeting = isRecurring(note);
   const tag = noteTag(note);
-  const open = tag ? data.todos.filter((t) => !t.done && todoTags(t).includes(tag)).length : 0;
+  const open = tag ? data.todos.filter((t) => !t.done && todoTags(t).includes(tag)) : [];
+  if (meeting && tag) {
+    // A meeting's actions are written in its notes. Up here: what's still open from earlier meetings, to go
+    // through at the start of this one. The newest notes' own actions are in them, so they're left out.
+    const newest = note.entries?.[0];
+    const own = [...actionsIn(note)].filter(([, e]) => e === newest).map(([id]) => id);
+    const earlier = open.filter((t) => !own.includes(t.id));
+    if (!earlier.length) return null;
+    return (
+      <section className="note-actions still-open">
+        <h3 className="note-actions-head">
+          Still open
+          <span className="note-actions-count">· {earlier.length} from earlier meetings</span>
+        </h3>
+        <TodosView key={tag} scope={{ kind: 'note', tag, except: own, noAdd: true }} data={data} setData={setData} embedded />
+      </section>
+    );
+  }
   return (
     <section className="note-actions">
       <h3 className="note-actions-head">
         Actions
-        {open > 0 && <span className="note-actions-count">{open} open</span>}
+        {open.length > 0 && <span className="note-actions-count">{open.length} open</span>}
         <span className="grow" />
-        {tag && !meeting && (
+        {tag && (
           <span className="tag" style={tagStyle(tag)}>
             #{tag}
           </span>

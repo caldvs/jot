@@ -31,7 +31,7 @@ export const MARKS: Record<Mark, [string, string]> = {
 };
 
 const BLOCK_PREFIX = /^(#{1,6} |> ?)/;
-const LIST_PREFIX = /^(\s*)([-*+] \[[ xX]\] |[-*+] |\d+[.)] )/;
+const LIST_PREFIX = /^(\s*)([-*+] \[[ xX]\] (?:<!-- todo:[\w-]+ --> ?)?|[-*+] |\d+[.)] )/;
 const FENCE = /^\s*(```|~~~)/;
 
 /** The lines the selection touches. */

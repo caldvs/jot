@@ -1,4 +1,5 @@
 import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
+import { withoutMarkers } from './actions';
 import * as Icon from './icons';
 import { ago, dayLabel, plainTitle, purge, restore, type Data, type Trashed } from './store';
 
@@ -34,7 +35,8 @@ function detail(t: Trashed) {
 }
 
 function preview(t: Trashed) {
-  const text = t.kind === 'todo' ? '' : t.kind === 'entry' ? t.item.body : t.item.entries ? (t.item.entries[0]?.body ?? '') : t.item.body;
+  const raw = t.kind === 'todo' ? '' : t.kind === 'entry' ? t.item.body : t.item.entries ? (t.item.entries[0]?.body ?? '') : t.item.body;
+  const text = withoutMarkers(raw);
   return text.replace(/\s+/g, ' ').trim();
 }
 

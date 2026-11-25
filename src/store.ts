@@ -113,7 +113,7 @@ export function ago(t: number) {
 }
 
 /** All of a note's text: title, body and every entry. */
-export const noteText = (n: Note) => [n.title, n.body, ...(n.entries ?? []).map((e) => e.body)].join('\n');
+export const noteText = (n: Note) => [n.title, n.body, ...(n.entries ?? []).map((e) => e.body)].join('\n').replace(/<!-- todo:[\w-]+ --> ?/g, '');
 
 /** A note's #tags. A tag needs a letter, as in Obsidian, so "PR #21" or "#1" stay text. */
 export const tagsOf = (n: Note) => [...new Set([...noteText(n).matchAll(/(?:^|\s)#((?=[\p{L}\d/_-]*\p{L})[\p{L}\d][\p{L}\d/_-]*)/gu)].map((m) => m[1].toLowerCase()))];

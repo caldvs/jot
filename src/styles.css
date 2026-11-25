@@ -89,17 +89,17 @@ html.native .titlebar .lights i { visibility: hidden; }
 .search input { flex: 1; min-width: 0; font-size: 13px; color: var(--ink); }
 
 .nav-scroll { flex: 1; overflow-y: auto; margin: 0 -4px; padding: 0 4px; }
-.group { padding-bottom: 10px; }
+.group { display: flex; flex-direction: column; gap: 1px; padding-bottom: 12px; }
 .group-label { padding: 0 10px 4px; font-size: 11.5px; font-weight: 600; color: var(--faint); }
 .nav {
   display: flex;
   align-items: center;
   gap: 9px;
   width: 100%;
-  height: 27px;
+  height: 32px;
   padding: 0 10px 0 8px;
-  border-radius: 7px;
-  font-size: 13.5px;
+  border-radius: 8px;
+  font-size: 14px;
   text-align: left;
   font-weight: 500;
   transition: background 0.1s;
@@ -200,8 +200,10 @@ html.native .titlebar .lights i { visibility: hidden; }
 .todo-meta { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--quiet); }
 .due { font-weight: 500; }
 .red { color: var(--red); }
-.todo-actions { display: none; align-items: center; gap: 2px; position: absolute; right: 4px; top: 50%; transform: translateY(-50%); padding-left: 22px; background: linear-gradient(to right, rgb(247 247 248 / 0), #f7f7f8 20px); border-radius: 0 9px 9px 0; }
+.todo-actions { display: none; align-items: center; gap: 2px; position: absolute; right: 4px; top: 50%; transform: translateY(-50%); }
 .todo:hover .todo-actions { display: flex; }
+/* On hover the date, reminder and tags step left to make room for the buttons, rather than going under them. */
+.todo:hover:has(.todo-actions) .todo-meta, .todo.picking .todo-meta { margin-right: 88px; }
 .todo:has(.todo-edit) .todo-actions, .todo:has(.todo-edit) .todo-meta { display: none; }
 
 .result-note { display: flex; align-items: center; gap: 10px; width: 100%; height: 36px; padding: 0 8px; border-radius: 9px; font-size: 15px; text-align: left; }
@@ -339,28 +341,6 @@ html.native body {
 .todo.done .prio svg { opacity: 0.45; }
 .todo.urgent .todo-title { font-weight: 600; }
 
-/* ---- Tag filter bar (To-Dos, Logbook) ---- */
-.filters { display: flex; flex-wrap: wrap; gap: 6px; margin-top: -4px; margin-bottom: 20px; }
-.filter {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 28px;
-  padding: 0 11px;
-  border-radius: 999px;
-  background: rgb(0 0 0 / 0.045);
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--ink-2);
-  transition: background 0.12s, color 0.12s;
-}
-.filter:hover { background: rgb(0 0 0 / 0.07); }
-.filter i { width: 7px; height: 7px; border-radius: 50%; background: var(--tag); }
-.filter-count { color: var(--faint); font-size: 12px; font-variant-numeric: tabular-nums; }
-.filter.on { background: var(--tag, var(--ink)); color: #fff; font-weight: 600; }
-.filter.on i { background: #fff; }
-.filter.on .filter-count { color: rgb(255 255 255 / 0.75); }
-.page-head + .filters { margin-top: -6px; }
 
 /* ---- Age: to-dos left open a long time ---- */
 .age { display: inline-flex; align-items: center; gap: 3px; height: 20px; padding: 0 7px; border-radius: 999px; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -516,6 +496,10 @@ html.native body {
 .md-bullet { display: inline-block; width: 6px; height: 6px; margin: 0 10px 0 4px; border-radius: 3px; background: var(--ink-2); vertical-align: middle; position: relative; top: -1px; }
 .md-check { width: 16px; height: 16px; margin: 0 8px 0 1px; padding: 0; vertical-align: -3px; border: 1.5px solid var(--faint); border-radius: 5px; background: #fff; cursor: pointer; }
 .md-check:hover { border-color: var(--blue); }
+/* A meeting's checklist line that's also a to-do. */
+.md-linked { display: inline-flex; align-items: center; gap: 3px; margin-left: 8px; padding: 0 5px; height: 17px; border-radius: 5px; vertical-align: 1px; font-size: 11px; font-weight: 500; color: #5856d6; background: rgb(88 86 214 / 0.07); user-select: none; }
+.md-linked svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.md-done .md-linked { opacity: 0.5; }
 .md-check.on { border-color: var(--blue); background: var(--blue) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / 11px no-repeat; }
 .md-done { color: var(--faint); text-decoration: line-through; }
 .md-rule { display: inline-block; width: 100%; height: 1px; background: var(--hair); vertical-align: middle; }
@@ -1120,7 +1104,7 @@ body.pane-resizing .sidebar { transition: none; }
 .fmt-bar .fmt-btn { min-width: 26px; height: 26px; padding: 0 4px; border-radius: 6px; color: var(--quiet); }
 .fmt-bar .fmt-btn:hover { color: var(--ink); }
 .fmt-bar .fmt-btn.on { color: var(--blue); }
-.fmt-bar .fmt-btn svg { stroke-width: 1.35; }
+.fmt-bar .fmt-btn svg { stroke-width: 1.5; }
 .fmt-bar .fmt-sep { height: 14px; margin: 0 7px; }
 .fmt-bar .fmt-style-btn { min-width: 0; height: 26px; gap: 5px; padding: 0 6px 0 8px; border-radius: 6px; background: none; box-shadow: none; color: var(--ink-2); font-weight: 500; }
 .fmt-bar .fmt-style-btn:hover, .fmt-bar .fmt-style-btn[aria-expanded='true'] { background: var(--hover); color: var(--ink); }
@@ -1180,9 +1164,6 @@ body.pane-resizing .sidebar { transition: none; }
 .today-meet .recur-face { width: 30px; height: 30px; font-size: 11px; }
 .today-meet .recur-faces .recur-face { width: 24px; height: 24px; font-size: 9px; box-shadow: 0 0 0 1.5px #fff; }
 .today-todos .todos { margin-top: 2px; }
-.today-foot { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 14px; border-top: 0.5px solid var(--hair); }
-.today-chip { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 999px; background: var(--fill); color: var(--ink-2); font-size: 13px; font-weight: 500; }
-.today-chip:hover { background: rgb(0 0 0 / 0.08); }
 
 /* ---- Palette (⌘K) ---- */
 .pal-back { position: fixed; inset: 0; z-index: 200; display: flex; justify-content: center; align-items: flex-start; padding-top: 12vh; background: rgb(30 40 80 / 0.08); animation: pal-fade 0.12s ease-out; }
@@ -1368,20 +1349,9 @@ html.capture-page:not(.native) #root { display: grid; place-items: center; }
 
 
 /* ---- A recurring note's "Edit meeting": who comes and when, shown only while editing ---- */
-.meet-edit { height: 26px; padding: 0 10px; border-radius: 7px; font-size: 12.5px; font-weight: 500; color: var(--quiet); white-space: nowrap; }
-.meet-edit:hover { background: var(--hover); color: var(--ink); }
-.meet-edit.on { background: var(--blue); color: #fff; }
-.meet-details { animation: meet-in 0.18s ease-out; }
 @keyframes meet-in { from { opacity: 0; transform: translateY(-3px); } }
 
 /* ---- The next meeting's slot: dashed, above the meetings that happened ---- */
-.next-entry { display: flex; align-items: center; gap: 10px; margin: 10px 0 6px; padding: 8px 8px 8px 14px; border: 1px dashed rgb(175 82 222 / 0.35); border-radius: 12px; background: rgb(175 82 222 / 0.03); }
-.next-entry:hover { background: rgb(175 82 222 / 0.06); border-color: rgb(175 82 222 / 0.5); }
-.next-entry-date { font-size: 15px; font-weight: 700; color: #9a3fc8; white-space: nowrap; }
-.next-entry-label { font-size: 12.5px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.next-entry .tpl-menu { z-index: 60; }
-.next-entry .tpl-menu span { font-size: 13px; font-weight: 400; color: inherit; }
-.next-entry .tpl-menu .tpl-head { font-size: 11.5px; font-weight: 600; color: var(--faint); }
 
 /* ---- Buttons shaped like the Mac's (a raised rounded rectangle with an edge), in Jot's colours ---- */
 .mac-btn { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 12px; border-radius: 6px; font-size: 13px; font-weight: 600; white-space: nowrap; color: #4b49c8; background: linear-gradient(rgb(255 255 255 / 0.7), rgb(255 255 255 / 0)), rgb(88 86 214 / 0.1); box-shadow: 0 0 0 0.5px rgb(88 86 214 / 0.35), 0 1px 1.5px rgb(30 30 90 / 0.1), inset 0 0.5px 0 rgb(255 255 255 / 0.8); }
@@ -1393,7 +1363,6 @@ html.capture-page:not(.native) #root { display: grid; place-items: center; }
 .mac-btn.default:active { background: #7f30b6; }
 
 /* ---- A quieter meeting page (mockups/quieter-meeting.html) ---- */
-.add-action-row { max-width: 620px; margin: 14px auto 0; }
 /* No grey bands: the next-meeting slot starts the meetings, and a rule starts each one. */
 .recurring .entries > .entry + .entry::after,
 .recurring .note-actions::before,
@@ -1401,7 +1370,6 @@ html.capture-page:not(.native) #root { display: grid; place-items: center; }
 .recurring .note-actions { margin-top: 18px; padding-top: 0; border-top: 0; }
 .recurring .meetings-sheet,
 .recurring .note-actions + .meetings-sheet { margin-top: 16px; padding-top: 0; border-top: 0; }
-.recurring .next-entry { margin: 0 0 10px; }
 
 /* Each meeting: the date down the left like a diary, the notes beside it, a rule across the top. */
 .recurring .entries > .entry,
@@ -1423,24 +1391,10 @@ html.capture-page:not(.native) #root { display: grid; place-items: center; }
 .recurring .entry-main .entry-body { margin-top: -5px; }
 
 /* ---- Narrow panes: the next-meeting slot gives way in order (label, then the template's name), never overlapping ---- */
-.next-entry > * { flex-shrink: 0; }
-.next-entry .next-entry-label { flex-shrink: 1; min-width: 0; }
-.next-entry .tpl-pick { display: flex; flex-shrink: 1; min-width: 0; }
-.next-entry .tpl-pick-btn { min-width: 0; max-width: 100%; text-overflow: ellipsis; }
-@container (max-width: 520px) { .next-entry-label { display: none; } }
 /* A picked meeting's copy and delete float at its top right: its first line keeps clear of them. */
 .recurring .entry.selected .entry-body .cm-line:first-child { padding-right: 60px; }
 
 /* ---- The next meeting as a diary row: its date down the left (purple: still to come), a dashed page for its notes ---- */
-.recurring .next-entry { display: grid; grid-template-columns: 58px minmax(0, 1fr); column-gap: 14px; align-items: start; margin: 0; padding: 4px 0 16px; border: 0; border-radius: 0; background: none; }
-.recurring .next-entry:hover { background: none; }
-.next-entry-side { display: grid; justify-items: start; gap: 1px; padding-top: 2px; font-size: 12px; font-weight: 500; line-height: 1.15; color: #b57ad8; }
-.next-entry-side b { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; color: #9a3fc8; }
-.next-entry-page { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 58px; padding: 8px 8px 8px 14px; border: 1px dashed rgb(175 82 222 / 0.35); border-radius: 12px; background: rgb(175 82 222 / 0.03); }
-.next-entry:hover .next-entry-page { background: rgb(175 82 222 / 0.06); border-color: rgb(175 82 222 / 0.5); }
-.next-entry-page > * { flex-shrink: 0; }
-.next-entry-page .next-entry-label { flex-shrink: 1; min-width: 0; font-size: 13.5px; color: var(--faint); }
-.next-entry-page .tpl-pick { display: flex; flex-shrink: 1; min-width: 0; }
 
 /* ---- What I Did: everything done in a period, day by day like a diary ---- */
 .c-indigo { color: #5856d6; }
@@ -1596,3 +1550,32 @@ button.state:active { transform: scale(0.88); }
 .dp-time-row input { flex: 1; min-width: 0; height: 30px; padding: 0 8px; border-radius: 7px; background: rgb(0 0 0 / 0.045); font-size: 13px; font-variant-numeric: tabular-nums; -webkit-user-select: text; user-select: text; }
 .dp-set { height: 30px; padding: 0 12px; border-radius: 7px; background: var(--blue); color: #fff; font-size: 12.5px; font-weight: 600; }
 .dp-set:disabled { opacity: 0.4; }
+
+
+/* ---- A meeting's control strip, under its title: who (a 1:1), repeats, template, + Action, New Note ---- */
+/* The row lines up with the title (centred like everything in the editor); the strip inside is only as wide as it needs. */
+.meet-strip-row { margin-top: 12px; margin-bottom: 18px; }
+.meet-strip { display: flex; flex-wrap: nowrap; align-items: center; gap: 0; width: max-content; max-width: 100%; margin: 0 0 0 -3px; padding: 3px; border-radius: 10px; background: rgb(0 0 0 / 0.035); }
+.meet-strip .seg { position: relative; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 11px; border-radius: 8px; font-size: 13px; color: var(--ink-2); white-space: nowrap; }
+.meet-strip .seg.unset { color: var(--quiet); }
+.meet-strip .seg:hover:not(:disabled), .meet-strip .seg.on { background: rgb(255 255 255 / 0.9); color: var(--ink); box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.06), 0 1px 2px rgb(0 0 0 / 0.05); }
+.meet-strip .seg:disabled { opacity: 0.45; }
+.meet-strip .seg svg { flex: none; }
+.meet-strip .seg-chev { fill: none; stroke: currentColor; stroke-width: 1.8; opacity: 0.55; margin-left: -1px; }
+/* Hairlines between the parts; none either side of the one that's hovered or open. */
+.meet-strip > * + * { position: relative; }
+.meet-strip > * + *::before { content: ''; position: absolute; left: 0; top: 9px; bottom: 9px; width: 0.5px; background: rgb(0 0 0 / 0.12); pointer-events: none; }
+.meet-strip > .seg.go::before { display: none; }
+.meet-strip .seg.go { margin-left: 6px; background: var(--purple, #af52de); color: #fff; font-weight: 600; }
+.meet-strip .seg.go:hover { background: #9a3fc8; color: #fff; box-shadow: none; }
+.seg-anchor, .meet-strip .tpl-pick { position: relative; display: inline-flex; }
+.seg-people { display: inline-flex; align-items: center; padding: 0 4px; }
+.meet-strip .people-chip-btn.empty { border: 0; height: 28px; padding: 0 8px; color: var(--quiet); font-size: 13px; }
+.meet-strip .people-chip-btn.empty:hover { color: var(--ink); background: rgb(255 255 255 / 0.9); }
+.meet-strip .tpl-menu { z-index: 60; left: 0; right: auto; top: calc(100% + 6px); }
+.meet-strip .tpl-menu span { font-size: 13px; font-weight: 400; color: inherit; }
+.meet-strip .tpl-menu .tpl-head { font-size: 11.5px; font-weight: 600; color: var(--faint); }
+.seg-anchor, .meet-strip .tpl-pick { min-width: 0; flex-shrink: 1; }
+.seg-anchor .seg, .meet-strip .tpl-pick .seg { min-width: 0; max-width: 100%; }
+.seg-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.meet-strip .seg.go, .meet-strip > button { flex-shrink: 0; }

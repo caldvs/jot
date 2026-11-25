@@ -54,7 +54,8 @@ class MentionWidget extends WidgetType {
 }
 
 const HEADING = /^(#{1,6}) /;
-const TASK = /^(\s*)([-*+]) \[([ xX])\] /;
+/** A checklist item. In a meeting it may carry its to-do's id (see actions.ts), hidden along with the box. */
+const TASK = /^(\s*)([-*+]) \[([ xX])\] (?:<!-- todo:([\w-]+) --> ?)?/;
 const BULLET = /^(\s*)([-*+]) (?!\[[ xX]\] )/;
 const NUMBERED = /^(\s*)(\d+)[.)] /;
 /** How wide one space of a list item's indentation is drawn (two spaces: one level, about a bullet's width). */
@@ -113,6 +114,24 @@ class Check extends WidgetType {
       view.dispatch({ changes: { from: this.at, to: this.at + 1, insert: this.done ? ' ' : 'x' } });
     });
     return b;
+  }
+  ignoreEvent() {
+    return true;
+  }
+}
+
+/** After a checklist line that's also a to-do: a small mark saying so. */
+class LinkedMark extends WidgetType {
+  eq() {
+    return true;
+  }
+  toDOM() {
+    const s = document.createElement('span');
+    s.className = 'md-linked';
+    s.title = 'This is a to-do: it’s in To-Dos too';
+    s.setAttribute('aria-label', 'In To-Dos');
+    s.innerHTML = '<svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><rect x="2.5" y="2.5" width="11" height="11" rx="3"/><path d="m5.5 8 1.8 1.8 3.2-3.6"/></svg>To-Do';
+    return s;
   }
   ignoreEvent() {
     return true;
@@ -327,6 +346,7 @@ function decorate(view: EditorView): Drawn {
         const done = t[3] !== ' ';
         hang(done ? 'md-task md-done' : 'md-task', t[1], '25px');
         replace(line.from + t[1].length, line.from + t[0].length, Decoration.replace({ widget: new Check(done, line.from + t[1].length + 3) }));
+        if (t[4] && line.to > line.from + t[0].length) out.push(Decoration.widget({ widget: new LinkedMark(), side: 1 }).range(line.to));
         start = t[0].length;
       } else if (b) {
         hang('md-li', b[1], '20px');
@@ -634,7 +654,7 @@ const editKeys = Prec.highest(
         const r = prefixRange(line);
         if (!r || sel.head !== r[1] || r[1] === line.to) return false;
         const lead = line.text.slice(0, r[1] - line.from);
-        const above = HEADING.test(line.text) || QUOTE.test(line.text) ? '' : lead.replace(/\[[xX]\]/, '[ ]');
+        const above = HEADING.test(line.text) || QUOTE.test(line.text) ? '' : lead.replace(/\[[xX]\]/, '[ ]').replace(/<!-- todo:[\w-]+ --> ?/, '');
         view.dispatch({ changes: { from: line.from, insert: `${above}\n` }, selection: { anchor: sel.head + above.length + 1 }, userEvent: 'input' });
         return true;
       },

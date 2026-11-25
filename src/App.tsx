@@ -259,7 +259,7 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
           {query ? (
             <SearchResults query={query} data={data} setData={setData} onOpenNote={(id) => { setQuery(''); setView({ kind: 'notes' }); setTimeout(() => window.dispatchEvent(new CustomEvent('jot:open-note', { detail: id }))); }} />
           ) : view.kind === 'today' ? (
-            <TodayView data={data} setData={setData} openNote={openNote} newEntry={newEntry} goLogbook={() => go({ kind: 'todos', scope: { kind: 'logbook' } })} />
+            <TodayView data={data} setData={setData} openNote={openNote} newEntry={newEntry} />
           ) : view.kind === 'todos' ? (
             <TodosView key={JSON.stringify(view.scope)} scope={view.scope} data={data} setData={setData} />
           ) : view.kind === 'trash' ? (

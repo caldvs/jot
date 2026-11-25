@@ -69,6 +69,41 @@ export function RepeatsRow({ note, onChange }: { note: Note; onChange: (repeats:
   );
 }
 
+/** The schedule as one part of a meeting's control strip: "Every Wednesday ⌄", or "Doesn't repeat". */
+export function ScheduleSeg({ note, onChange }: { note: Note; onChange: (repeats: string | undefined) => void }) {
+  const [open, setOpen] = useState(false);
+  const schedule = scheduleOf(note);
+  const next = schedule && upcomingDates(schedule, 1)[0];
+  return (
+    <span className="seg-anchor">
+      <button
+        type="button"
+        className={`seg${open ? ' on' : ''}${schedule ? '' : ' unset'}`}
+        title={schedule ? `Repeats ${describeSchedule(schedule).toLowerCase()}${next ? `; next ${dayLabel(next).toLowerCase()}` : ''}` : 'Set when this meeting repeats'}
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+      >
+        <Icon.Repeat width={14} height={14} />
+        <span className="seg-label">{schedule ? describeSchedule(schedule, false) : 'Doesn’t repeat'}</span>
+        <svg className="seg-chev" viewBox="0 0 10 10" width="9" height="9" aria-hidden="true">
+          <path d="M2 3.5l3 3 3-3" />
+        </svg>
+      </button>
+      {open && (
+        <SchedulePop
+          initial={schedule ?? startingSchedule(note)}
+          existing={!!schedule}
+          onSave={(s) => {
+            onChange(s ? formatRepeats(s) : undefined);
+            setOpen(false);
+          }}
+          onClose={() => setOpen(false)}
+        />
+      )}
+    </span>
+  );
+}
+
 /** The schedule popover. `onSave(null)` removes it. */
 export function SchedulePop({ initial, existing, onSave, onClose }: { initial: Schedule; existing: boolean; onSave: (s: Schedule | null) => void; onClose: () => void }) {
   const box = useRef<HTMLDivElement>(null);

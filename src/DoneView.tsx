@@ -3,6 +3,7 @@
  * had (with what they decided) and the notes you wrote, day by day like a diary. Not a report: no totals or
  * charts. A month or a quarter goes week by week, each week a short paragraph that opens into its days.
  */
+import { withoutMarkers } from './actions';
 import { useEffect, useRef, useState } from 'react';
 import * as Icon from './icons';
 import { useOfferUndo } from './Undo';
@@ -115,7 +116,7 @@ function gather(data: Data, from: string, to: string): Day[] {
     if (n.entries) {
       for (const e of n.entries) {
         if (!hasWriting(e.body)) continue;
-        const { main, outcome } = splitOutcome(e.body);
+        const { main, outcome } = splitOutcome(withoutMarkers(e.body));
         add(e.date, {
           kind: 'meeting',
           key: e.id,

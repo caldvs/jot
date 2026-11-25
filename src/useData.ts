@@ -3,6 +3,7 @@ import { folder } from './folder';
 import { fromFiles, isEmptyFolder, toFiles, type Files } from './format';
 import { fresh, loadLocal, saveLocal, type Data } from './store';
 import { loadOwnTemplates } from './templates';
+import { syncActions } from './actions';
 
 /** Files Jot owns. Anything else in the folder (a README, attachments…) is never touched. */
 const isJotFile = (p: string) =>
@@ -29,7 +30,8 @@ export function useData(): [Data | null, Dispatch<SetStateAction<Data>>, SyncSta
   latest.current = data;
 
   const setData: Dispatch<SetStateAction<Data>> = useCallback(
-    (u) => setRaw((d) => (d ? (typeof u === 'function' ? (u as (d: Data) => Data)(d) : u) : d)),
+    // Every change also keeps meeting notes and their actions in step (see actions.ts).
+    (u) => setRaw((d) => (d ? syncActions(d, typeof u === 'function' ? (u as (d: Data) => Data)(d) : u) : d)),
     [],
   );
 

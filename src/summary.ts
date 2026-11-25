@@ -2,6 +2,7 @@
  * A note or a meeting entry written up to paste elsewhere: its title and date, who was there, what was
  * written, and the actions that came out of it. As markdown, or in Slack's flavour (*bold*, • bullets).
  */
+import { actionsIn, withoutMarkers } from './actions';
 import { IMAGE_MD } from './NoteImage';
 import { dayLabel, MENTION_RE, noteTag, personFor, plainTitle, todoTags, type Data, type Entry, type Note, type Todo } from './store';
 
@@ -64,9 +65,11 @@ const dayOf = (t: number) => {
 /** One meeting: its date, what was written, and the open actions added from that day until the next meeting. */
 export function entrySummary(d: Data, note: Note, entry: Entry, style: SummaryStyle) {
   const later = (note.entries ?? []).filter((e) => e.date > entry.date).map((e) => e.date).sort()[0];
-  const actions = openActions(d, note).filter((t) => dayOf(t.createdAt) >= entry.date && (!later || dayOf(t.createdAt) < later));
+  // Actions written in this entry already show in its text.
+  const written = new Set([...actionsIn({ ...note, entries: [entry] }).keys()]);
+  const actions = openActions(d, note).filter((t) => !written.has(t.id) && dayOf(t.createdAt) >= entry.date && (!later || dayOf(t.createdAt) < later));
   const date = new Date(`${entry.date}T12:00`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
-  return assemble(d, style, `${note.title.trim() || 'Meeting'} — ${date}`, entry.body, actions);
+  return assemble(d, style, `${note.title.trim() || 'Meeting'} — ${date}`, withoutMarkers(entry.body), actions);
 }
 
 /** A one-time note, with all its open actions. */

@@ -11,7 +11,14 @@ import { DueChip, remindItems, WhenAt, whenItems } from './Remind';
 import { remindOf } from './reminders';
 import { useRemindersContext } from './useReminders';
 
-export type TodoScope = { kind: 'all' } | { kind: 'today' } | { kind: 'logbook' } | { kind: 'search'; query: string } | { kind: 'note'; tag: string };
+export type TodoScope = { kind: 'all' } | { kind: 'today' } | { kind: 'logbook' } | { kind: 'search'; query: string } | {
+      kind: 'note';
+      tag: string;
+      /** To-dos to leave out: a meeting's newest notes list their own actions, so "Still open" doesn't. */
+      except?: string[];
+      /** No "Add action" line: a meeting's actions are written in its notes. */
+      noAdd?: boolean;
+    };
 
 type Props = {
   scope: TodoScope;
@@ -27,8 +34,6 @@ const FADE_MS = 900; // matches the todo-leave animation in styles.css
 export function TodosView({ scope, data, setData, embedded }: Props) {
   // Ticked here: they stay in place (struck through) until you leave the view, like Things.
   const [lingering, setLingering] = useState<Set<string>>(new Set());
-  /** The tag chosen in the filter bar; null shows everything. */
-  const [filter, setFilter] = useState<string | null>(null);
   /** To-Dos as a list or as a board (To Do, In Progress, Done); remembered between visits. */
   const [layout, setLayout] = useState<'list' | 'board'>(() => (localStorage.getItem(LAYOUT_KEY) === 'board' ? 'board' : 'list'));
   const pickLayout = (l: 'list' | 'board') => {
@@ -90,21 +95,11 @@ export function TodosView({ scope, data, setData, embedded }: Props) {
       ? a.due.localeCompare(b.due) || (a.dueTime ?? '99').localeCompare(b.dueTime ?? '99') || a.createdAt - b.createdAt
       : a.due ? -1 : b.due ? 1 : a.createdAt - b.createdAt);
   const all = data.todos;
-  const matchesFilter = (t: Todo) => !filter || todoTags(t).includes(filter);
-
-  // The filter bar offers the tags in this view: open to-dos in To-Dos, completed ones in the Logbook.
-  const pool = scope.kind === 'logbook' ? all.filter((t) => t.done) : all.filter(visible);
-  const filterTags = [...new Set(pool.flatMap(todoTags))].sort();
-  const countFor = (tag: string) => pool.filter((t) => !(scope.kind !== 'logbook' && t.done) && todoTags(t).includes(tag)).length;
 
   let sections: { title?: string; tag?: string; items: Todo[] }[] = [];
   switch (scope.kind) {
     case 'all': {
-      const items = all.filter((t) => visible(t) && matchesFilter(t)).sort(byDue);
-      if (filter) {
-        sections = [{ items }];
-        break;
-      }
+      const items = all.filter(visible).sort(byDue);
       // Grouped by first #tag: untagged on top, then each tag A–Z.
       const first = (t: Todo) => todoTags(t)[0];
       const tags = [...new Set(items.map(first).filter(Boolean) as string[])].sort();
@@ -112,7 +107,7 @@ export function TodosView({ scope, data, setData, embedded }: Props) {
       break;
     }
     case 'logbook': {
-      const items = all.filter((t) => t.done && matchesFilter(t)).sort((a, b) => (b.doneAt ?? 0) - (a.doneAt ?? 0));
+      const items = all.filter((t) => t.done).sort((a, b) => (b.doneAt ?? 0) - (a.doneAt ?? 0));
       const days = [...new Set(items.map((t) => dayKey(new Date(t.doneAt ?? 0))))];
       sections = days.map((d) => ({ title: dayLabel(d, true), items: items.filter((t) => dayKey(new Date(t.doneAt ?? 0)) === d) }));
       break;
@@ -126,7 +121,7 @@ export function TodosView({ scope, data, setData, embedded }: Props) {
     }
     case 'note': {
       // A note's actions: its open to-dos, plus any ticked while you're here.
-      sections = [{ items: all.filter((t) => visible(t) && todoTags(t).includes(scope.tag)).sort(byDue) }];
+      sections = [{ items: all.filter((t) => visible(t) && todoTags(t).includes(scope.tag) && !scope.except?.includes(t.id)).sort(byDue) }];
       break;
     }
     case 'search': {
@@ -138,8 +133,8 @@ export function TodosView({ scope, data, setData, embedded }: Props) {
 
   const add = (title: string) => {
     const t: Todo = { id: uid(), title, done: false, createdAt: Date.now(), ...(scope.kind === 'today' ? { due: todayKey() } : {}) };
-    // Added while filtered, or inside a note: it gets that tag, so it doesn't vanish from view.
-    const tag = scope.kind === 'note' ? scope.tag : filter;
+    // Added inside a note: it gets the note's tag, so it shows among its actions.
+    const tag = scope.kind === 'note' ? scope.tag : null;
     if (tag && !todoTags(t).includes(tag)) t.title = `${title} #${tag}`;
     setData((d) => ({ ...d, todos: [...d.todos, t] }));
   };
@@ -157,41 +152,14 @@ export function TodosView({ scope, data, setData, embedded }: Props) {
     .map((tag) => ({ tag, label: tagName(tag) }))
     .sort((a, b) => a.label.localeCompare(b.label));
   const empty = sections.every((s) => s.items.length === 0);
-  // A filter for a tag that no longer exists (its last to-do was ticked or deleted) shows nothing; drop it.
-  const activeFilter = filter && filterTags.includes(filter) ? filter : null;
-  useEffect(() => {
-    if (filter && !activeFilter) setFilter(null);
-  }, [filter, activeFilter]);
 
   const body = (
     <>
       {scope.kind === 'all' && <AddTodo onAdd={add} tags={allTags} data={data} setData={setData} />}
-      {(scope.kind === 'all' || scope.kind === 'logbook') && filterTags.length > 0 && (
-        <div className="filters" role="toolbar" aria-label="Filter by tag">
-          <button type="button" className={!activeFilter ? 'filter on' : 'filter'} onClick={() => setFilter(null)}>
-            All
-          </button>
-          {filterTags.map((t) => (
-            <button
-              key={t}
-              type="button"
-              className={activeFilter === t ? 'filter on' : 'filter'}
-              style={{ '--tag': tagColor(t) } as CSSProperties}
-              aria-pressed={activeFilter === t}
-              onClick={() => setFilter(activeFilter === t ? null : t)}
-            >
-              <i />
-              {tagName(t)}
-              <span className="filter-count">{countFor(t)}</span>
-            </button>
-          ))}
-        </div>
-      )}
       {board && (
         <TodoBoard
-          todos={all.filter(matchesFilter)}
+          todos={all}
           people={data.people}
-          hideTag={activeFilter ?? undefined}
           order={byDue}
           onChange={update}
           onDelete={remove}
@@ -214,7 +182,7 @@ export function TodosView({ scope, data, setData, embedded }: Props) {
                     people={data.people}
                     key={t.id}
                     todo={t}
-                    hideTag={s.tag ?? activeFilter ?? (scope.kind === 'note' ? scope.tag : undefined)}
+                    hideTag={s.tag ?? (scope.kind === 'note' ? scope.tag : undefined)}
                     showDoneAt={scope.kind === 'logbook'}
                     leaving={fading && t.done && scope.kind !== 'logbook' && lingering.has(t.id)}
                     onToggle={() => toggle(t)}
@@ -228,9 +196,9 @@ export function TodosView({ scope, data, setData, embedded }: Props) {
           ),
       )}
       {/* In a note, adding goes last: a quiet line under the actions, with the shortcuts shown only while you type. */}
-      {scope.kind === 'note' && <AddTodo onAdd={add} tags={allTags} data={data} setData={setData} placeholder="Add action" quiet />}
+      {scope.kind === 'note' && !scope.noAdd && <AddTodo onAdd={add} tags={allTags} data={data} setData={setData} placeholder="Add action" quiet />}
       {scope.kind === 'today' && <AddTodo onAdd={add} tags={allTags} data={data} setData={setData} placeholder="Add a to-do for today" quiet />}
-      {empty && !embedded && !board && <p className="empty">{activeFilter ? `Nothing tagged ${activeFilter} here.` : emptyText(scope.kind)}</p>}
+      {empty && !embedded && !board && <p className="empty">{emptyText(scope.kind)}</p>}
     </>
   );
 
