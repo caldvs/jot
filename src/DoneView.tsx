@@ -8,14 +8,14 @@ import * as Icon from './icons';
 import { useOfferUndo } from './Undo';
 import { copyText } from './summary';
 import { splitOutcome } from './outcome';
-import { dayKey, MENTION_RE, noteTag, parseDay, personFor, plainTitle, todayKey, todoTags, type Data, type Note } from './store';
+import { dayKey, initials, MENTION_RE, noteTag, parseDay, personColor, personFor, plainTitle, todayKey, todoTags, type Data, type Note } from './store';
 
 type Period = { kind: 'week' | 'month' | 'quarter'; offset: number } | { kind: 'custom'; from: string; to: string };
 
 type Item =
-  | { kind: 'meeting'; key: string; noteId: string; title: string; outcome: string; decisions: string }
+  | { kind: 'meeting'; key: string; noteId: string; title: string; outcome: string; decisions: string; people: string[] }
   | { kind: 'todo'; key: string; title: string; from?: Note; at: number }
-  | { kind: 'note'; key: string; noteId: string; title: string; fresh: boolean };
+  | { kind: 'note'; key: string; noteId: string; title: string; fresh: boolean; outcome: string; people: string[] };
 
 type Day = { day: string; items: Item[] };
 
@@ -93,6 +93,15 @@ function oneLine(text: string) {
 /** Writing in a meeting beyond its template's headings and empty bullets. */
 const hasWriting = (body: string) => body.split('\n').some((l) => !/^\s*#/.test(l) && /\w/.test(l.replace(/^\s*(?:[-*+]\s+(?:\[[ xX]\]\s+)?|\d+\.\s+)/, '')));
 
+/** Who a meeting was with: who was there that day, else the note's people, else a 1:1's person by its title. */
+function whoWasThere(data: Data, n: Note, people?: string[]) {
+  if (people?.length) return people;
+  if (n.people?.length) return n.people;
+  const one = /^1[:-]1 with (.+)$/i.exec(n.title.trim())?.[1].toLowerCase();
+  const p = one && data.people.find((x) => x.name.toLowerCase() === one || x.name.toLowerCase().startsWith(`${one} `));
+  return p ? [p.handle] : [];
+}
+
 /** Everything done between two days, grouped by day, newest first. */
 function gather(data: Data, from: string, to: string): Day[] {
   const days = new Map<string, Item[]>();
@@ -114,11 +123,20 @@ function gather(data: Data, from: string, to: string): Day[] {
           title: n.title.trim() || 'Untitled meeting',
           outcome: named(data, oneLine(outcome)),
           decisions: named(data, decisionsIn(main)),
+          people: whoWasThere(data, n, e.people),
         });
       }
     } else if (n.title.trim() || n.body.trim()) {
       const created = dayKey(new Date(n.createdAt));
-      add(dayKey(new Date(n.updatedAt)), { kind: 'note', key: n.id, noteId: n.id, title: n.title.trim() || 'Untitled note', fresh: created >= from });
+      add(dayKey(new Date(n.updatedAt)), {
+        kind: 'note',
+        key: n.id,
+        noteId: n.id,
+        title: n.title.trim() || 'Untitled note',
+        fresh: created >= from,
+        outcome: named(data, oneLine(splitOutcome(n.body).outcome)),
+        people: n.people ?? [],
+      });
     }
   }
   for (const t of data.todos) {
@@ -186,6 +204,7 @@ export function DoneView({ data, openNote }: { data: Data; openNote: (id: string
     setMenu(false);
   };
   const isNow = period.kind !== 'custom' && period.offset === 0;
+  const doneCount = days.reduce((n, d) => n + d.items.filter((i) => i.kind === 'todo').length, 0);
 
   // A longer period goes week by week.
   const weeks = long
@@ -199,10 +218,10 @@ export function DoneView({ data, openNote }: { data: Data; openNote: (id: string
       for (const it of d.items) {
         if (it.kind === 'meeting') {
           const said = it.outcome ? `: ${it.outcome}` : it.decisions ? ` (decided: ${it.decisions})` : '';
-          lines.push(`- Met: ${it.title}${said}`);
+          lines.push(`- Met: ${it.title}${it.people.length ? ` (${names(it.people)})` : ''}${said}`);
         }
         else if (it.kind === 'todo') lines.push(`- Done: ${it.title}`);
-        else lines.push(`- ${it.fresh ? 'Wrote' : 'Updated'}: ${it.title}`);
+        else lines.push(`- ${it.people.length ? `Met (${names(it.people)})` : it.fresh ? 'Wrote' : 'Updated'}: ${it.title}${it.outcome ? `: ${it.outcome}` : ''}`);
       }
       lines.push('');
     }
@@ -210,33 +229,44 @@ export function DoneView({ data, openNote }: { data: Data; openNote: (id: string
     notice(ok ? `Copied ${title.toLowerCase().startsWith('this') || title.toLowerCase().startsWith('last') ? title.toLowerCase() : title}` : 'Couldn’t copy');
   };
 
+  const names = (handles: string[]) => handles.map((h) => personFor(data.people, h)?.name ?? h).join(', ');
+  /** Who it was with, as small avatars by the title. */
+  const faces = (handles: string[]) =>
+    handles.length > 0 && (
+      <span className="did-faces" title={names(handles)}>
+        {handles.slice(0, 5).map((h) => (
+          <i key={h} style={{ background: personColor(h) }}>
+            {initials(personFor(data.people, h)?.name ?? h)}
+          </i>
+        ))}
+        {handles.length > 5 && <i className="more">+{handles.length - 5}</i>}
+      </span>
+    );
   const row = (it: Item) => {
-    if (it.kind === 'meeting')
+    // Meetings and notes look the same: a page mark, the title with who it was with, then what came of it.
+    if (it.kind === 'meeting' || it.kind === 'note')
       return (
         <button key={it.key} type="button" className="did-item" onClick={() => openNote(it.noteId)}>
-          <i className="did-mark meet" />
+          {/* One icon for every meeting; the colour says which kind: purple recurring, orange ad hoc. */}
+          <i className={it.kind === 'meeting' ? 'did-mark sheet recurring' : 'did-mark sheet'} />
           <span>
-            <b>{it.title}</b>
+            <span className="did-head">
+              <b>{it.title}</b>
+              {it.kind === 'note' && !it.people.length && <span className="did-from">· {it.fresh ? 'new' : 'edited'}</span>}
+              {faces(it.people)}
+            </span>
             {it.outcome ? (
               <span className="did-sub did-outcome">
                 <em>Outcome:</em> {it.outcome}
               </span>
             ) : (
+              it.kind === 'meeting' &&
               it.decisions && (
                 <span className="did-sub">
                   <em>Decided:</em> {it.decisions}
                 </span>
               )
             )}
-          </span>
-        </button>
-      );
-    if (it.kind === 'note')
-      return (
-        <button key={it.key} type="button" className="did-item" onClick={() => openNote(it.noteId)}>
-          <i className="did-mark note" />
-          <span>
-            <b>{it.title}</b> <span className="did-from">· {it.fresh ? 'new' : 'edited'}</span>
           </span>
         </button>
       );
@@ -308,7 +338,14 @@ export function DoneView({ data, openNote }: { data: Data; openNote: (id: string
           <Icon.Copy />
         </button>
       </header>
-      <p className="did-range">{sub}</p>
+      <p className="did-range">
+        {sub}
+        {/* How many to-dos got done in the period: the one number worth having. */}
+        <span className="did-count" title="To-dos ticked off in this period">
+          <i className="did-mark done" />
+          {doneCount} {doneCount === 1 ? 'to-do' : 'to-dos'} done
+        </span>
+      </p>
 
       {!days.length ? (
         <p className="did-empty">{isNow ? 'Nothing done yet. Ticked-off to-dos, meetings and notes will show up here as you go.' : 'Nothing done in this period.'}</p>
@@ -332,7 +369,7 @@ export function DoneView({ data, openNote }: { data: Data; openNote: (id: string
                 <div className="did-items">
                   {meetings.length > 0 && (
                     <p className="did-item flat">
-                      <i className="did-mark meet" />
+                      <i className="did-mark sheet recurring" />
                       <span>{listOf(meetings)}</span>
                     </p>
                   )}
@@ -344,7 +381,7 @@ export function DoneView({ data, openNote }: { data: Data; openNote: (id: string
                   )}
                   {notes.length > 0 && (
                     <p className="did-item flat">
-                      <i className="did-mark note" />
+                      <i className="did-mark sheet" />
                       <span>{listOf(notes, 3)}</span>
                     </p>
                   )}

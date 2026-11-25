@@ -1494,3 +1494,82 @@ button.did-item:not(:disabled):hover { background: var(--hover); }
 
 /* What I Did: a meeting's outcome reads as part of the story. */
 .did-outcome { color: var(--ink-2); font-size: 13.5px; }
+
+/* ---- To-Dos: List or Board ---- */
+.layout-switch { flex: none; display: inline-flex; padding: 2px; border-radius: 8px; background: rgb(0 0 0 / 0.05); }
+.layout-switch button { padding: 3px 11px; border-radius: 6px; font-size: 12.5px; font-weight: 500; color: var(--quiet); }
+.layout-switch button.on { background: #fff; color: var(--ink); box-shadow: 0 0.5px 2px rgb(0 0 0 / 0.14); }
+.page-head:has(.layout-switch) h1 { flex: none; }
+.page.board-page > * { max-width: 1240px; }
+
+/* A started to-do in the list: its box half filled, orange. */
+.box.started { border-color: var(--orange); background: linear-gradient(135deg, var(--orange) 0 50%, #fff 50%); }
+.box.started:hover { border-color: var(--orange); }
+
+/* The three-state circle: empty (to do), half orange (in progress), green tick (done). */
+.state { flex: none; position: relative; width: 15px; height: 15px; border-radius: 50%; border: 1.6px solid #c7c7cc; background: #fff; }
+.state.is-doing { border-color: var(--orange); background: conic-gradient(var(--orange) 0 50%, #fff 50% 100%); }
+.state.is-done { border-color: var(--green); background: var(--green); }
+.state.is-done::after { content: ''; position: absolute; left: 3.7px; top: 1.2px; width: 3px; height: 6.5px; border: solid #fff; border-width: 0 1.6px 1.6px 0; transform: rotate(45deg); }
+button.state { padding: 0; cursor: default; transition: transform 0.1s, border-color 0.15s; }
+button.state.is-todo:hover { border-color: var(--orange); }
+button.state.is-doing:hover { border-color: var(--green); }
+button.state:active { transform: scale(0.88); }
+
+.board { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; align-items: start; }
+.board-col { display: flex; flex-direction: column; min-width: 0; min-height: 160px; padding: 10px 10px 12px; border-radius: 14px; background: rgb(0 0 0 / 0.028); transition: background 0.15s, box-shadow 0.15s; }
+.board-col.is-doing { background: rgb(255 149 0 / 0.05); }
+.board-col.over { box-shadow: inset 0 0 0 1.5px rgb(0 122 255 / 0.45); background: rgb(0 122 255 / 0.05); }
+.board-head { display: flex; align-items: center; gap: 8px; margin: 0; padding: 2px 4px 10px; font-size: 13.5px; font-weight: 650; color: var(--ink); }
+.board-count { color: var(--faint); font-weight: 500; font-variant-numeric: tabular-nums; }
+.board-aside { font-size: 12px; font-weight: 500; color: var(--faint); }
+.board-cards { display: grid; gap: 8px; align-content: start; }
+.board-card { padding: 9px 10px 9px 11px; border-radius: 10px; background: #fff; box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.08), 0 1px 3px rgb(0 0 0 / 0.05); cursor: grab; }
+.board-card.dragging { opacity: 0.4; }
+.board-card.is-done { background: rgb(255 255 255 / 0.65); box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.05); }
+.board-card.is-done .board-text { color: var(--quiet); }
+.board-title { display: flex; align-items: flex-start; gap: 8px; }
+.board-title .state { margin-top: 2.5px; }
+.board-text { flex: 1; min-width: 0; font-size: 13.5px; line-height: 1.4; color: var(--ink); overflow-wrap: anywhere; cursor: text; }
+.board-title .todo-edit { font-size: 13.5px; padding: 2px 6px; margin: -2px -6px; min-width: 0; }
+.board-delete { flex: none; margin: -3px -4px 0 0; opacity: 0; }
+.board-card:hover .board-delete { opacity: 1; }
+.board-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0 0 23px; font-size: 11.5px; color: var(--quiet); }
+.board-meta .tag { font-size: 11px; }
+.board-prio { color: var(--red); font-weight: 700; }
+.board-low { color: var(--faint); }
+.board-since { color: #c46f00; }
+.board-day h3 { margin: 6px 4px 6px; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--faint); }
+.board-day { display: grid; gap: 8px; }
+.board-day h3 { margin-bottom: -2px; }
+.board-more { justify-self: start; padding: 3px 6px; border-radius: 6px; font-size: 12.5px; color: var(--quiet); }
+.board-more:hover { background: var(--hover); color: var(--ink); }
+.board-empty { margin: 4px; font-size: 12.5px; color: var(--faint); }
+.board-foot { margin: 8px 4px 0; font-size: 12px; color: var(--faint); }
+@media (max-width: 900px) { .board { grid-template-columns: minmax(0, 1fr); } }
+
+/* ---- People on one-off notes (by the title) and on group meetings (under the date) ---- */
+.note-people { display: flex; margin-top: 8px; }
+.note-people .people-pop { left: 0; right: auto; }
+.entry-people { display: flex; margin-top: 8px; margin-left: -4px; }
+.entry-people .people-stack i { width: 20px; height: 20px; font-size: 8.5px; }
+.entry-people .people-chip-btn.empty { padding: 0 7px; height: 22px; font-size: 11.5px; white-space: nowrap; }
+.entry-people.empty { opacity: 0; transition: opacity 0.15s; }
+.entry:hover .entry-people.empty, .entry.selected .entry-people.empty, .entry-people.empty:focus-within { opacity: 1; }
+.entry-people .people-pop { left: 0; right: auto; }
+.body-sheet .outcome { margin-top: 14px; }
+
+/* What I Did: meetings and notes share one mark (a page, in the Notes colour); who it was with as small avatars. */
+.did-mark.sheet { border-radius: 3.5px; border: 1.5px solid var(--orange); background: rgb(255 149 0 / 0.08); }
+.did-mark.sheet::after { content: ''; position: absolute; left: 2.5px; right: 2.5px; top: 3.5px; height: 1.5px; border-radius: 1px; background: var(--orange); box-shadow: 0 3px 0 var(--orange); }
+.did-mark.sheet.recurring { border-color: #af52de; background: rgb(175 82 222 / 0.08); }
+.did-mark.sheet.recurring::after { background: #af52de; box-shadow: 0 3px 0 #af52de; }
+.did-head { display: inline-flex; flex-wrap: wrap; align-items: center; column-gap: 8px; vertical-align: top; }
+.did-faces { display: inline-flex; }
+.did-faces i { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; color: #fff; font-style: normal; font-size: 7.5px; font-weight: 700; box-shadow: 0 0 0 1.5px #fff; }
+.did-faces i + i { margin-left: -4px; }
+.did-faces i.more { background: #c7c7cc; }
+.did-range { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.did-count { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px 2px 6px; border-radius: 999px; background: rgb(0 122 255 / 0.08); color: #0060c7; font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.did-count .did-mark { top: 0; width: 13px; height: 13px; }
+.did-count .did-mark.done::after { left: 4px; top: 1.2px; }

@@ -5,6 +5,8 @@ export type Todo = {
   title: string;
   done: boolean;
   doneAt?: number;
+  /** Started (In Progress) and when; cleared when it's done or put back. Saved as `- [/]`. */
+  startedAt?: number;
   due?: string; // YYYY-MM-DD
   createdAt: number;
 };

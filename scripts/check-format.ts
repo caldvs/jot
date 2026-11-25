@@ -15,6 +15,8 @@ const walk = (root: string, dir = root): { path: string; text: string }[] =>
 const old = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? `${process.env.HOME}/Developer/todos/demo-notes`;
 const imported = importOld(walk(old));
 const { data } = mergeImport({ todos: [], notes: [], people: [], trash: [] }, imported, old);
+// A started (In Progress) to-do round-trips as `- [/]`.
+data.todos.push({ id: 'started1', title: 'Started one #work', done: false, createdAt: Date.parse('2026-11-20T10:00:00'), startedAt: Date.parse('2026-11-24T09:30:00') });
 
 const files = toFiles(data);
 const back = fromFiles(files);

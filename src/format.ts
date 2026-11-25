@@ -127,13 +127,15 @@ function takeHeading(body: string): { title: string | null; rest: string } {
 
 // ---- To-dos ----
 
-const TODO_RE = /^\s*[-*+]\s+\[([ xX])\]\s?(.*?)\s*(?:<!--(.*?)-->)?\s*$/;
+const TODO_RE = /^\s*[-*+]\s+\[([ xX/])\]\s?(.*?)\s*(?:<!--(.*?)-->)?\s*$/;
 
 export function todoLine(t: Todo) {
   const meta = [`id:${t.id}`, `created:${stamp(t.createdAt)}`];
   if (t.due) meta.push(`due:${t.due}`);
   if (t.done && t.doneAt) meta.push(`done:${stamp(t.doneAt)}`);
-  return `- [${t.done ? 'x' : ' '}] ${t.title.trim()} <!-- ${meta.join(' ')} -->`;
+  const started = !t.done && t.startedAt !== undefined;
+  if (started) meta.push(`started:${stamp(t.startedAt!)}`);
+  return `- [${t.done ? 'x' : started ? '/' : ' '}] ${t.title.trim()} <!-- ${meta.join(' ')} -->`;
 }
 
 /** A task line → a to-do, or null if the line isn't one. */
@@ -147,7 +149,8 @@ export function parseTodoLine(line: string, fallbackTime: number): Todo | null {
       .filter(Boolean)
       .map((p) => [p.slice(0, p.indexOf(':') < 0 ? p.length : p.indexOf(':')), p.slice(p.indexOf(':') + 1)]),
   );
-  const done = m[1] !== ' ';
+  const done = m[1] === 'x' || m[1] === 'X';
+  const started = m[1] === '/';
   return {
     id: meta.id || uid(),
     title: m[2].trim(),
@@ -155,6 +158,7 @@ export function parseTodoLine(line: string, fallbackTime: number): Todo | null {
     doneAt: done ? (unstamp(meta.done) ?? fallbackTime) : undefined,
     due: /^\d{4}-\d{2}-\d{2}$/.test(meta.due ?? '') ? meta.due : undefined,
     createdAt: unstamp(meta.created) ?? fallbackTime,
+    ...(started ? { startedAt: unstamp(meta.started) ?? unstamp(meta.created) ?? fallbackTime } : {}),
   };
 }
 

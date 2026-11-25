@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type Dispatch, type ReactNode, type SetSta
 import { PaneDivider } from './PaneDivider';
 import { TodosView } from './TodosView';
 import { MarkdownEditor, type MarkdownEditorHandle } from './MarkdownEditor';
-import { Participants } from './People';
+import { Participants, ParticipantsChip } from './People';
 import { DatePicker } from './DatePicker';
 import { useOfferUndo } from './Undo';
 import * as Icon from './icons';
@@ -349,6 +349,8 @@ function NoteEditor({
   const body = useRef<MarkdownEditorHandle>(null);
   const words = `${note.title} ${note.body.replace(IMAGE_MD, '')}`.trim().split(/\s+/).filter((w) => w && !w.startsWith('#')).length;
   const tags = tagsOf(note);
+  const { main, outcome } = splitOutcome(note.body);
+  const people = note.people ?? [];
 
   return (
     <div className={autoFocus ? 'editor-inner single fresh' : 'editor-inner single'}>
@@ -381,7 +383,10 @@ function NoteEditor({
             }
           }}
         />
-        {/* No "With": who a note is about is in its title, and @name in the text where it matters. */}
+        {/* Who it was with: for a one-off meeting or chat. They show by it in What I Did. */}
+        <div className="note-people">
+          <ParticipantsChip value={people} data={data} setData={setData} label="With" onChange={(p) => onChange({ people: p })} />
+        </div>
         {tags.length > 0 && (
           <div className="tags">
             {tags.map((t) => (
@@ -398,13 +403,15 @@ function NoteEditor({
             ref={body}
             className="note-body"
             label="Note"
-            value={note.body}
+            value={main}
             placeholder="Start writing… @ to mention someone"
-            onChange={(b) => onChange({ body: b })}
+            onChange={(b) => onChange({ body: joinOutcome(b, outcome) })}
             imagePrefix={note.title}
             people={data.people}
             onAddPerson={addPersonNamed}
           />
+          {/* What came of it: shows under the note in What I Did, like a recurring meeting's. */}
+          <OutcomeLine value={outcome} data={data} onAddPerson={addPersonNamed} onChange={(o) => onChange({ body: joinOutcome(main, o) })} />
         </section>
       </div>
     </div>
@@ -699,6 +706,12 @@ function EntryBlock({
         {entry.date === todayKey() && <span className="entry-pill">Today</span>}
         {entry.date > todayKey() && <span className="entry-pill quiet">Upcoming</span>}
         {picking && <DatePicker value={entry.date} onPick={(d) => d && onChange({ date: d })} onClose={() => setPicking(false)} />}
+        {/* Who was there (a 1:1 is always the same two of you, so it doesn't ask). */}
+        {!oneToOne && (
+          <span className={entry.people?.length ? 'entry-people' : 'entry-people empty'}>
+            <ParticipantsChip value={entry.people ?? []} data={data} setData={setData} label="Who was there" onChange={(p) => onChange({ people: p.length ? p : undefined })} />
+          </span>
+        )}
       </div>
       <div className="entry-main">
         {/* Copy and delete float at the top right, over the text's margin, so the text starts level with the date. */}
@@ -723,22 +736,19 @@ function EntryBlock({
         />
         {/* What came of it, in a line: What I Did shows it under this meeting. Not for one that hasn't happened
             yet, unless it already has one. (Actions go in the note's Actions box, not here.) */}
-        {(entry.date <= todayKey() || outcome) && (
-          <div className="outcome">
-            <span className="outcome-label">Outcome</span>
-            <MarkdownEditor
-              className="outcome-body"
-              label="Outcome"
-              value={outcome}
-              placeholder="What came of it?"
-              onChange={(o) => onChange({ body: joinOutcome(main, o) })}
-              people={data.people}
-              onAddPerson={addPersonNamed}
-            />
-          </div>
-        )}
+        {(entry.date <= todayKey() || outcome) && <OutcomeLine value={outcome} data={data} onAddPerson={addPersonNamed} onChange={(o) => onChange({ body: joinOutcome(main, o) })} />}
       </div>
     </section>
+  );
+}
+
+/** "Outcome · What came of it?": one line at the end of a meeting or a one-off note, shown in What I Did. */
+function OutcomeLine({ value, data, onChange, onAddPerson }: { value: string; data: Data; onChange: (o: string) => void; onAddPerson: (name: string) => string | null }) {
+  return (
+    <div className="outcome">
+      <span className="outcome-label">Outcome</span>
+      <MarkdownEditor className="outcome-body" label="Outcome" value={value} placeholder="What came of it?" onChange={onChange} people={data.people} onAddPerson={onAddPerson} />
+    </div>
   );
 }
 
