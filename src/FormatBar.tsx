@@ -12,41 +12,72 @@ import { imagePrefixOf, insertImages, lastEditor, subscribeEditors } from './Mar
 import { IMAGE_EXT } from './NoteImage';
 import { canSaveTemplates, groupTemplates, insertTemplate, saveTemplate, useTemplates } from './templates';
 
+/**
+ * The format bar's icons, drawn on a 20-point grid in the manner of SF Symbols: one even stroke, round ends,
+ * solid dots and real numerals where those read better than lines.
+ */
+const dot = (cx: number, cy: number) => <circle cx={cx} cy={cy} r="1.35" fill="currentColor" stroke="none" />;
+const numeral = (n: string, y: number) => (
+  <text x="4" y={y} textAnchor="middle" fontSize="6.4" fontWeight="600" fontFamily="-apple-system, 'SF Pro Text', sans-serif" fill="currentColor" stroke="none">
+    {n}
+  </text>
+);
 const I = {
-  bullets: <path d="M6 4h8M6 8h8M6 12h8M2.5 4h.01M2.5 8h.01M2.5 12h.01" />,
-  numbers: <path d="M6 4h8M6 8h8M6 12h8M2 3l1-.5V6M1.8 9.6c.4-.6 1.8-.6 1.8.3 0 .7-1.8 1.4-1.8 2.2h1.9" />,
+  bullets: (
+    <>
+      {dot(4, 5)}
+      {dot(4, 10)}
+      {dot(4, 15)}
+      <path d="M8 5h9M8 10h9M8 15h9" />
+    </>
+  ),
+  numbers: (
+    <>
+      {numeral('1', 7.3)}
+      {numeral('2', 12.3)}
+      {numeral('3', 17.3)}
+      <path d="M8 5h9M8 10h9M8 15h9" />
+    </>
+  ),
   task: (
     <>
-      <rect x="1.5" y="2.5" width="5" height="5" rx="1.3" />
-      <rect x="1.5" y="8.5" width="5" height="5" rx="1.3" />
-      <path d="M2.8 5l1 1 1.6-1.8M9 5h5.5M9 11h5.5" />
+      <rect x="2.5" y="3" width="5.5" height="5.5" rx="1.6" />
+      <path d="m3.9 5.8 1.2 1.2 2-2.4" />
+      <rect x="2.5" y="11.5" width="5.5" height="5.5" rx="1.6" />
+      <path d="M10.5 5.75h7M10.5 14.25h7" />
     </>
   ),
   image: (
     <>
-      <rect x="1.5" y="2.5" width="13" height="11" rx="2" />
-      <circle cx="5.5" cy="6.5" r="1.2" />
-      <path d="M2 12l4-3.5 3 2.5 2-1.5 3.5 2.5" />
+      <rect x="2.5" y="3.5" width="15" height="13" rx="2.6" />
+      <circle cx="7" cy="8" r="1.4" />
+      <path d="m2.8 14.6 4-3.6 3 2.6 2.5-2 4.9 4" />
     </>
   ),
-  link: <path d="M6.5 9.5l3-3M7 4.5l1.3-1.3a2.8 2.8 0 014 4L11 8.5M9 11.5l-1.3 1.3a2.8 2.8 0 01-4-4L5 7.5" />,
+  link: (
+    <>
+      <path d="m8.6 11.4 2.8-2.8" />
+      <path d="M9.2 6.1 10.6 4.7a3.1 3.1 0 0 1 4.4 4.4l-1.4 1.4" />
+      <path d="M10.8 13.9 9.4 15.3A3.1 3.1 0 0 1 5 10.9l1.4-1.4" />
+    </>
+  ),
   at: (
     <>
-      <circle cx="8" cy="8" r="2.6" />
-      <path d="M10.6 8v1.2a1.9 1.9 0 003.8 0V8A6.4 6.4 0 108 14.4" />
+      <circle cx="10" cy="10" r="3" />
+      <path d="M13 10v1.3a2.2 2.2 0 0 0 4.4 0V10a7.4 7.4 0 1 0-3 5.95" />
     </>
   ),
   highlight: (
     <>
-      <path d="M9.5 2.5l4 4-6 6H3.5v-4z" />
-      <path d="M2 14.6h12" stroke="#f5c400" strokeWidth="2.2" />
+      <path d="m11.8 3.3 4.9 4.9-7.1 7.1H4.7v-4.9Z" />
+      <path d="M2.5 18h15" stroke="#f5c400" strokeWidth="2.4" />
     </>
   ),
   caret: <path d="M2 3.5l3 3 3-3" />,
   template: (
     <>
-      <rect x="2" y="1.5" width="12" height="13" rx="2" />
-      <path d="M5 5h6M5 8h6M5 11h3.5" />
+      <path d="M11.5 2.5H6A2.5 2.5 0 0 0 3.5 5v10A2.5 2.5 0 0 0 6 17.5h8a2.5 2.5 0 0 0 2.5-2.5V7.5Z" />
+      <path d="M11.5 2.5v3.2a1.8 1.8 0 0 0 1.8 1.8h3.2M7 11h6M7 14h4" />
     </>
   ),
 };
@@ -68,7 +99,7 @@ function Btn({ title, on, onPress, children }: { title: string; on?: boolean; on
   );
 }
 const Svg = ({ children }: { children: ReactNode }) => (
-  <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+  <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
     {children}
   </svg>
 );

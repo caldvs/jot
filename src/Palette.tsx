@@ -22,6 +22,8 @@ export type PaletteActions = {
   search: (q: string) => void;
   toggleSidebar: () => void;
   capture?: () => void;
+  /** Reminder notifications: whether they're on, turning them on or off, and a test one. */
+  reminders: { on: boolean; toggle: () => void; test: () => void };
 };
 
 const SECTIONS = ['Go to', 'Notes', 'Meetings', 'People', 'Tags', 'Templates', 'Create', 'More'];
@@ -95,6 +97,8 @@ export function Palette({ data, setData, onClose, actions }: { data: Data; setDa
     items.push({ id: 'c-note', section: 'Create', label: 'New note', icon: <Icon.Compose className="c-orange" />, run: done(() => actions.newNote(false)) });
     items.push({ id: 'c-recur', section: 'Create', label: 'New regular meeting', words: 'recurring meeting 1:1 weekly', icon: <Icon.Repeat className="c-purple" />, run: done(() => actions.newNote(true)) });
     if (actions.capture) items.push({ id: 'x-capture', section: 'More', label: 'Quick capture', sub: 'from any app', keys: '⌃⌥J', icon: <Icon.Bolt className="c-orange" />, run: done(actions.capture) });
+    items.push({ id: 'x-notify', section: 'More', label: actions.reminders.on ? 'Turn reminder notifications off' : 'Turn reminder notifications on', icon: <Icon.Bell className="c-red" />, run: done(actions.reminders.toggle) });
+    items.push({ id: 'x-notify-test', section: 'More', label: 'Send a test notification', sub: 'to see how reminders look', icon: <Icon.Bell className="c-quiet" />, run: done(actions.reminders.test) });
     items.push({ id: 'x-side', section: 'More', label: 'Show or hide the sidebar', keys: '⌘\\', icon: <Icon.Sidebar className="c-quiet" />, run: done(actions.toggleSidebar) });
     return items;
   }, [data.notes, data.people, templates, editor]);

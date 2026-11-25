@@ -118,3 +118,9 @@ export const Link = (p: SVGProps<SVGSVGElement>) => (
     <path d="M6.5 9.5l3-3M7 4.5l1.2-1.2a3 3 0 014.3 4.3L11.3 9M9 11.5l-1.2 1.2a3 3 0 01-4.3-4.3L4.7 7" />
   </svg>
 );
+export const Bell = (p: SVGProps<SVGSVGElement>) => (
+  <I {...p}>
+    <path d="M6.5 16.5V11a5.5 5.5 0 0 1 11 0v5.5l1.5 2h-14Z" />
+    <path d="M10 20.5a2.2 2.2 0 0 0 4 0" />
+  </I>
+);

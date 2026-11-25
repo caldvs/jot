@@ -59,10 +59,9 @@ type Props = {
   setData: Dispatch<SetStateAction<Data>>;
   openNote: (id: string) => void;
   newEntry: (noteId: string) => void;
-  goLogbook: () => void;
 };
 
-export function TodayView({ data, setData, openNote, newEntry, goLogbook }: Props) {
+export function TodayView({ data, setData, openNote, newEntry }: Props) {
   const today = todayKey();
   const week = addDays(7);
   const meetings = data.notes
@@ -73,8 +72,6 @@ export function TodayView({ data, setData, openNote, newEntry, goLogbook }: Prop
   const now = meetings.filter((m) => m.next.date === today);
   const soon = meetings.filter((m) => m.next.date > today);
 
-  const doneToday = data.todos.filter((t) => t.done && t.doneAt && dayKey(new Date(t.doneAt)) === today).length;
-  const edited = data.notes.filter((n) => dayKey(new Date(n.updatedAt)) === today && n.title.trim()).sort((a, b) => b.updatedAt - a.updatedAt);
   const anyDue = data.todos.some((t) => !t.done && t.due && t.due <= today);
   const [scheduling, setScheduling] = useState<string | null>(null);
   const setRepeats = (id: string, s: Schedule | null) => {
@@ -168,22 +165,6 @@ export function TodayView({ data, setData, openNote, newEntry, goLogbook }: Prop
         <section className="section">
           <h2 className="section-head">Coming up</h2>
           <div className="today-meets">{soon.map((m) => row(m, false))}</div>
-        </section>
-      )}
-
-      {(doneToday > 0 || edited.length > 0) && (
-        <section className="section today-foot">
-          {doneToday > 0 && (
-            <button type="button" className="today-chip" onClick={goLogbook}>
-              <Icon.Logbook className="c-green" width={15} height={15} /> {doneToday} done today
-            </button>
-          )}
-          {edited.slice(0, 6).map((n) => (
-            <button key={n.id} type="button" className="today-chip" onClick={() => openNote(n.id)}>
-              {n.entries ? <Icon.Repeat className="c-purple" width={14} height={14} /> : <Icon.Note className="c-orange" width={14} height={14} />}
-              {n.title.trim()}
-            </button>
-          ))}
         </section>
       )}
     </div>

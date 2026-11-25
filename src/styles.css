@@ -89,17 +89,17 @@ html.native .titlebar .lights i { visibility: hidden; }
 .search input { flex: 1; min-width: 0; font-size: 13px; color: var(--ink); }
 
 .nav-scroll { flex: 1; overflow-y: auto; margin: 0 -4px; padding: 0 4px; }
-.group { padding-bottom: 10px; }
+.group { display: flex; flex-direction: column; gap: 1px; padding-bottom: 12px; }
 .group-label { padding: 0 10px 4px; font-size: 11.5px; font-weight: 600; color: var(--faint); }
 .nav {
   display: flex;
   align-items: center;
   gap: 9px;
   width: 100%;
-  height: 27px;
+  height: 32px;
   padding: 0 10px 0 8px;
-  border-radius: 7px;
-  font-size: 13.5px;
+  border-radius: 8px;
+  font-size: 14px;
   text-align: left;
   font-weight: 500;
   transition: background 0.1s;
@@ -200,8 +200,10 @@ html.native .titlebar .lights i { visibility: hidden; }
 .todo-meta { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--quiet); }
 .due { font-weight: 500; }
 .red { color: var(--red); }
-.todo-actions { display: none; align-items: center; gap: 2px; position: absolute; right: 4px; top: 50%; transform: translateY(-50%); padding-left: 22px; background: linear-gradient(to right, rgb(247 247 248 / 0), #f7f7f8 20px); border-radius: 0 9px 9px 0; }
+.todo-actions { display: none; align-items: center; gap: 2px; position: absolute; right: 4px; top: 50%; transform: translateY(-50%); }
 .todo:hover .todo-actions { display: flex; }
+/* On hover the date, reminder and tags step left to make room for the buttons, rather than going under them. */
+.todo:hover:has(.todo-actions) .todo-meta, .todo.picking .todo-meta { margin-right: 88px; }
 .todo:has(.todo-edit) .todo-actions, .todo:has(.todo-edit) .todo-meta { display: none; }
 
 .result-note { display: flex; align-items: center; gap: 10px; width: 100%; height: 36px; padding: 0 8px; border-radius: 9px; font-size: 15px; text-align: left; }
@@ -241,7 +243,9 @@ html.native .titlebar .lights i { visibility: hidden; }
 .editor-bar { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px 0 28px; }
 .editor-meta { font-size: 12px; color: var(--faint); }
 .editor-scroll { flex: 1; overflow-y: auto; padding: 24px 64px 80px; }
-.editor-scroll > * { display: block; width: 100%; max-width: 620px; margin-left: auto; margin-right: auto; }
+/* The note's column grows with the pane, up to --col, so wider windows get wider notes. */
+.editor-scroll { --col: 900px; }
+.editor-scroll > * { display: block; width: 100%; max-width: var(--col); margin-left: auto; margin-right: auto; }
 .note-title { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; padding: 0; }
 .tags { display: flex !important; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .note-body { resize: none; overflow: hidden; margin-top: 16px; min-height: 300px; font-size: 15px; line-height: 1.6; color: var(--ink-2); }
@@ -339,28 +343,6 @@ html.native body {
 .todo.done .prio svg { opacity: 0.45; }
 .todo.urgent .todo-title { font-weight: 600; }
 
-/* ---- Tag filter bar (To-Dos, Logbook) ---- */
-.filters { display: flex; flex-wrap: wrap; gap: 6px; margin-top: -4px; margin-bottom: 20px; }
-.filter {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 28px;
-  padding: 0 11px;
-  border-radius: 999px;
-  background: rgb(0 0 0 / 0.045);
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--ink-2);
-  transition: background 0.12s, color 0.12s;
-}
-.filter:hover { background: rgb(0 0 0 / 0.07); }
-.filter i { width: 7px; height: 7px; border-radius: 50%; background: var(--tag); }
-.filter-count { color: var(--faint); font-size: 12px; font-variant-numeric: tabular-nums; }
-.filter.on { background: var(--tag, var(--ink)); color: #fff; font-weight: 600; }
-.filter.on i { background: #fff; }
-.filter.on .filter-count { color: rgb(255 255 255 / 0.75); }
-.page-head + .filters { margin-top: -6px; }
 
 /* ---- Age: to-dos left open a long time ---- */
 .age { display: inline-flex; align-items: center; gap: 3px; height: 20px; padding: 0 7px; border-radius: 999px; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -470,15 +452,23 @@ html.native body {
 /* ---- Sidebar foot: the Jot folder and importing ---- */
 .sidebar-foot { display: flex; flex-direction: column; gap: 6px; padding: 8px 4px 0; border-top: 0.5px solid rgb(0 0 0 / 0.06); }
 .folder-btn { display: flex; align-items: center; gap: 7px; height: 26px; padding: 0 8px; border-radius: 7px; font-size: 12px; color: var(--quiet); }
-.folder-btn:hover { background: var(--hover); color: var(--ink); }
+.folder-btn:hover, .folder-btn.on { background: var(--hover); color: var(--ink); }
+.sidebar-foot { position: relative; }
+/* While the folder panel is open the sidebar sits above the main pane, so the panel isn't cut off at its edge. */
+.sidebar:has(.folder-pop) { z-index: 30; }
+/* Where your notes are: opens up from the folder at the foot of the sidebar. */
+.folder-pop { position: absolute; z-index: 40; left: 0; bottom: calc(100% + 6px); width: 272px; padding: 12px; border-radius: 14px; background: rgb(255 255 255 / 0.98); box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.12), 0 14px 36px rgb(30 40 80 / 0.18); display: flex; flex-direction: column; gap: 6px; }
+.folder-pop-head { font-size: 12px; font-weight: 600; color: var(--ink); }
+.folder-path { margin: 0; padding: 6px 8px; border-radius: 8px; background: rgb(0 0 0 / 0.04); font: 12px ui-monospace, 'SF Mono', Menlo, monospace; color: var(--ink); overflow-wrap: anywhere; user-select: text; }
+.folder-note { margin: 0; font-size: 12px; line-height: 1.4; color: var(--quiet); }
+.folder-note b { color: var(--ink); font-weight: 600; }
+.folder-actions { display: flex; justify-content: flex-end; align-items: center; gap: 4px; margin-top: 2px; }
+.folder-actions .btn { height: 26px; padding: 0 12px; font-size: 12px; }
+.folder-actions button:disabled { opacity: 0.5; }
+.folder-import { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; padding-top: 10px; border-top: 0.5px solid rgb(0 0 0 / 0.08); }
+.window.rail .folder-pop { left: calc(100% + 12px); bottom: 0; }
 .folder-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .save-error { margin: 0; padding: 6px 8px; border-radius: 8px; background: rgb(255 59 48 / 0.1); color: var(--red); font-size: 11.5px; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
-.import-card { border-radius: 10px; background: rgb(255 255 255 / 0.6); box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.08); }
-.import-open { display: flex; align-items: center; gap: 7px; width: 100%; height: 30px; padding: 0 10px; font-size: 12.5px; font-weight: 600; color: var(--ink); }
-.import-card p { margin: 0; padding: 10px 10px 4px; font-size: 12px; line-height: 1.4; color: var(--quiet); }
-.import-card b { color: var(--ink); font-weight: 600; }
-.import-actions { display: flex; justify-content: flex-end; gap: 4px; padding: 4px 6px 8px; }
-.import-actions .btn { height: 26px; padding: 0 12px; font-size: 12px; }
 
 /* ---- Live markdown in notes and entries (MarkdownEditor) ---- */
 .md-editor { cursor: text; }
@@ -505,9 +495,28 @@ html.native body {
 .md-link { color: var(--blue); text-decoration: underline; text-decoration-color: rgb(0 122 255 / 0.35); text-underline-offset: 2px; }
 .md-quote { border-left: 3px solid var(--hair); padding-left: 12px !important; color: var(--quiet); }
 .md-num { color: var(--quiet); font-variant-numeric: tabular-nums; }
-.md-bullet { display: inline-block; width: 6px; height: 6px; margin: 0 10px 0 4px; border-radius: 3px; background: var(--ink-2); vertical-align: middle; position: relative; top: -1px; }
-.md-check { width: 16px; height: 16px; margin: 0 8px 0 1px; padding: 0; vertical-align: -3px; border: 1.5px solid var(--faint); border-radius: 5px; background: #fff; cursor: pointer; }
+.md-bullet { display: inline-block; box-sizing: content-box; width: 6px; height: 1.2em; margin: 0 0 0 4px; padding-right: 10px; vertical-align: -0.25em; position: relative; }
+/* The dot sits in a text-tall box, so the cursor on an empty bullet is full height, not the dot's; the gap after
+   the dot is inside the box, so the cursor waits where the text will start, not against the dot. */
+.md-bullet::before { content: ''; position: absolute; left: 0; top: calc(50% - 3.5px); width: 6px; height: 6px; border-radius: 3px; background: var(--ink-2); }
+.md-check-wrap { display: inline-block; padding: 0 8px 0 1px; }
+.md-check { width: 16px; height: 16px; margin: 0; padding: 0; vertical-align: -3px; border: 1.5px solid var(--faint); border-radius: 5px; background: #fff; cursor: pointer; }
 .md-check:hover { border-color: var(--blue); }
+/* A meeting's checklist line that's also a to-do. */
+.md-todo .md-check { border-color: #5856d6; }
+.md-hint { color: var(--faint); pointer-events: none; user-select: none; }
+.md-todo .md-check.on { border-color: #5856d6; background-color: #5856d6; }
+.md-todo-tools { display: inline-flex; align-items: center; gap: 6px; margin-left: 8px; vertical-align: 1px; user-select: none; white-space: nowrap; }
+.md-due { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; color: var(--quiet); }
+.md-due.late { color: #e0382e; }
+.md-due svg, .md-todo-btns svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.md-todo-btns { display: inline-flex; gap: 1px; opacity: 0; transition: opacity 0.12s; }
+.md-todo:hover .md-todo-btns { opacity: 1; }
+.md-todo-btns button { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; color: var(--faint); }
+.md-todo-btns button:hover { background: var(--hover); color: var(--ink); }
+.md-done .md-todo-tools { text-decoration: none; }
+.todo.flash { animation: todo-flash 1.6s ease-out; }
+@keyframes todo-flash { from { background: rgb(88 86 214 / 0.16); } }
 .md-check.on { border-color: var(--blue); background: var(--blue) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / 11px no-repeat; }
 .md-done { color: var(--faint); text-decoration: line-through; }
 .md-rule { display: inline-block; width: 100%; height: 1px; background: var(--hair); vertical-align: middle; }
@@ -732,6 +741,8 @@ body.blk-moving, body.blk-moving * { cursor: grabbing !important; user-select: n
 
 /* ---- Entries: the bin and date button show only once you've clicked into one ---- */
 .entry { isolation: isolate; }
+/* Its menus (/, @) hang over the next entry. */
+.entry:focus-within { z-index: 2; }
 .entry::before { content: ''; position: absolute; inset: 6px -14px 4px; border-radius: 12px; background: transparent; z-index: -1; transition: background 0.12s; pointer-events: none; }
 .entry-delete { opacity: 0; pointer-events: none; }
 .entry:hover .entry-delete { opacity: 0; }
@@ -977,7 +988,7 @@ body.pane-resizing .sidebar { transition: none; }
 .window.rail .search:focus-within { justify-content: flex-start; width: 240px; padding: 0 10px; margin-left: 4px; margin-right: -204px; background: #fff; }
 .window.rail .search:focus-within input { position: static; opacity: 1; width: auto; pointer-events: auto; }
 .window.rail .sidebar-foot { align-items: center; }
-.window.rail .import-card, .window.rail .folder-btn span { display: none; }
+.window.rail .folder-btn span { display: none; }
 .window.rail .folder-btn { width: 40px; justify-content: center; padding: 0; }
 .window.rail .save-error { width: 10px; height: 10px; padding: 0; border-radius: 50%; overflow: hidden; color: transparent; background: var(--red, #ff3b30); }
 
@@ -987,7 +998,7 @@ body.pane-resizing .sidebar { transition: none; }
 .editor-inner.single .editor-scroll { background: none; }
 .recurring .note-actions, .recurring .meetings-sheet,
 .single .note-actions, .single .body-sheet {
-  max-width: 620px;
+  max-width: var(--col);
   margin-left: auto;
   margin-right: auto;
   padding: 16px 0 0;
@@ -1017,8 +1028,8 @@ body.pane-resizing .sidebar { transition: none; }
   content: '';
   position: absolute;
   top: -14px;
-  left: calc(-1 * var(--pad) - max(0px, (100cqw - 620px - 2 * var(--pad)) / 2));
-  right: calc(-1 * var(--pad) - max(0px, (100cqw - 620px - 2 * var(--pad)) / 2));
+  left: calc(-1 * var(--pad) - max(0px, (100cqw - var(--col) - 2 * var(--pad)) / 2));
+  right: calc(-1 * var(--pad) - max(0px, (100cqw - var(--col) - 2 * var(--pad)) / 2));
   height: 10px;
   background: rgb(30 40 80 / 0.05);
   pointer-events: none;
@@ -1031,7 +1042,7 @@ body.pane-resizing .sidebar { transition: none; }
 .single .note-actions + .body-sheet::before { top: -18px; }
 
 /* A meeting's page: edge to edge across the pane, from band to band (no hover tint). */
-.editor-scroll { --bleed: calc(var(--pad) + max(0px, (100cqw - 620px - 2 * var(--pad)) / 2)); }
+.editor-scroll { --bleed: calc(var(--pad) + max(0px, (100cqw - var(--col) - 2 * var(--pad)) / 2)); }
 .recurring .entry::before { top: 0; bottom: 0; left: calc(-1 * var(--bleed)); right: calc(-1 * var(--bleed)); border-radius: 0; }
 .recurring .entries > .entry + .entry::before { top: -4px; }
 .recurring .entries-divider + .entries > .entry:first-child::before { top: 0; }
@@ -1112,7 +1123,7 @@ body.pane-resizing .sidebar { transition: none; }
 .fmt-bar .fmt-btn { min-width: 26px; height: 26px; padding: 0 4px; border-radius: 6px; color: var(--quiet); }
 .fmt-bar .fmt-btn:hover { color: var(--ink); }
 .fmt-bar .fmt-btn.on { color: var(--blue); }
-.fmt-bar .fmt-btn svg { stroke-width: 1.35; }
+.fmt-bar .fmt-btn svg { stroke-width: 1.5; }
 .fmt-bar .fmt-sep { height: 14px; margin: 0 7px; }
 .fmt-bar .fmt-style-btn { min-width: 0; height: 26px; gap: 5px; padding: 0 6px 0 8px; border-radius: 6px; background: none; box-shadow: none; color: var(--ink-2); font-weight: 500; }
 .fmt-bar .fmt-style-btn:hover, .fmt-bar .fmt-style-btn[aria-expanded='true'] { background: var(--hover); color: var(--ink); }
@@ -1149,6 +1160,12 @@ body.pane-resizing .sidebar { transition: none; }
 .md-editor .cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected] { background: var(--tint); color: var(--blue); }
 .md-editor .cm-editor .cm-tooltip.cm-tooltip-autocomplete .cm-completionDetail { margin-left: auto; font-style: normal; font-size: 11.5px; color: var(--faint); }
 .md-editor .cm-editor .cm-tooltip.cm-tooltip-autocomplete .cm-completionLabel { white-space: nowrap; }
+.md-editor .cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul > li:has(.cm-slash-icon) { align-items: center; }
+.cm-slash-icon { display: grid; place-items: center; color: var(--quiet); }
+.cm-slash-icon svg { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.cm-slash-icon.todo { color: #5856d6; }
+li[aria-selected] .cm-slash-icon { color: var(--blue); }
+.md-editor .cm-editor .cm-tooltip.cm-tooltip-autocomplete completion-section { display: block; padding: 8px 10px 3px; margin-top: 4px; border-top: 0.5px solid var(--hair); font-size: 11px; font-weight: 600; color: var(--faint); }
 /* Copy summary: beside an entry's bin (shown when the entry is picked), and in a note's bar. */
 .copy-menu { position: relative; display: inline-flex; }
 .entry-copy { display: inline-flex; opacity: 0; pointer-events: none; }
@@ -1172,9 +1189,6 @@ body.pane-resizing .sidebar { transition: none; }
 .today-meet .recur-face { width: 30px; height: 30px; font-size: 11px; }
 .today-meet .recur-faces .recur-face { width: 24px; height: 24px; font-size: 9px; box-shadow: 0 0 0 1.5px #fff; }
 .today-todos .todos { margin-top: 2px; }
-.today-foot { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 14px; border-top: 0.5px solid var(--hair); }
-.today-chip { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 999px; background: var(--fill); color: var(--ink-2); font-size: 13px; font-weight: 500; }
-.today-chip:hover { background: rgb(0 0 0 / 0.08); }
 
 /* ---- Palette (⌘K) ---- */
 .pal-back { position: fixed; inset: 0; z-index: 200; display: flex; justify-content: center; align-items: flex-start; padding-top: 12vh; background: rgb(30 40 80 / 0.08); animation: pal-fade 0.12s ease-out; }
@@ -1360,20 +1374,9 @@ html.capture-page:not(.native) #root { display: grid; place-items: center; }
 
 
 /* ---- A recurring note's "Edit meeting": who comes and when, shown only while editing ---- */
-.meet-edit { height: 26px; padding: 0 10px; border-radius: 7px; font-size: 12.5px; font-weight: 500; color: var(--quiet); white-space: nowrap; }
-.meet-edit:hover { background: var(--hover); color: var(--ink); }
-.meet-edit.on { background: var(--blue); color: #fff; }
-.meet-details { animation: meet-in 0.18s ease-out; }
 @keyframes meet-in { from { opacity: 0; transform: translateY(-3px); } }
 
 /* ---- The next meeting's slot: dashed, above the meetings that happened ---- */
-.next-entry { display: flex; align-items: center; gap: 10px; margin: 10px 0 6px; padding: 8px 8px 8px 14px; border: 1px dashed rgb(175 82 222 / 0.35); border-radius: 12px; background: rgb(175 82 222 / 0.03); }
-.next-entry:hover { background: rgb(175 82 222 / 0.06); border-color: rgb(175 82 222 / 0.5); }
-.next-entry-date { font-size: 15px; font-weight: 700; color: #9a3fc8; white-space: nowrap; }
-.next-entry-label { font-size: 12.5px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.next-entry .tpl-menu { z-index: 60; }
-.next-entry .tpl-menu span { font-size: 13px; font-weight: 400; color: inherit; }
-.next-entry .tpl-menu .tpl-head { font-size: 11.5px; font-weight: 600; color: var(--faint); }
 
 /* ---- Buttons shaped like the Mac's (a raised rounded rectangle with an edge), in Jot's colours ---- */
 .mac-btn { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 12px; border-radius: 6px; font-size: 13px; font-weight: 600; white-space: nowrap; color: #4b49c8; background: linear-gradient(rgb(255 255 255 / 0.7), rgb(255 255 255 / 0)), rgb(88 86 214 / 0.1); box-shadow: 0 0 0 0.5px rgb(88 86 214 / 0.35), 0 1px 1.5px rgb(30 30 90 / 0.1), inset 0 0.5px 0 rgb(255 255 255 / 0.8); }
@@ -1385,7 +1388,6 @@ html.capture-page:not(.native) #root { display: grid; place-items: center; }
 .mac-btn.default:active { background: #7f30b6; }
 
 /* ---- A quieter meeting page (mockups/quieter-meeting.html) ---- */
-.add-action-row { max-width: 620px; margin: 14px auto 0; }
 /* No grey bands: the next-meeting slot starts the meetings, and a rule starts each one. */
 .recurring .entries > .entry + .entry::after,
 .recurring .note-actions::before,
@@ -1393,7 +1395,6 @@ html.capture-page:not(.native) #root { display: grid; place-items: center; }
 .recurring .note-actions { margin-top: 18px; padding-top: 0; border-top: 0; }
 .recurring .meetings-sheet,
 .recurring .note-actions + .meetings-sheet { margin-top: 16px; padding-top: 0; border-top: 0; }
-.recurring .next-entry { margin: 0 0 10px; }
 
 /* Each meeting: the date down the left like a diary, the notes beside it, a rule across the top. */
 .recurring .entries > .entry,
@@ -1415,24 +1416,10 @@ html.capture-page:not(.native) #root { display: grid; place-items: center; }
 .recurring .entry-main .entry-body { margin-top: -5px; }
 
 /* ---- Narrow panes: the next-meeting slot gives way in order (label, then the template's name), never overlapping ---- */
-.next-entry > * { flex-shrink: 0; }
-.next-entry .next-entry-label { flex-shrink: 1; min-width: 0; }
-.next-entry .tpl-pick { display: flex; flex-shrink: 1; min-width: 0; }
-.next-entry .tpl-pick-btn { min-width: 0; max-width: 100%; text-overflow: ellipsis; }
-@container (max-width: 520px) { .next-entry-label { display: none; } }
 /* A picked meeting's copy and delete float at its top right: its first line keeps clear of them. */
 .recurring .entry.selected .entry-body .cm-line:first-child { padding-right: 60px; }
 
 /* ---- The next meeting as a diary row: its date down the left (purple: still to come), a dashed page for its notes ---- */
-.recurring .next-entry { display: grid; grid-template-columns: 58px minmax(0, 1fr); column-gap: 14px; align-items: start; margin: 0; padding: 4px 0 16px; border: 0; border-radius: 0; background: none; }
-.recurring .next-entry:hover { background: none; }
-.next-entry-side { display: grid; justify-items: start; gap: 1px; padding-top: 2px; font-size: 12px; font-weight: 500; line-height: 1.15; color: #b57ad8; }
-.next-entry-side b { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; color: #9a3fc8; }
-.next-entry-page { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 58px; padding: 8px 8px 8px 14px; border: 1px dashed rgb(175 82 222 / 0.35); border-radius: 12px; background: rgb(175 82 222 / 0.03); }
-.next-entry:hover .next-entry-page { background: rgb(175 82 222 / 0.06); border-color: rgb(175 82 222 / 0.5); }
-.next-entry-page > * { flex-shrink: 0; }
-.next-entry-page .next-entry-label { flex-shrink: 1; min-width: 0; font-size: 13.5px; color: var(--faint); }
-.next-entry-page .tpl-pick { display: flex; flex-shrink: 1; min-width: 0; }
 
 /* ---- What I Did: everything done in a period, day by day like a diary ---- */
 .c-indigo { color: #5856d6; }
@@ -1565,3 +1552,185 @@ button.state:active { transform: scale(0.88); }
 .did-count { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px 2px 6px; border-radius: 999px; background: rgb(0 122 255 / 0.08); color: #0060c7; font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .did-count .did-mark { top: 0; width: 13px; height: 13px; }
 .did-count .did-mark.done::after { left: 4px; top: 1.2px; }
+
+/* ---- A to-do's time (Remind.tsx): its colour rises as the time nears ---- */
+.due-time { display: inline-flex; align-items: center; gap: 4px; font-weight: 500; white-space: nowrap; cursor: default; }
+.due-time svg { flex: none; }
+.due-time.today { color: #0058c4; }
+.due-time.soon { color: #b35300; }
+.due-time.now, .due-time.overdue { color: var(--red); font-weight: 600; }
+.due-time.now svg { animation: remind-ring 1.6s ease-in-out infinite; transform-origin: 50% 15%; }
+@keyframes remind-ring { 0%, 60%, 100% { transform: rotate(0); } 10%, 30%, 50% { transform: rotate(14deg); } 20%, 40% { transform: rotate(-14deg); } }
+@media (prefers-reduced-motion: reduce) { .due-time.now svg { animation: none; } }
+.icon-btn.remind-on { color: var(--blue); }
+.remind-at.bad input { color: var(--red); }
+.ctx:has(> .remind-at), .ctx-panel:has(> .remind-at) { min-width: 330px; }
+/* The date picker with a time, for reminders */
+.dp-time { margin: 10px 0 0; padding-top: 10px; border-top: 0.5px solid var(--hair); }
+.dp-times { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-bottom: 8px; }
+.dp-times button { height: 26px; border-radius: 7px; background: rgb(0 0 0 / 0.045); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.dp-times button:hover { background: var(--tint); color: #0a63c9; }
+.dp-times button.on { background: var(--blue); color: #fff; }
+.dp-time-row { display: flex; gap: 6px; }
+.dp-time-row input { flex: 1; min-width: 0; height: 30px; padding: 0 8px; border-radius: 7px; background: rgb(0 0 0 / 0.045); font-size: 13px; font-variant-numeric: tabular-nums; -webkit-user-select: text; user-select: text; }
+.dp-set { height: 30px; padding: 0 12px; border-radius: 7px; background: var(--blue); color: #fff; font-size: 12.5px; font-weight: 600; }
+.dp-set:disabled { opacity: 0.4; }
+
+
+/* ---- A meeting's control strip, under its title: who (a 1:1), repeats, template, + Action, New Note ---- */
+/* The row lines up with the title (centred like everything in the editor); the strip inside is only as wide as it needs. */
+.meet-strip-row { margin-top: 12px; margin-bottom: 18px; }
+.meet-strip { display: flex; flex-wrap: nowrap; align-items: center; gap: 0; width: max-content; max-width: 100%; margin: 0 0 0 -3px; padding: 3px; border-radius: 10px; background: rgb(0 0 0 / 0.035); }
+.meet-strip .seg { position: relative; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 11px; border-radius: 8px; font-size: 13px; color: var(--ink-2); white-space: nowrap; }
+.meet-strip .seg.unset { color: var(--quiet); }
+.meet-strip .seg:hover:not(:disabled), .meet-strip .seg.on { background: rgb(255 255 255 / 0.9); color: var(--ink); box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.06), 0 1px 2px rgb(0 0 0 / 0.05); }
+.meet-strip .seg:disabled { opacity: 0.45; }
+.meet-strip .seg svg { flex: none; }
+.meet-strip .seg-chev { fill: none; stroke: currentColor; stroke-width: 1.8; opacity: 0.55; margin-left: -1px; }
+/* Hairlines between the parts; none either side of the one that's hovered or open. */
+.meet-strip > * + * { position: relative; }
+.meet-strip > * + *::before { content: ''; position: absolute; left: 0; top: 9px; bottom: 9px; width: 0.5px; background: rgb(0 0 0 / 0.12); pointer-events: none; }
+.meet-strip > .seg.go::before { display: none; }
+.meet-strip .seg.go { margin-left: 6px; background: var(--purple, #af52de); color: #fff; font-weight: 600; }
+.meet-strip .seg.go:hover { background: #9a3fc8; color: #fff; box-shadow: none; }
+.seg-anchor, .meet-strip .tpl-pick { position: relative; display: inline-flex; }
+.seg-people { display: inline-flex; align-items: center; padding: 0 4px; }
+.meet-strip .people-chip-btn.empty { border: 0; height: 28px; padding: 0 8px; color: var(--quiet); font-size: 13px; }
+.meet-strip .people-chip-btn.empty:hover { color: var(--ink); background: rgb(255 255 255 / 0.9); }
+.meet-strip .tpl-menu { z-index: 60; left: 0; right: auto; top: calc(100% + 6px); }
+.meet-strip .tpl-menu span { font-size: 13px; font-weight: 400; color: inherit; }
+.meet-strip .tpl-menu .tpl-head { font-size: 11.5px; font-weight: 600; color: var(--faint); }
+.seg-anchor, .meet-strip .tpl-pick { min-width: 0; flex-shrink: 1; }
+.seg-anchor .seg, .meet-strip .tpl-pick .seg { min-width: 0; max-width: 100%; }
+.seg-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.meet-strip .seg.go, .meet-strip > button { flex-shrink: 0; }
+
+/* ---- A meeting note, refined further (mockups/meeting-type.html, "Further") ---- */
+/* Lists: bullet and box text share one edge, 22px in; the markers are quieter than the words. */
+.md-bullet { margin-left: 6px; width: 5px; padding-right: 11px; }
+.md-bullet::before { top: calc(50% - 2.5px); width: 5px; height: 5px; border-radius: 50%; background: #8e8e93; }
+.md-check-wrap { padding: 0 7px 0 0; }
+.md-check { width: 15px; height: 15px; border-radius: 4.5px; }
+/* Names: medium weight and a pixel shorter, so a line with a name isn't taller than the rest. */
+.mention { height: 19px; padding: 0 6px 0 2px; font-weight: 500; vertical-align: 0.5px; }
+.mention i { width: 15px; height: 15px; font-size: 7px; }
+.participant .mention { font-weight: 600; }
+
+/* The writing: more line spacing, a comfortable line length, even gaps. */
+.entry-body { line-height: 1.72; letter-spacing: -0.003em; }
+.entry-body .cm-content { max-width: 72ch; }
+.recurring .entry-main .entry-body { margin-top: -6px; }
+.entry-body .md-h { font-size: 0.97em !important; font-weight: 600; letter-spacing: -0.005em; padding-top: 24px; padding-bottom: 4px; }
+.entry-body .md-h.md-after-blank { padding-top: 14px; }
+.entry-body .cm-line.md-h:first-child { padding-top: 0; }
+.entry-body .cm-line.md-blank { height: 10px; overflow: hidden; }
+.entry-body .cm-line.md-blank-more { height: 0; }
+.entry-body .cm-line.md-para-next { padding-top: 6px; }
+.entry-body .cm-line.md-li, .entry-body .cm-line.md-task { padding-top: 2px; padding-bottom: 2px; }
+
+/* Each meeting: more room around it, a finer rule, a calmer date. */
+.recurring .entries > .entry,
+.recurring .entries > .entry + .entry { column-gap: 22px; padding: 28px 0 26px; border-top: 0.5px solid rgb(0 0 0 / 0.12); }
+.recurring .entries > .entry:last-child { padding-bottom: 26px; }
+.recurring .entry-date { gap: 3px; padding-top: 3px; }
+.recurring .entry-date b { font-size: 22px; font-weight: 600; letter-spacing: -0.025em; font-variant-numeric: tabular-nums; }
+.entry-people .people-stack i { box-shadow: 0 0 0 1.5px #fff; }
+.entry-people .people-stack i + i { margin-left: -4px; }
+
+/* The outcome: the meeting's last word, not a form field. */
+.outcome { margin: 22px 0 0; padding: 10px 14px; border-radius: 9px; background: rgb(88 86 214 / 0.045); box-shadow: none; }
+.outcome:not(:focus-within):has(.outcome-body .cm-placeholder) { background: rgb(88 86 214 / 0.025); box-shadow: none; }
+.outcome-label { font-size: 10.5px; letter-spacing: 0.06em; }
+.md-editor.outcome-body { line-height: 1.55; }
+
+/* ---- The meeting principles, across the app (mockups/principles-app.html) ----
+   Numbers are the principles: 1 even gaps, 2 one text edge, 3 quieter markers, 4 air in lists,
+   5 lighter names and headings, 6 calmer dates and faces, 7 softer outcome, 8 more room, finer lines; F further. */
+
+/* Headings: ink and semibold everywhere, a group's colour kept as a small dot (5), more room between them (1, 8). */
+.section-head { align-items: center; color: var(--ink); font-size: 13.5px; font-weight: 600; letter-spacing: -0.005em; border-bottom-color: rgb(0 0 0 / 0.12); }
+.section-head.red { color: var(--red); }
+.section + .section { margin-top: 30px; }
+.section-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; margin-right: -2px; }
+.section-count { font-weight: 500; font-variant-numeric: tabular-nums; }
+
+/* To-do rows: a smaller box, a little more air, meta as quiet text rather than chips (3, 4). */
+.todo { gap: 8px; min-height: 38px; }
+.todo .box { width: 15px; height: 15px; border-radius: 4.5px; }
+.todo-title { font-size: 14.5px; letter-spacing: -0.003em; }
+.todo-meta { gap: 10px; font-size: 12px; }
+.todo-meta .tag { height: auto; padding: 0; background: none; }
+.age, .age.week, .age.aging, .age.old { height: auto; padding: 0; background: none; font-weight: 500; }
+.age.week { color: var(--faint); }
+.todo-link { background: none; padding: 0 4px 0 2px; }
+
+/* Logbook: grey ticks, and only the time, since the heading gives the day (3). */
+.logbook .todo.done .box.on { background: #8e8e93; border-color: #8e8e93; }
+.logbook .done-at { min-width: 38px; text-align: right; }
+
+/* Today: "open actions" as indigo text, not a pill (7); calmer weekdays and faces (6). */
+.today-meet-actions { background: none; padding: 0; font-weight: 500; }
+.today-meet-day { font-weight: 500; font-variant-numeric: tabular-nums; }
+.today-meet .recur-face { width: 28px; height: 28px; font-size: 10.5px; }
+
+/* What I Did: each day like a meeting (6, 8, F), grey ticks (3), outcomes labelled like the meeting's (7). */
+.did-day, .did-week { border-top: 0.5px solid rgb(0 0 0 / 0.12); }
+.did-day { column-gap: 22px; padding: 24px 0 22px; }
+.did-week .did-day:first-of-type { border-top: 0; }
+.did-date { gap: 3px; padding-top: 3px; }
+.did-date b { font-size: 22px; font-weight: 600; letter-spacing: -0.025em; font-variant-numeric: tabular-nums; }
+.did-items { gap: 2px; }
+.did-item { gap: 8px; }
+.did-items .did-mark.done { background: #8e8e93; }
+.did-sub { margin-top: 1px; line-height: 1.55; }
+.did-sub em { margin-right: 7px; font-size: 10px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #5856d6; }
+
+/* A note's title a touch lighter (5); a person's name smaller still (6). */
+.note-title { font-weight: 650; letter-spacing: -0.022em; }
+.person-head .note-title { font-size: 24px; font-weight: 600; }
+
+/* Notes and a person's page read like a meeting (F, 1, 4): the same spacing, line length and heading rhythm. */
+.note-body, .person-details { line-height: 1.72; letter-spacing: -0.003em; }
+.note-body .cm-content, .person-details .cm-content { max-width: 72ch; }
+.note-body .md-h, .person-details .md-h { font-weight: 600; letter-spacing: -0.005em; padding-top: 24px; padding-bottom: 4px; }
+.note-body .md-h.md-after-blank, .person-details .md-h.md-after-blank { padding-top: 14px; }
+.note-body .cm-line.md-h:first-child, .person-details .cm-line.md-h:first-child { padding-top: 0; }
+.note-body .cm-line.md-blank, .person-details .cm-line.md-blank { height: 10px; overflow: hidden; }
+.note-body .cm-line.md-blank-more, .person-details .cm-line.md-blank-more { height: 0; }
+.note-body .cm-line.md-para-next, .person-details .cm-line.md-para-next { padding-top: 6px; }
+.note-body .cm-line.md-li, .note-body .cm-line.md-task, .person-details .cm-line.md-li, .person-details .cm-line.md-task { padding-top: 2px; padding-bottom: 2px; }
+
+/* A one-off note: a fine line instead of the grey band under Actions (8), a smaller label (5),
+   tags as coloured text (3), and the outcome straight after the writing (7). */
+.single .note-actions-head { font-size: 10.5px; font-weight: 600; letter-spacing: 0.06em; }
+.single .note-actions + .body-sheet::before { left: 0; right: 0; height: 0; border-top: 0.5px solid rgb(0 0 0 / 0.12); background: none; }
+.note-actions-head .tag, .tags .tag, .note-card-tag { height: auto; padding: 0; background: none; }
+.note-body.md-editor { min-height: 96px; }
+.body-sheet .outcome { margin-top: 22px; }
+
+/* The notes list: even gaps between groups (1), lighter names and smaller faces (5, 6), roomier snippets (4). */
+.note-group:not(:first-child) { padding-top: 16px; }
+.recur-sub { padding-top: 12px; font-weight: 500; }
+.recur-list .recur-face { width: 24px; height: 24px; font-size: 9px; }
+.recur-name, .person-name { font-weight: 500; }
+.note-card { padding: 10px 12px 11px; }
+.note-card-snippet { line-height: 1.5; }
+/* An empty editor's one line holds its placeholder, so it keeps its height. */
+.cm-line.md-blank:has(.cm-placeholder) { height: auto !important; overflow: visible; }
+
+/* A one-off note: the day it was written down the left, beside the writing, as in a recurring note. */
+.single .body-sheet { display: grid; grid-template-columns: 58px minmax(0, 1fr); column-gap: 22px; }
+.note-side { display: grid; justify-items: start; align-content: start; gap: 6px; }
+.note-day { display: grid; justify-items: start; gap: 3px; padding-top: 3px; font-size: 12px; font-weight: 500; line-height: 1.15; color: var(--quiet); cursor: default; }
+.note-day b { font-size: 22px; font-weight: 600; letter-spacing: -0.025em; font-variant-numeric: tabular-nums; color: var(--ink); }
+.note-main { min-width: 0; }
+.note-main .note-body { margin-top: -6px; }
+.body-sheet:hover .entry-people.empty, .body-sheet:focus-within .entry-people.empty { opacity: 1; }
+
+/* What I Did: the range stays centred with the page in a wide window, indented under the title. */
+.did-range { margin: 2px auto 18px; padding-left: 38px; }
+
+/* The list beside a note (Notes, People, Templates): a soft cool tint and a firmer edge, so it reads as its
+   own column next to the white page, quieter than the sidebar's colour. */
+.note-list, .people-list { background: rgb(240 242 247 / 0.92); border-right: 0.5px solid rgb(0 0 0 / 0.1); box-shadow: inset -1px 0 0 rgb(255 255 255 / 0.6); }
+.note-card + .note-card::before { border-top-color: rgb(0 0 0 / 0.07); }

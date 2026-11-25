@@ -4,6 +4,10 @@ export type Folder = {
   read(): Promise<[string, string][]>;
   write(changes: [string, string | null][]): Promise<void>;
   reveal(): Promise<void>;
+  /** The Mac's folder picker (not in the browser): where you'd like Jot to keep your notes. null if cancelled. */
+  pick?(): Promise<Picked | null>;
+  /** Switches to that folder from now on; `bring` copies your notes there first. */
+  use?(path: string, bring: boolean): Promise<void>;
   /** The old Todos app's folder and its files, if it has one. */
   oldTodos(): Promise<[string, [string, string][]] | null>;
   /** An image in attachments/ as something an <img> can show. */
@@ -13,6 +17,8 @@ export type Folder = {
   copyIn(fromRoot: string, files: [string, string][]): Promise<void>;
 };
 
+export type Picked = { path: string; hasNotes: boolean; same: boolean };
+
 type Internals = { invoke: (cmd: string, args?: Record<string, unknown>) => Promise<unknown> };
 const tauri = (window as unknown as { __TAURI_INTERNALS__?: Internals }).__TAURI_INTERNALS__;
 
@@ -21,6 +27,8 @@ const viaTauri = (t: Internals): Folder => ({
   read: () => t.invoke('read_folder') as Promise<[string, string][]>,
   write: (changes) => t.invoke('write_folder', { changes }) as Promise<void>,
   reveal: () => t.invoke('reveal_folder') as Promise<void>,
+  pick: () => t.invoke('pick_folder') as Promise<Picked | null>,
+  use: (path, bring) => t.invoke('use_folder', { path, bring }) as Promise<void>,
   oldTodos: () => t.invoke('old_todos_folder') as Promise<[string, [string, string][]] | null>,
   imageUrl: (path) => t.invoke('read_image', { path }) as Promise<string>,
   saveImage: (path, data) => t.invoke('save_image', { path, data }) as Promise<void>,

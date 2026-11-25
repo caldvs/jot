@@ -11,7 +11,7 @@ export type MenuItem =
   | { kind: 'sep' }
   | { kind: 'head'; label: ReactNode };
 
-export function ContextMenu({ at, items, onClose }: { at: { x: number; y: number }; items: MenuItem[]; onClose: () => void }) {
+export function ContextMenu({ at, items, onClose, footer }: { at: { x: number; y: number }; items: MenuItem[]; onClose: () => void; footer?: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState(at);
   useLayoutEffect(() => {
@@ -37,6 +37,7 @@ export function ContextMenu({ at, items, onClose }: { at: { x: number; y: number
   return createPortal(
     <div ref={box} className="ctx" role="menu" style={{ left: pos.x, top: pos.y }} onContextMenu={(e) => e.preventDefault()}>
       <Items items={items} onClose={onClose} />
+      {footer}
     </div>,
     document.body,
   );

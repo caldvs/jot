@@ -1,24 +1,128 @@
 //! Jot keeps its data as markdown files in a folder (see src/format.ts for the layout).
 //! This side only reads and writes that folder, and reads the old Todos app's folder for importing.
 
+mod alerts;
+
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Mutex, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::window::{Effect, EffectState, EffectsBuilder};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
-/// The folder: $JOT_FOLDER if set; in a dev build, jot/dev-folder (shared with the browser at localhost:5181);
-/// otherwise ~/Documents/Jot.
+/// Where Jot keeps settings.json (the folder you chose): its own support folder, so Jot and Jot Dev each have one.
+static SETTINGS: OnceLock<PathBuf> = OnceLock::new();
+/// The folder you chose in the app, if you have.
+static CHOSEN: Mutex<Option<PathBuf>> = Mutex::new(None);
+
+/// Without a choice: in a dev build, jot/dev-folder (shared with the browser at localhost:5181); otherwise ~/Documents/Jot.
+fn default_folder() -> Result<PathBuf, String> {
+    if cfg!(debug_assertions) {
+        return Ok(Path::new(env!("CARGO_MANIFEST_DIR")).join("../dev-folder"));
+    }
+    Ok(PathBuf::from(std::env::var("HOME").map_err(|e| e.to_string())?).join("Documents").join("Jot"))
+}
+
+/// The folder: $JOT_FOLDER if set, else the one you chose, else the default.
 fn folder() -> Result<PathBuf, String> {
+    let chosen = CHOSEN.lock().map_err(|e| e.to_string())?.clone();
     let dir = match std::env::var("JOT_FOLDER") {
         Ok(p) if !p.is_empty() => PathBuf::from(p),
-        _ if cfg!(debug_assertions) => Path::new(env!("CARGO_MANIFEST_DIR")).join("../dev-folder"),
-        _ => PathBuf::from(std::env::var("HOME").map_err(|e| e.to_string())?).join("Documents").join("Jot"),
+        _ => match chosen {
+            Some(p) => p,
+            None => default_folder()?,
+        },
     };
     fs::create_dir_all(&dir).map_err(|e| format!("Couldn't create {}: {e}", dir.display()))?;
-    Ok(dir)
+    // Its real path, so it reads ~/Developer/jot/dev-folder rather than …/src-tauri/../dev-folder.
+    Ok(fs::canonicalize(&dir).unwrap_or(dir))
+}
+
+/// Reads the chosen folder from settings.json, if it's still there (a disconnected drive falls back to the default).
+fn load_settings(path: PathBuf) {
+    let chosen = fs::read_to_string(&path)
+        .ok()
+        .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+        .and_then(|v| v.get("folder")?.as_str().map(PathBuf::from))
+        .filter(|p| p.is_dir());
+    if let Ok(mut c) = CHOSEN.lock() {
+        *c = chosen;
+    }
+    let _ = SETTINGS.set(path);
+}
+
+/// Does a folder already have Jot's files in it?
+fn has_jot_files(p: &Path) -> bool {
+    p.join("todos.md").is_file() || p.join("notes").is_dir() || p.join("recurring").is_dir() || p.join(".jot").is_dir()
+}
+
+/// Copies one folder's files into another, leaving anything already there alone. Skips hidden files but .jot.
+fn copy_tree(from: &Path, to: &Path) -> Result<(), String> {
+    fs::create_dir_all(to).map_err(|e| e.to_string())?;
+    for entry in fs::read_dir(from).map_err(|e| e.to_string())?.flatten() {
+        let name = entry.file_name();
+        let hidden = name.to_string_lossy().starts_with('.');
+        if hidden && name != ".jot" {
+            continue;
+        }
+        let (src, dest) = (entry.path(), to.join(&name));
+        if src.is_dir() {
+            copy_tree(&src, &dest)?;
+        } else if !dest.exists() {
+            fs::copy(&src, &dest).map_err(|e| format!("Couldn't copy {}: {e}", src.display()))?;
+        }
+    }
+    Ok(())
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Picked {
+    path: String,
+    /// It already has Jot's notes in it (it'll open them), or not (you can bring yours along).
+    has_notes: bool,
+    /// It's the folder Jot's using now.
+    same: bool,
+}
+
+/// The Mac's folder picker. None if you cancel.
+#[tauri::command]
+async fn pick_folder(app: AppHandle) -> Result<Option<Picked>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let current = folder()?;
+    let start = current.parent().map(Path::to_path_buf).unwrap_or_else(|| current.clone());
+    let Some(picked) = app.dialog().file().set_title("Choose where Jot keeps your notes").set_directory(start).blocking_pick_folder() else {
+        return Ok(None);
+    };
+    let path = picked.into_path().map_err(|e| e.to_string())?;
+    let canon = |p: &Path| fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+    let (path_c, current_c) = (canon(&path), canon(&current));
+    if path_c != current_c && path_c.starts_with(&current_c) {
+        return Err("That folder is inside Jot's folder. Choose one outside it.".into());
+    }
+    Ok(Some(Picked { has_notes: has_jot_files(&path), same: path_c == current_c, path: path.to_string_lossy().into_owned() }))
+}
+
+/// Switches Jot to another folder, remembered from now on. With `bring`, your notes are copied there first;
+/// the old folder is left as it is.
+#[tauri::command]
+fn use_folder(path: String, bring: bool) -> Result<(), String> {
+    let to = PathBuf::from(&path);
+    if !to.is_dir() {
+        return Err(format!("{path} isn't a folder"));
+    }
+    if bring {
+        copy_tree(&folder()?, &to)?;
+    }
+    let settings = SETTINGS.get().ok_or("Settings aren't available")?;
+    if let Some(dir) = settings.parent() {
+        fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    fs::write(settings, serde_json::json!({ "folder": path }).to_string()).map_err(|e| e.to_string())?;
+    *CHOSEN.lock().map_err(|e| e.to_string())? = Some(to);
+    Ok(())
 }
 
 /// A path inside the folder that Jot may touch: relative, no `..`, a .md file or .jot/*.json.
@@ -320,7 +424,11 @@ fn capture_window(app: &AppHandle) -> tauri::Result<()> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let alerts = alerts::Alerts::default();
     tauri::Builder::default()
+        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_dialog::init())
+        .manage(alerts.clone())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, shortcut, event| {
@@ -330,8 +438,13 @@ pub fn run() {
                 })
                 .build(),
         )
-        .setup(|app| {
+        .setup(move |app| {
+            if let Ok(dir) = app.path().app_config_dir() {
+                load_settings(dir.join("settings.json"));
+            }
             capture_window(app.handle())?;
+            // Reminders are shown from here, so they arrive while the window is hidden.
+            alerts.start(app.handle().clone());
             // Another copy of Jot (the dev build, say) may hold the shortcut already: then this one goes without.
             if let Err(e) = app.global_shortcut().register(capture_shortcut()) {
                 eprintln!("Quick capture shortcut not available: {e}");
@@ -358,6 +471,8 @@ pub fn run() {
             read_folder,
             write_folder,
             reveal_folder,
+            pick_folder,
+            use_folder,
             old_todos_folder,
             read_image,
             save_image,
@@ -365,7 +480,9 @@ pub fn run() {
             open_url,
             show_capture,
             hide_capture,
-            capture
+            capture,
+            alerts::schedule_alerts,
+            alerts::test_alert
         ])
         .build(tauri::generate_context!())
         .expect("error while running Jot")
@@ -413,4 +530,26 @@ mod tests {
         assert!(image_path(root, "notes/a.png").is_err());
         assert!(image_path(root, "attachments/a.md").is_err());
     }
+
+    #[test]
+    fn copying_a_folder_keeps_what_is_there() {
+        let root = std::env::temp_dir().join(format!("jot-copy-{}", now_ms()));
+        let (from, to) = (root.join("from"), root.join("to"));
+        fs::create_dir_all(from.join("notes")).unwrap();
+        fs::create_dir_all(from.join(".jot")).unwrap();
+        fs::write(from.join("todos.md"), "# To-Dos\n").unwrap();
+        fs::write(from.join("notes/a.md"), "a").unwrap();
+        fs::write(from.join(".jot/app.json"), "{}").unwrap();
+        fs::write(from.join(".DS_Store"), "x").unwrap();
+        fs::create_dir_all(to.join("notes")).unwrap();
+        fs::write(to.join("notes/a.md"), "mine").unwrap();
+        assert!(has_jot_files(&from));
+        assert!(!has_jot_files(&root));
+        copy_tree(&from, &to).unwrap();
+        assert_eq!(fs::read_to_string(to.join("notes/a.md")).unwrap(), "mine");
+        assert!(to.join("todos.md").is_file() && to.join(".jot/app.json").is_file());
+        assert!(!to.join(".DS_Store").exists());
+        fs::remove_dir_all(root).unwrap();
+    }
+
 }

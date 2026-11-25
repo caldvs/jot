@@ -11,6 +11,7 @@
 import { autocompletion, type Completion, type CompletionContext } from '@codemirror/autocomplete';
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { markdown, markdownKeymap } from '@codemirror/lang-markdown';
+import { setTyping } from './actions';
 import { Compartment, EditorSelection, EditorState, Facet, Prec, StateEffect, StateField, type Range } from '@codemirror/state';
 import { Decoration, drawSelection, EditorView, keymap, placeholder as placeholderExt, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from '@codemirror/view';
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
@@ -27,6 +28,17 @@ import { initials, MENTION_RE, personColor, personFor, tagColor, type Person } f
 /** Everyone in People, for mention pills and @ suggestions. */
 const NOBODY: Person[] = [];
 const peopleFacet = Facet.define<Person[], Person[]>({ combine: (v) => v[0] ?? [] });
+
+/** A to-do written as a checklist line, as the line shows it: its date, and whether it reminds. */
+export type LinkedTodo = { done: boolean; label?: string; late?: boolean; remind?: boolean };
+/** The to-dos a meeting's checklist lines stand for, and what their hover buttons do. */
+export type LinkedTodos = {
+  get: (id: string) => LinkedTodo | undefined;
+  tool: (id: string, tool: 'date' | 'remind' | 'open', at: DOMRect) => void;
+  /** The cursor left a new action line: make its to-do now. */
+  relink: () => void;
+};
+const linkedFacet = Facet.define<LinkedTodos | null, LinkedTodos | null>({ combine: (v) => v[0] ?? null });
 
 class MentionWidget extends WidgetType {
   constructor(
@@ -54,7 +66,8 @@ class MentionWidget extends WidgetType {
 }
 
 const HEADING = /^(#{1,6}) /;
-const TASK = /^(\s*)([-*+]) \[([ xX])\] /;
+/** A checklist item. In a meeting it may carry its to-do's id (see actions.ts), hidden along with the box. */
+const TASK = /^(\s*)([-*+]) \[([ xX])\] (?:<!-- todo:([\w-]+) --> ?)?/;
 const BULLET = /^(\s*)([-*+]) (?!\[[ xX]\] )/;
 const NUMBERED = /^(\s*)(\d+)[.)] /;
 /** How wide one space of a list item's indentation is drawn (two spaces: one level, about a bullet's width). */
@@ -103,7 +116,11 @@ class Check extends WidgetType {
     return o.done === this.done && o.at === this.at;
   }
   toDOM(view: EditorView) {
+    // The gap after the box is inside the widget, so on an empty line the cursor waits where the text starts.
+    const w = document.createElement('span');
+    w.className = 'md-check-wrap';
     const b = document.createElement('button');
+    w.append(b);
     b.type = 'button';
     b.className = this.done ? 'md-check on' : 'md-check';
     b.setAttribute('aria-label', this.done ? 'Mark as not done' : 'Mark as done');
@@ -112,10 +129,91 @@ class Check extends WidgetType {
       // Flip the character inside [ ] — the text stays markdown.
       view.dispatch({ changes: { from: this.at, to: this.at + 1, insert: this.done ? ' ' : 'x' } });
     });
-    return b;
+    return w;
   }
   ignoreEvent() {
     return true;
+  }
+}
+
+const TOOL_ICONS = {
+  date: '<rect x="2.5" y="3.5" width="11" height="10" rx="2"/><path d="M2.5 7h11M5.5 2v3M10.5 2v3"/>',
+  remind: '<path d="M4 11V7.5a4 4 0 0 1 8 0V11l1 1.5H3Z"/><path d="M6.5 14a1.6 1.6 0 0 0 3 0"/>',
+  open: '<path d="M6 3.5h6.5V10M12.5 3.5 4 12"/>',
+};
+const svg = (path: string, size: number) => `<svg viewBox="0 0 16 16" width="${size}" height="${size}" aria-hidden="true">${path}</svg>`;
+
+/** At the end of a checklist line that's a to-do: its date, and (on hover) the to-do's date, reminder and open buttons. */
+class LinkedTools extends WidgetType {
+  constructor(
+    readonly id: string,
+    readonly todo: LinkedTodo,
+    /** The line you're typing in: no buttons on it. */
+    readonly typing: boolean,
+  ) {
+    super();
+  }
+  eq(o: LinkedTools) {
+    return o.id === this.id && o.typing === this.typing && JSON.stringify(o.todo) === JSON.stringify(this.todo);
+  }
+  toDOM(view: EditorView) {
+    const s = document.createElement('span');
+    s.className = 'md-todo-tools';
+    const { label, late, remind, done } = this.todo;
+    if (label) {
+      const d = document.createElement('span');
+      d.className = late ? 'md-due late' : 'md-due';
+      d.innerHTML = `${svg(remind ? TOOL_ICONS.remind : TOOL_ICONS.date, 11)}${label.replace(/</g, '&lt;')}`;
+      s.append(d);
+    }
+    if (!done && !this.typing) {
+      const btns = document.createElement('span');
+      btns.className = 'md-todo-btns';
+      const titles = { date: 'Set a date', remind: remind ? 'Change reminder' : 'Remind me', open: 'Show in To-Dos' } as const;
+      for (const k of ['date', 'remind', 'open'] as const) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.title = titles[k];
+        b.setAttribute('aria-label', titles[k]);
+        b.innerHTML = svg(TOOL_ICONS[k], 14);
+        b.addEventListener('mousedown', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          view.state.facet(linkedFacet)?.tool(this.id, k, b.getBoundingClientRect());
+        });
+        btns.append(b);
+      }
+      s.append(btns);
+    }
+    return s;
+  }
+  ignoreEvent() {
+    return true;
+  }
+}
+
+/** The checklist line the cursor is in, when it isn't a to-do yet and has text. */
+function actionBeingWritten(state: EditorState, focused: boolean) {
+  const sel = state.selection.main;
+  if (!focused || !sel.empty) return null;
+  const line = state.doc.lineAt(sel.head);
+  const t = TASK.exec(line.text);
+  return t && !t[4] && line.text.length > t[0].length ? { line: line.number, text: line.text } : null;
+}
+
+/** Faint text where something goes. */
+class Hint extends WidgetType {
+  constructor(readonly text: string) {
+    super();
+  }
+  eq(o: Hint) {
+    return o.text === this.text;
+  }
+  toDOM() {
+    const s = document.createElement('span');
+    s.className = 'md-hint';
+    s.textContent = this.text;
+    return s;
   }
 }
 
@@ -224,6 +322,9 @@ export function prefixRange(line: { from: number; text: string }): [number, numb
   return t ? [line.from + t[1].length, line.from + t[0].length] : null;
 }
 
+/** A line of plain writing: not a heading, list item, quote, table, picture, rule or fence. */
+const isPlain = (t: string) => !!t.trim() && !HEADING.test(t) && !TASK.test(t) && !BULLET.test(t) && !NUMBERED.test(t) && !QUOTE.test(t) && !TABLE_ROW.test(t) && !IMAGE_LINE.test(t) && !RULE.test(t) && !FENCE.test(t);
+
 function decorate(view: EditorView): Drawn {
   const out: Range<Decoration>[] = [];
   const atomic: Range<Decoration>[] = [];
@@ -231,6 +332,7 @@ function decorate(view: EditorView): Drawn {
   const { state } = view;
   const cursor = view.hasFocus && state.selection.main.empty ? state.selection.main.head : null;
   const people = state.facet(peopleFacet);
+  const linked = state.facet(linkedFacet);
   // Code fences can start above what's visible, so scan from the top.
   let fenced = false;
   for (let n = 1; n <= state.doc.lines; n++) {
@@ -250,6 +352,17 @@ function decorate(view: EditorView): Drawn {
       lineClass('md-codeblock');
       continue;
     }
+    // Spacing by what's around a line, so gaps stay even however many empty lines were typed: an empty line is a
+    // short pause and any more after it add nothing (unless you're on one), a heading after a pause keeps the same
+    // gap above it, and a paragraph after a paragraph gets a little air.
+    const before = n > 1 ? state.doc.line(n - 1).text : null;
+    const afterBlank = before !== null && !before.trim();
+    if (!text.trim()) {
+      if (cursor === null || cursor < line.from || cursor > line.to) lineClass(afterBlank ? 'md-blank md-blank-more' : 'md-blank');
+      continue;
+    }
+    if (afterBlank) lineClass('md-after-blank');
+    else if (before !== null && isPlain(before) && isPlain(text)) lineClass('md-para-next');
     if (IMAGE_LINE.test(text)) continue; // drawn as the picture (see `pictures` below)
     // A table: drawn as a grid you type straight into; the pipes and the --- line are hidden.
     if (TABLE_ROW.test(text) && n < state.doc.lines && TABLE_SEP.test(state.doc.line(n + 1).text)) {
@@ -325,11 +438,18 @@ function decorate(view: EditorView): Drawn {
       };
       if (t) {
         const done = t[3] !== ' ';
-        hang(done ? 'md-task md-done' : 'md-task', t[1], '25px');
+        // A meeting's action: the line is the to-do, so it looks like one (an indigo box, its date, its buttons).
+        const todo = t[4] ? linked?.get(t[4]) : undefined;
+        // The line being written in a meeting is an action too, though its to-do is made when you leave it.
+        const here = cursor !== null && cursor >= line.from && cursor <= line.to;
+        hang(`${done ? 'md-task md-done' : 'md-task'}${todo || (linked && here) ? ' md-todo' : ''}`, t[1], '22px');
         replace(line.from + t[1].length, line.from + t[0].length, Decoration.replace({ widget: new Check(done, line.from + t[1].length + 3) }));
+        if (todo && t[4]) out.push(Decoration.widget({ widget: new LinkedTools(t[4], todo, here), side: 1 }).range(line.to));
+        // An empty action, being written: a hint where its text goes.
+        if (linked && line.to === line.from + t[0].length && cursor === line.to) out.push(Decoration.widget({ widget: new Hint('An action for To-Dos'), side: 1 }).range(line.to));
         start = t[0].length;
       } else if (b) {
-        hang('md-li', b[1], '20px');
+        hang('md-li', b[1], '22px');
         replace(line.from + b[1].length, line.from + b[0].length, Decoration.replace({ widget: new Bullet() }));
         start = b[0].length;
       } else if (num) {
@@ -525,7 +645,7 @@ const livePreview = ViewPlugin.fromClass(
       this.drawn = decorate(view);
     }
     update(u: ViewUpdate) {
-      if (u.docChanged || u.selectionSet || u.viewportChanged || u.focusChanged) this.drawn = decorate(u.view);
+      if (u.docChanged || u.selectionSet || u.viewportChanged || u.focusChanged || u.startState.facet(linkedFacet) !== u.state.facet(linkedFacet)) this.drawn = decorate(u.view);
     }
   },
   {
@@ -634,7 +754,7 @@ const editKeys = Prec.highest(
         const r = prefixRange(line);
         if (!r || sel.head !== r[1] || r[1] === line.to) return false;
         const lead = line.text.slice(0, r[1] - line.from);
-        const above = HEADING.test(line.text) || QUOTE.test(line.text) ? '' : lead.replace(/\[[xX]\]/, '[ ]');
+        const above = HEADING.test(line.text) || QUOTE.test(line.text) ? '' : lead.replace(/\[[xX]\]/, '[ ]').replace(/<!-- todo:[\w-]+ --> ?/, '');
         view.dispatch({ changes: { from: line.from, insert: `${above}\n` }, selection: { anchor: sel.head + above.length + 1 }, userEvent: 'input' });
         return true;
       },
@@ -668,24 +788,89 @@ function mentionSource(addPerson: { current?: (name: string) => string | null })
   };
 }
 
-/** "/" at the start of a line offers templates: "/retro", "/1:1"… */
-function templateSource(ctx: CompletionContext) {
-  const word = ctx.matchBefore(/^\s*\/[\p{L}\d :&()/+-]*$/u);
-  if (!word || word.text.trim().length > 40) return null;
-  const q = word.text.trim().slice(1).toLowerCase();
-  const list = allTemplates().filter((t) => !q || t.name.toLowerCase().includes(q) || t.group.toLowerCase().includes(q));
-  if (!list.length) return null;
+const SLASH_ICONS: Record<string, string> = {
+  todo: '<rect x="2.5" y="2.5" width="11" height="11" rx="3"/><path d="m5.5 8 1.8 1.8 3.2-3.6"/>',
+  heading: '<path d="M3.5 3v10M10.5 3v10M3.5 8h7M13 6.5V13"/>',
+  bullet: '<path d="M6 4h7.5M6 8h7.5M6 12h7.5"/><circle cx="3" cy="4" r=".6"/><circle cx="3" cy="8" r=".6"/><circle cx="3" cy="12" r=".6"/>',
+  number: '<path d="M6.5 4h7M6.5 8h7M6.5 12h7M2.5 3l1-.5v3M2.3 9.5c.3-.6 1.7-.6 1.7.3 0 .6-1.7 1.2-1.7 1.7h1.8"/>',
+  table: '<rect x="2.5" y="3" width="11" height="10" rx="2"/><path d="M2.5 6.5h11M7 6.5V13"/>',
+  divider: '<path d="M2.5 8h11"/>',
+  template: '<path d="M9.5 2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2V5.5Z"/><path d="M9.5 2v3.5H13"/>',
+};
+type SlashItem = Completion & { icon?: string };
+
+/** The kinds of line "/" offers: what it's called, other words that find it, and what it puts at the start of the line. */
+const BLOCKS: { id: string; label: string; words: string; hint: string; insert: string; caret?: number }[] = [
+  { id: 'todo', label: 'To-Do', words: 'todo to-do action task check checklist box', hint: '⌘⇧9', insert: '- [ ] ' },
+  { id: 'heading', label: 'Heading', words: 'heading title h2 h3', hint: '##', insert: '## ' },
+  { id: 'bullet', label: 'Bulleted list', words: 'bulleted list bullets ul', hint: '-', insert: '- ' },
+  { id: 'number', label: 'Numbered list', words: 'numbered list ordered ol 1.', hint: '1.', insert: '1. ' },
+  { id: 'table', label: 'Table', words: 'table grid', hint: '', insert: '|  |  |\n| --- | --- |\n|  |  |', caret: 2 },
+  { id: 'divider', label: 'Divider', words: 'divider rule line separator hr', hint: '---', insert: '---\n' },
+];
+
+/**
+ * "/" at the start of a line or a list item: the kinds of line first (To-Do, already picked, so "/" then Return makes one), then
+ * templates. "/to", "/action", "/retro" narrow it; Esc leaves the "/" as text.
+ */
+function slashSource(ctx: CompletionContext) {
+  // At the start of a line, or of a list item (a fresh bullet, number or box): not mid-sentence, as in "and/or".
+  const word = ctx.matchBefore(/^\s*(?:[-*+] (?:\[[ xX]\] )?|\d+[.)] )?\/[\p{L}\d :&()/+.-]*$/u);
+  if (!word) return null;
+  const slash = word.text.indexOf('/');
+  const q = word.text.slice(slash + 1).trim().toLowerCase();
+  if (q.length > 40) return null;
+  const from = word.from + slash;
   const line = ctx.state.doc.lineAt(ctx.pos);
-  return {
-    from: word.from + word.text.indexOf('/'),
-    filter: false,
-    options: list.map((t) => ({
+  // In a meeting a box is an action, also in To-Dos; anywhere else it's a plain checklist.
+  const meeting = !!ctx.state.facet(linkedFacet);
+  const blocks: SlashItem[] = BLOCKS.filter((b) => !q || b.label.toLowerCase().startsWith(q) || b.words.split(' ').some((w) => w.startsWith(q))).map((b) => ({
+    label: b.id === 'todo' && !meeting ? 'Checklist' : b.label,
+    detail: b.id === 'todo' && meeting ? 'An action, also in To-Dos' : b.hint,
+    icon: b.id,
+    boost: 10,
+    apply: (view: EditorView, _c: Completion, _from: number, to: number) => {
+      // The line's own marker goes: picking To-Do on a bullet makes it a box, Heading makes it a heading.
+      const lead = /^\s*/.exec(line.text)![0];
+      view.dispatch({ changes: { from: line.from + lead.length, to, insert: b.insert }, selection: { anchor: line.from + lead.length + (b.caret ?? b.insert.length) } });
+    },
+  }));
+  const templates: SlashItem[] = allTemplates()
+    .filter((t) => !q || t.name.toLowerCase().includes(q) || t.group.toLowerCase().includes(q))
+    .map((t) => ({
       label: t.name,
       detail: t.group,
+      icon: 'template',
+      section: { name: 'Templates', rank: 1 },
       apply: (view: EditorView, _c: Completion, _from: number, to: number) => insertTemplate(view, t, line.from, to),
-    })),
-  };
+    }));
+  const options = [...blocks, ...templates];
+  if (!options.length) return null;
+  return { from, filter: false, options };
 }
+
+/** The icon in front of a "/" menu item. */
+const slashIcon = {
+  render(c: Completion) {
+    const id = (c as SlashItem).icon;
+    if (!id) return null;
+    const s = document.createElement('span');
+    s.className = `cm-slash-icon ${id}`;
+    s.innerHTML = `<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">${SLASH_ICONS[id]}</svg>`;
+    return s;
+  },
+  position: 20,
+};
+
+/** "[]" then Space at the start of a line makes a checklist box, as "- [ ] " does. */
+const boxShorthand = EditorView.inputHandler.of((view, from, to, text) => {
+  if (text !== ' ' || from !== to) return false;
+  const line = view.state.doc.lineAt(from);
+  const m = /^(\s*)\[\]$/.exec(line.text.slice(0, from - line.from));
+  if (!m) return false;
+  view.dispatch({ changes: { from: line.from + m[1].length, to: from, insert: '- [ ] ' }, selection: { anchor: line.from + m[1].length + 6 } });
+  return true;
+});
 
 /** Return on an empty "- ", "- [ ] " or "1. " ends the list instead of carrying it on. */
 const endEmptyItem = Prec.highest(
@@ -755,8 +940,10 @@ export const MarkdownEditor = forwardRef<
     onAddPerson?: (name: string) => string | null;
     /** Starts the file name of pasted or dropped images (the note's title, say). */
     imagePrefix?: string;
+    /** A meeting's to-dos: its checklist lines that are to-dos show as them. */
+    todos?: LinkedTodos;
   }
->(function MarkdownEditor({ value, onChange, placeholder, className, label, people = NOBODY, onAddPerson, imagePrefix = '' }, ref) {
+>(function MarkdownEditor({ value, onChange, placeholder, className, label, people = NOBODY, onAddPerson, imagePrefix = '', todos }, ref) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const changed = useRef(onChange);
@@ -764,6 +951,9 @@ export const MarkdownEditor = forwardRef<
   const adder = useRef(onAddPerson);
   adder.current = onAddPerson;
   const peopleSlot = useRef(new Compartment());
+  const todosSlot = useRef(new Compartment());
+  /** The unlinked action line the cursor is in, if any. */
+  const writing = useRef<{ line: number; text: string } | null>(null);
   const prefix = useRef(imagePrefix);
   prefix.current = imagePrefix;
   /** Where the bar over selected text goes (null: no selection, or still dragging it out). */
@@ -797,18 +987,28 @@ export const MarkdownEditor = forwardRef<
           drawSelection(),
           placeholderExt(placeholder ?? ''),
           peopleSlot.current.of(peopleFacet.of(people)),
-          autocompletion({ override: [mentionSource(adder), templateSource], icons: false }),
+          todosSlot.current.of(linkedFacet.of(todos ?? null)),
+          autocompletion({ override: [mentionSource(adder), slashSource], icons: false, addToOptions: [slashIcon] }),
           livePreview,
           imageInput(prefix),
           blockEnd,
           EditorView.contentAttributes.of({ 'aria-label': label ?? 'Note', spellcheck: 'true', autocorrect: 'on' }),
           editKeys,
+          boxShorthand,
           skipPrefix,
           formatKeys,
           moveBlockKeys,
           blockHandles,
           linkHandling,
           EditorView.updateListener.of((u) => {
+            // A meeting's action being written: its to-do waits until you leave the line (set before the change goes out).
+            const linked = u.state.facet(linkedFacet);
+            if (linked) {
+              const was = writing.current;
+              writing.current = actionBeingWritten(u.state, u.view.hasFocus);
+              setTyping(writing.current?.text ?? null);
+              if (was && was.line !== writing.current?.line && !u.docChanged) linked.relink();
+            }
             if (u.docChanged) changed.current(u.state.doc.toString());
             if (u.focusChanged && u.view.hasFocus) {
               last = u.view;
@@ -855,13 +1055,21 @@ export const MarkdownEditor = forwardRef<
     if (!v) return;
     const doc = v.state.doc.toString();
     if (doc === value) return;
-    v.dispatch({ changes: { from: 0, to: doc.length, insert: value }, selection: { anchor: Math.min(v.state.selection.main.head, value.length) } });
+    // Only the part that changed (say, a to-do's id added to the line above), so the cursor stays where it was.
+    let start = 0;
+    while (start < doc.length && start < value.length && doc[start] === value[start]) start++;
+    let end = 0;
+    while (end < doc.length - start && end < value.length - start && doc[doc.length - 1 - end] === value[value.length - 1 - end]) end++;
+    v.dispatch({ changes: { from: start, to: doc.length - end, insert: value.slice(start, value.length - end) } });
   }, [value]);
 
   // People added or renamed: the pills and suggestions follow.
   useEffect(() => {
     view.current?.dispatch({ effects: peopleSlot.current.reconfigure(peopleFacet.of(people)) });
   }, [people]);
+  useEffect(() => {
+    view.current?.dispatch({ effects: todosSlot.current.reconfigure(linkedFacet.of(todos ?? null)) });
+  }, [todos]);
 
   useImperativeHandle(ref, () => ({
     focus: (at?: number) => {

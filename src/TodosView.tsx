@@ -7,8 +7,18 @@ import { addDays, addPerson, dayKey, withCategory, dayLabel, noteTag, plainTitle
 import { matchPeople, personColor, WithMentions } from './People';
 import { ContextMenu, type MenuItem } from './ContextMenu';
 import { copyText } from './summary';
+import { DueChip, remindItems, WhenAt, whenItems } from './Remind';
+import { remindOf } from './reminders';
+import { useRemindersContext } from './useReminders';
 
-export type TodoScope = { kind: 'all' } | { kind: 'today' } | { kind: 'logbook' } | { kind: 'search'; query: string } | { kind: 'note'; tag: string };
+export type TodoScope = { kind: 'all' } | { kind: 'today' } | { kind: 'logbook' } | { kind: 'search'; query: string } | {
+      kind: 'note';
+      tag: string;
+      /** To-dos to leave out: a meeting's newest notes list their own actions, so "Still open" doesn't. */
+      except?: string[];
+      /** No "Add action" line: a meeting's actions are written in its notes. */
+      noAdd?: boolean;
+    };
 
 type Props = {
   scope: TodoScope;
@@ -24,8 +34,6 @@ const FADE_MS = 900; // matches the todo-leave animation in styles.css
 export function TodosView({ scope, data, setData, embedded }: Props) {
   // Ticked here: they stay in place (struck through) until you leave the view, like Things.
   const [lingering, setLingering] = useState<Set<string>>(new Set());
-  /** The tag chosen in the filter bar; null shows everything. */
-  const [filter, setFilter] = useState<string | null>(null);
   /** To-Dos as a list or as a board (To Do, In Progress, Done); remembered between visits. */
   const [layout, setLayout] = useState<'list' | 'board'>(() => (localStorage.getItem(LAYOUT_KEY) === 'board' ? 'board' : 'list'));
   const pickLayout = (l: 'list' | 'board') => {
@@ -83,23 +91,15 @@ export function TodosView({ scope, data, setData, embedded }: Props) {
   const byDue = (a: Todo, b: Todo) =>
     started(a) - started(b) ||
     priorityOf(b) - priorityOf(a) ||
-    (a.due && b.due ? a.due.localeCompare(b.due) || a.createdAt - b.createdAt : a.due ? -1 : b.due ? 1 : a.createdAt - b.createdAt);
+    (a.due && b.due
+      ? a.due.localeCompare(b.due) || (a.dueTime ?? '99').localeCompare(b.dueTime ?? '99') || a.createdAt - b.createdAt
+      : a.due ? -1 : b.due ? 1 : a.createdAt - b.createdAt);
   const all = data.todos;
-  const matchesFilter = (t: Todo) => !filter || todoTags(t).includes(filter);
-
-  // The filter bar offers the tags in this view: open to-dos in To-Dos, completed ones in the Logbook.
-  const pool = scope.kind === 'logbook' ? all.filter((t) => t.done) : all.filter(visible);
-  const filterTags = [...new Set(pool.flatMap(todoTags))].sort();
-  const countFor = (tag: string) => pool.filter((t) => !(scope.kind !== 'logbook' && t.done) && todoTags(t).includes(tag)).length;
 
   let sections: { title?: string; tag?: string; items: Todo[] }[] = [];
   switch (scope.kind) {
     case 'all': {
-      const items = all.filter((t) => visible(t) && matchesFilter(t)).sort(byDue);
-      if (filter) {
-        sections = [{ items }];
-        break;
-      }
+      const items = all.filter(visible).sort(byDue);
       // Grouped by first #tag: untagged on top, then each tag A–Z.
       const first = (t: Todo) => todoTags(t)[0];
       const tags = [...new Set(items.map(first).filter(Boolean) as string[])].sort();
@@ -107,7 +107,7 @@ export function TodosView({ scope, data, setData, embedded }: Props) {
       break;
     }
     case 'logbook': {
-      const items = all.filter((t) => t.done && matchesFilter(t)).sort((a, b) => (b.doneAt ?? 0) - (a.doneAt ?? 0));
+      const items = all.filter((t) => t.done).sort((a, b) => (b.doneAt ?? 0) - (a.doneAt ?? 0));
       const days = [...new Set(items.map((t) => dayKey(new Date(t.doneAt ?? 0))))];
       sections = days.map((d) => ({ title: dayLabel(d, true), items: items.filter((t) => dayKey(new Date(t.doneAt ?? 0)) === d) }));
       break;
@@ -121,7 +121,7 @@ export function TodosView({ scope, data, setData, embedded }: Props) {
     }
     case 'note': {
       // A note's actions: its open to-dos, plus any ticked while you're here.
-      sections = [{ items: all.filter((t) => visible(t) && todoTags(t).includes(scope.tag)).sort(byDue) }];
+      sections = [{ items: all.filter((t) => visible(t) && todoTags(t).includes(scope.tag) && !scope.except?.includes(t.id)).sort(byDue) }];
       break;
     }
     case 'search': {
@@ -133,8 +133,8 @@ export function TodosView({ scope, data, setData, embedded }: Props) {
 
   const add = (title: string) => {
     const t: Todo = { id: uid(), title, done: false, createdAt: Date.now(), ...(scope.kind === 'today' ? { due: todayKey() } : {}) };
-    // Added while filtered, or inside a note: it gets that tag, so it doesn't vanish from view.
-    const tag = scope.kind === 'note' ? scope.tag : filter;
+    // Added inside a note: it gets the note's tag, so it shows among its actions.
+    const tag = scope.kind === 'note' ? scope.tag : null;
     if (tag && !todoTags(t).includes(tag)) t.title = `${title} #${tag}`;
     setData((d) => ({ ...d, todos: [...d.todos, t] }));
   };
@@ -152,41 +152,14 @@ export function TodosView({ scope, data, setData, embedded }: Props) {
     .map((tag) => ({ tag, label: tagName(tag) }))
     .sort((a, b) => a.label.localeCompare(b.label));
   const empty = sections.every((s) => s.items.length === 0);
-  // A filter for a tag that no longer exists (its last to-do was ticked or deleted) shows nothing; drop it.
-  const activeFilter = filter && filterTags.includes(filter) ? filter : null;
-  useEffect(() => {
-    if (filter && !activeFilter) setFilter(null);
-  }, [filter, activeFilter]);
 
   const body = (
     <>
       {scope.kind === 'all' && <AddTodo onAdd={add} tags={allTags} data={data} setData={setData} />}
-      {(scope.kind === 'all' || scope.kind === 'logbook') && filterTags.length > 0 && (
-        <div className="filters" role="toolbar" aria-label="Filter by tag">
-          <button type="button" className={!activeFilter ? 'filter on' : 'filter'} onClick={() => setFilter(null)}>
-            All
-          </button>
-          {filterTags.map((t) => (
-            <button
-              key={t}
-              type="button"
-              className={activeFilter === t ? 'filter on' : 'filter'}
-              style={{ '--tag': tagColor(t) } as CSSProperties}
-              aria-pressed={activeFilter === t}
-              onClick={() => setFilter(activeFilter === t ? null : t)}
-            >
-              <i />
-              {tagName(t)}
-              <span className="filter-count">{countFor(t)}</span>
-            </button>
-          ))}
-        </div>
-      )}
       {board && (
         <TodoBoard
-          todos={all.filter(matchesFilter)}
+          todos={all}
           people={data.people}
-          hideTag={activeFilter ?? undefined}
           order={byDue}
           onChange={update}
           onDelete={remove}
@@ -198,9 +171,12 @@ export function TodosView({ scope, data, setData, embedded }: Props) {
             // When everything in a group is leaving, the group's heading and the gap above the next group close with it.
             <Group key={s.title ?? i} leaving={s.items.every((t) => fading && t.done && scope.kind !== 'logbook' && lingering.has(t.id))}>
               {s.title && (
-                <h2 className="section-head" style={s.tag ? { color: tagColor(s.tag) } : undefined}>
+                <h2 className="section-head">
+                  {/* The group's colour as a small dot, so the name can be ink like every other heading. */}
+                  {s.tag && <i className="section-dot" style={{ background: tagColor(s.tag) }} />}
                   {s.tag ? tagName(s.tag) : s.title}
                   {s.tag && <span className="section-count">{s.items.filter((t) => !t.done).length}</span>}
+                  {scope.kind === 'logbook' && <span className="section-count">{s.items.length}</span>}
                 </h2>
               )}
               <ul className="todos">
@@ -209,7 +185,7 @@ export function TodosView({ scope, data, setData, embedded }: Props) {
                     people={data.people}
                     key={t.id}
                     todo={t}
-                    hideTag={s.tag ?? activeFilter ?? (scope.kind === 'note' ? scope.tag : undefined)}
+                    hideTag={s.tag ?? (scope.kind === 'note' ? scope.tag : undefined)}
                     showDoneAt={scope.kind === 'logbook'}
                     leaving={fading && t.done && scope.kind !== 'logbook' && lingering.has(t.id)}
                     onToggle={() => toggle(t)}
@@ -223,15 +199,15 @@ export function TodosView({ scope, data, setData, embedded }: Props) {
           ),
       )}
       {/* In a note, adding goes last: a quiet line under the actions, with the shortcuts shown only while you type. */}
-      {scope.kind === 'note' && <AddTodo onAdd={add} tags={allTags} data={data} setData={setData} placeholder="Add action" quiet />}
+      {scope.kind === 'note' && !scope.noAdd && <AddTodo onAdd={add} tags={allTags} data={data} setData={setData} placeholder="Add action" quiet />}
       {scope.kind === 'today' && <AddTodo onAdd={add} tags={allTags} data={data} setData={setData} placeholder="Add a to-do for today" quiet />}
-      {empty && !embedded && !board && <p className="empty">{activeFilter ? `Nothing tagged ${activeFilter} here.` : emptyText(scope.kind)}</p>}
+      {empty && !embedded && !board && <p className="empty">{emptyText(scope.kind)}</p>}
     </>
   );
 
   if (embedded) return body;
   return (
-    <div className={board ? 'page wide board-page' : 'page wide'}>
+    <div className={board ? 'page wide board-page' : scope.kind === 'logbook' ? 'page wide logbook' : 'page wide'}>
       <header className="page-head">
         {heads[scope.kind] && (
           <>
@@ -422,7 +398,6 @@ function BoardCard({
   const [editing, setEditing] = useState(false);
   const c = columnOf(todo);
   const prio = priorityOf(todo);
-  const overdue = !todo.done && todo.due && todo.due < todayKey();
   const tags = todoTags(todo).filter((t) => t !== hideTag);
   const label = c === 'todo' ? 'Start' : c === 'doing' ? 'Mark done' : 'Back to To Do';
   return (
@@ -471,7 +446,7 @@ function BoardCard({
               #{t}
             </span>
           ))}
-          {todo.due && !todo.done && <span className={overdue ? 'due red' : 'due'}>{dayLabel(todo.due)}</span>}
+          <DueChip todo={todo} />
           {c === 'doing' && <span className="board-since">{since(todo.startedAt!)}</span>}
         </div>
       )}
@@ -669,12 +644,17 @@ function TodoRow({
 }) {
   const [editing, setEditing] = useState(false);
   const [picking, setPicking] = useState(false);
-  const today = todayKey();
-  const overdue = !todo.done && todo.due && todo.due < today;
   const row = useRef<HTMLLIElement>(null);
   useCollapse(row, !!leaving);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
+  // "Remind me", from the bell on the row.
+  const reminders = useRemindersContext();
+  const [bell, setBell] = useState<{ x: number; y: number } | null>(null);
+  const closeBell = useCallback(() => setBell(null), []);
+  const [pickingRemind, setPickingRemind] = useState(false);
+  const closeRemindPicker = useCallback(() => setPickingRemind(false), []);
+  const pickTime = () => setPickingRemind(true);
   const group = todoTags(todo)[0];
   const prio = priorityOf(todo);
   // The next Saturday (today if it is one) and the next Monday.
@@ -721,9 +701,12 @@ function TodoRow({
               ...(weekday !== 6 && weekday !== 0 ? [dateItem('This weekend', weekend, dayLabel(weekend))] : []),
               dateItem('Next week', nextWeek, dayLabel(nextWeek, true)),
               { label: 'Pick a date…', run: () => setPicking(true) },
-              ...(todo.due ? ([{ kind: 'sep' }, { label: 'No date', run: () => onChange({ due: undefined }) }] as MenuItem[]) : []),
+              ...(reminders ? [{ kind: 'sep' } as MenuItem, ...whenItems(todo, reminders, onChange, pickTime)] : []),
+              ...(todo.due ? ([{ kind: 'sep' }, { label: 'No date', run: () => onChange({ due: undefined, dueTime: undefined }) }] as MenuItem[]) : []),
             ],
+            footer: reminders ? <WhenAt r={reminders} onSet={onChange} onDone={closeMenu} /> : undefined,
           },
+          ...(reminders ? [{ kind: 'sub', label: 'Remind me', icon: <Icon.Bell width={13} height={13} />, items: remindItems(todo, reminders, pickTime) }] : []),
           {
             kind: 'sub',
             label: 'Priority',
@@ -740,7 +723,8 @@ function TodoRow({
   return (
     <li
       ref={row}
-      className={['todo', todo.done && 'done', leaving && 'leaving', (picking || menu) && 'picking', PRIORITY[priorityOf(todo)].cls].filter(Boolean).join(' ')}
+      data-todo={todo.id}
+      className={['todo', todo.done && 'done', leaving && 'leaving', (picking || menu || bell || pickingRemind) && 'picking', PRIORITY[priorityOf(todo)].cls].filter(Boolean).join(' ')}
       onContextMenu={(e) => {
         if (editing) return; // the text field's own menu (cut, copy, paste)
         e.preventDefault();
@@ -748,6 +732,7 @@ function TodoRow({
       }}
     >
       {menu && <ContextMenu at={menu} items={menuItems} onClose={closeMenu} />}
+      {bell && reminders && <ContextMenu at={bell} items={remindItems(todo, reminders, pickTime)} onClose={closeBell} footer={todo.dueTime ? undefined : <WhenAt r={reminders} onSet={onChange} onDone={closeBell} />} />}
       <button type="button" className={todo.done ? 'box on' : todo.startedAt !== undefined ? 'box started' : 'box'} onClick={onToggle} aria-label={todo.done ? 'Mark not done' : 'Mark done'} title={!todo.done && todo.startedAt !== undefined ? 'In progress — click to mark done' : undefined}>
         {todo.done && <Icon.Check width={11} height={11} />}
       </button>
@@ -781,12 +766,27 @@ function TodoRow({
               #{t}
             </span>
           ))}
-        {todo.due && !showDoneAt && <span className={overdue ? 'due red' : 'due'}>{dayLabel(todo.due)}</span>}
+        {!showDoneAt && <DueChip todo={todo} />}
         {!todo.done && <Age since={todo.createdAt} />}
         {showDoneAt && todo.doneAt && <span className="done-at">{stamp(todo.doneAt)}</span>}
       </span>
       {!todo.done && (
         <span className="todo-actions">
+          {reminders && (
+            <button
+              type="button"
+              className={remindOf(todo) ? 'icon-btn sm remind-on' : 'icon-btn sm'}
+              title={remindOf(todo) ? 'Change reminder' : 'Remind me'}
+              aria-haspopup="menu"
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                const b = e.currentTarget.getBoundingClientRect();
+                setBell((open) => (open ? null : { x: b.left, y: b.bottom + 4 }));
+              }}
+            >
+              <Icon.Bell width={15} height={15} />
+            </button>
+          )}
           <button type="button" className="icon-btn sm" title="Set a date" onMouseDown={(e) => e.stopPropagation()} onClick={() => setPicking((p) => !p)}>
             <Icon.Calendar width={15} height={15} />
           </button>
@@ -795,7 +795,17 @@ function TodoRow({
           </button>
         </span>
       )}
-      {picking && <DatePicker value={todo.due} onPick={(d) => onChange({ due: d })} onClose={() => setPicking(false)} />}
+      {picking && <DatePicker value={todo.due} onPick={(d) => onChange(d ? { due: d } : { due: undefined, dueTime: undefined })} onClose={() => setPicking(false)} />}
+      {pickingRemind && reminders && (
+        <DatePicker
+          timed={{
+            at: todo.due && todo.dueTime ? `${todo.due}T${todo.dueTime}` : undefined,
+            onSet: (day, time) => onChange({ due: day, dueTime: time }),
+            onClear: todo.dueTime ? () => onChange({ dueTime: undefined }) : undefined,
+          }}
+          onClose={closeRemindPicker}
+        />
+      )}
     </li>
   );
 }
@@ -842,11 +852,11 @@ function PriorityButton({ value, onChange }: { value: Priority; onChange: (p: Pr
   );
 }
 
-/** 24-11-26 09:05 */
+/** 09:05: the Logbook's heading already says which day. */
 function stamp(t: number) {
   const d = new Date(t);
   const p = (n: number) => String(n).padStart(2, '0');
-  return `${p(d.getDate())}-${p(d.getMonth() + 1)}-${p(d.getFullYear() % 100)} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  return `${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
 /**
