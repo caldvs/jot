@@ -16,7 +16,8 @@ export type SyncState = { folder: string | null; error: string | null };
 /**
  * The app's data, kept in the Jot folder as markdown (see format.ts).
  * Loads it on start, saves changes shortly after they happen, and picks up edits made in other apps
- * whenever the window comes back into focus. Without a folder (a plain built page) it uses local storage.
+ * whenever the window comes back into focus, and each minute while it's in the background (so reminders
+ * set elsewhere still go off). Without a folder (a plain built page) it uses local storage.
  */
 export function useData(): [Data | null, Dispatch<SetStateAction<Data>>, SyncState] {
   const [data, setRaw] = useState<Data | null>(() => (folder ? null : (loadLocal() ?? fresh())));
@@ -85,6 +86,7 @@ export function useData(): [Data | null, Dispatch<SetStateAction<Data>>, SyncSta
     if (!folder) return;
     const onBlur = () => timer.current !== undefined && save();
     // Back in the window: if the files changed elsewhere (Obsidian, Finder, a sync), show that.
+    // Also checked each minute while Jot is in the background or hidden, so reminders added elsewhere reach it.
     const onFocus = async () => {
       if (timer.current !== undefined) return;
       const before = latest.current;
@@ -105,7 +107,9 @@ export function useData(): [Data | null, Dispatch<SetStateAction<Data>>, SyncSta
     window.addEventListener('blur', onBlur);
     window.addEventListener('focus', onFocus);
     window.addEventListener('beforeunload', onBlur);
+    const poll = window.setInterval(() => !document.hasFocus() && void onFocus(), 60_000);
     return () => {
+      window.clearInterval(poll);
       window.removeEventListener('blur', onBlur);
       window.removeEventListener('focus', onFocus);
       window.removeEventListener('beforeunload', onBlur);

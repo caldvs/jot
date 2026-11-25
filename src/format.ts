@@ -13,6 +13,7 @@
  *     .jot/app.json                    Jot's own bits (what's been imported)
  *
  * A to-do line:  - [ ] Reply to @sam #platform ! <!-- id:ab12cd34 created:2026-11-21T08:30:00 due:2026-11-27 -->
+ * With a time:  … due:2026-11-27T17:00 remind:1d   (notifies 1 day before; without remind:, 1 hour before)
  * A note's or entry's participants:  people: [maya, sam]   (their @handles)
  * Files are plain markdown: edit them anywhere (Obsidian, a text editor) and Jot picks the changes up.
  * Front-matter fields Jot doesn't know are kept as they are.
@@ -131,7 +132,8 @@ const TODO_RE = /^\s*[-*+]\s+\[([ xX/])\]\s?(.*?)\s*(?:<!--(.*?)-->)?\s*$/;
 
 export function todoLine(t: Todo) {
   const meta = [`id:${t.id}`, `created:${stamp(t.createdAt)}`];
-  if (t.due) meta.push(`due:${t.due}`);
+  if (t.due) meta.push(`due:${t.due}${t.dueTime ? `T${t.dueTime}` : ''}`);
+  if (t.remind) meta.push(`remind:${t.remind}`);
   if (t.done && t.doneAt) meta.push(`done:${stamp(t.doneAt)}`);
   const started = !t.done && t.startedAt !== undefined;
   if (started) meta.push(`started:${stamp(t.startedAt!)}`);
@@ -156,11 +158,23 @@ export function parseTodoLine(line: string, fallbackTime: number): Todo | null {
     title: m[2].trim(),
     done,
     doneAt: done ? (unstamp(meta.done) ?? fallbackTime) : undefined,
-    due: /^\d{4}-\d{2}-\d{2}$/.test(meta.due ?? '') ? meta.due : undefined,
+    ...dueOf(meta.due, meta.remind),
     createdAt: unstamp(meta.created) ?? fallbackTime,
     ...(started ? { startedAt: unstamp(meta.started) ?? unstamp(meta.created) ?? fallbackTime } : {}),
   };
 }
+
+/** `due:` (a day, maybe with a time) and `remind:`. A reminder saved as a time (an early build of reminders) becomes the due time. */
+function dueOf(due: string | undefined, remind: string | undefined): Pick<Todo, 'due' | 'dueTime' | 'remind'> {
+  const d = /^(\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2}))?$/.exec(due ?? '');
+  const old = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})$/.exec(remind ?? '');
+  const out: Pick<Todo, 'due' | 'dueTime' | 'remind'> = { due: d?.[1] };
+  if (d?.[2]) out.dueTime = d[2];
+  if (old && !out.dueTime) Object.assign(out, { due: old[1], dueTime: old[2], remind: 'at' });
+  else if (REMINDS.includes(remind ?? '')) out.remind = remind;
+  return out;
+}
+const REMINDS = ['at', '10m', '1h', '1d', 'nudge', 'off'];
 
 // ---- Data → files ----
 

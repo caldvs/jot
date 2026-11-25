@@ -40,7 +40,7 @@ function body(d: Data, text: string, style: SummaryStyle) {
 
 function actionLine(d: Data, t: Todo, style: SummaryStyle) {
   const title = withNames(d, plainTitle(t.title));
-  const due = t.due ? ` (due ${dayLabel(t.due).toLowerCase() === 'today' ? 'today' : dayLabel(t.due)})` : '';
+  const due = t.due ? ` (due ${dayLabel(t.due).toLowerCase() === 'today' ? 'today' : dayLabel(t.due)}${t.dueTime ? ` ${t.dueTime}` : ''})` : '';
   return `${style === 'slack' ? '☐' : '- [ ]'} ${title}${due}`;
 }
 

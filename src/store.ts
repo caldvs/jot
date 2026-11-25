@@ -8,6 +8,13 @@ export type Todo = {
   /** Started (In Progress) and when; cleared when it's done or put back. Saved as `- [/]`. */
   startedAt?: number;
   due?: string; // YYYY-MM-DD
+  /** A time on the due day, "17:00". Saved with the date: `due:2026-11-27T17:00`. */
+  dueTime?: string;
+  /**
+   * When a to-do with a time notifies, before that time (see reminders.ts): `at`, `10m`, `1h`, `1d` or
+   * `nudge` (morning of, 1 hour, 10 minutes). Unset means 1 hour before; `off` means no notification.
+   */
+  remind?: string;
   createdAt: number;
 };
 /** One dated entry in a recurring note, e.g. one week's meeting. */

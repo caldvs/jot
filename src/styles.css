@@ -470,15 +470,23 @@ html.native body {
 /* ---- Sidebar foot: the Jot folder and importing ---- */
 .sidebar-foot { display: flex; flex-direction: column; gap: 6px; padding: 8px 4px 0; border-top: 0.5px solid rgb(0 0 0 / 0.06); }
 .folder-btn { display: flex; align-items: center; gap: 7px; height: 26px; padding: 0 8px; border-radius: 7px; font-size: 12px; color: var(--quiet); }
-.folder-btn:hover { background: var(--hover); color: var(--ink); }
+.folder-btn:hover, .folder-btn.on { background: var(--hover); color: var(--ink); }
+.sidebar-foot { position: relative; }
+/* While the folder panel is open the sidebar sits above the main pane, so the panel isn't cut off at its edge. */
+.sidebar:has(.folder-pop) { z-index: 30; }
+/* Where your notes are: opens up from the folder at the foot of the sidebar. */
+.folder-pop { position: absolute; z-index: 40; left: 0; bottom: calc(100% + 6px); width: 272px; padding: 12px; border-radius: 14px; background: rgb(255 255 255 / 0.98); box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.12), 0 14px 36px rgb(30 40 80 / 0.18); display: flex; flex-direction: column; gap: 6px; }
+.folder-pop-head { font-size: 12px; font-weight: 600; color: var(--ink); }
+.folder-path { margin: 0; padding: 6px 8px; border-radius: 8px; background: rgb(0 0 0 / 0.04); font: 12px ui-monospace, 'SF Mono', Menlo, monospace; color: var(--ink); overflow-wrap: anywhere; user-select: text; }
+.folder-note { margin: 0; font-size: 12px; line-height: 1.4; color: var(--quiet); }
+.folder-note b { color: var(--ink); font-weight: 600; }
+.folder-actions { display: flex; justify-content: flex-end; align-items: center; gap: 4px; margin-top: 2px; }
+.folder-actions .btn { height: 26px; padding: 0 12px; font-size: 12px; }
+.folder-actions button:disabled { opacity: 0.5; }
+.folder-import { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; padding-top: 10px; border-top: 0.5px solid rgb(0 0 0 / 0.08); }
+.window.rail .folder-pop { left: calc(100% + 12px); bottom: 0; }
 .folder-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .save-error { margin: 0; padding: 6px 8px; border-radius: 8px; background: rgb(255 59 48 / 0.1); color: var(--red); font-size: 11.5px; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
-.import-card { border-radius: 10px; background: rgb(255 255 255 / 0.6); box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.08); }
-.import-open { display: flex; align-items: center; gap: 7px; width: 100%; height: 30px; padding: 0 10px; font-size: 12.5px; font-weight: 600; color: var(--ink); }
-.import-card p { margin: 0; padding: 10px 10px 4px; font-size: 12px; line-height: 1.4; color: var(--quiet); }
-.import-card b { color: var(--ink); font-weight: 600; }
-.import-actions { display: flex; justify-content: flex-end; gap: 4px; padding: 4px 6px 8px; }
-.import-actions .btn { height: 26px; padding: 0 12px; font-size: 12px; }
 
 /* ---- Live markdown in notes and entries (MarkdownEditor) ---- */
 .md-editor { cursor: text; }
@@ -977,7 +985,7 @@ body.pane-resizing .sidebar { transition: none; }
 .window.rail .search:focus-within { justify-content: flex-start; width: 240px; padding: 0 10px; margin-left: 4px; margin-right: -204px; background: #fff; }
 .window.rail .search:focus-within input { position: static; opacity: 1; width: auto; pointer-events: auto; }
 .window.rail .sidebar-foot { align-items: center; }
-.window.rail .import-card, .window.rail .folder-btn span { display: none; }
+.window.rail .folder-btn span { display: none; }
 .window.rail .folder-btn { width: 40px; justify-content: center; padding: 0; }
 .window.rail .save-error { width: 10px; height: 10px; padding: 0; border-radius: 50%; overflow: hidden; color: transparent; background: var(--red, #ff3b30); }
 
@@ -1565,3 +1573,26 @@ button.state:active { transform: scale(0.88); }
 .did-count { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px 2px 6px; border-radius: 999px; background: rgb(0 122 255 / 0.08); color: #0060c7; font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .did-count .did-mark { top: 0; width: 13px; height: 13px; }
 .did-count .did-mark.done::after { left: 4px; top: 1.2px; }
+
+/* ---- A to-do's time (Remind.tsx): its colour rises as the time nears ---- */
+.due-time { display: inline-flex; align-items: center; gap: 4px; font-weight: 500; white-space: nowrap; cursor: default; }
+.due-time svg { flex: none; }
+.due-time.today { color: #0058c4; }
+.due-time.soon { color: #b35300; }
+.due-time.now, .due-time.overdue { color: var(--red); font-weight: 600; }
+.due-time.now svg { animation: remind-ring 1.6s ease-in-out infinite; transform-origin: 50% 15%; }
+@keyframes remind-ring { 0%, 60%, 100% { transform: rotate(0); } 10%, 30%, 50% { transform: rotate(14deg); } 20%, 40% { transform: rotate(-14deg); } }
+@media (prefers-reduced-motion: reduce) { .due-time.now svg { animation: none; } }
+.icon-btn.remind-on { color: var(--blue); }
+.remind-at.bad input { color: var(--red); }
+.ctx:has(> .remind-at), .ctx-panel:has(> .remind-at) { min-width: 330px; }
+/* The date picker with a time, for reminders */
+.dp-time { margin: 10px 0 0; padding-top: 10px; border-top: 0.5px solid var(--hair); }
+.dp-times { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-bottom: 8px; }
+.dp-times button { height: 26px; border-radius: 7px; background: rgb(0 0 0 / 0.045); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.dp-times button:hover { background: var(--tint); color: #0a63c9; }
+.dp-times button.on { background: var(--blue); color: #fff; }
+.dp-time-row { display: flex; gap: 6px; }
+.dp-time-row input { flex: 1; min-width: 0; height: 30px; padding: 0 8px; border-radius: 7px; background: rgb(0 0 0 / 0.045); font-size: 13px; font-variant-numeric: tabular-nums; -webkit-user-select: text; user-select: text; }
+.dp-set { height: 30px; padding: 0 12px; border-radius: 7px; background: var(--blue); color: #fff; font-size: 12.5px; font-weight: 600; }
+.dp-set:disabled { opacity: 0.4; }

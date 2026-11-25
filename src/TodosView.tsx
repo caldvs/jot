@@ -7,6 +7,9 @@ import { addDays, addPerson, dayKey, withCategory, dayLabel, noteTag, plainTitle
 import { matchPeople, personColor, WithMentions } from './People';
 import { ContextMenu, type MenuItem } from './ContextMenu';
 import { copyText } from './summary';
+import { DueChip, remindItems, WhenAt, whenItems } from './Remind';
+import { remindOf } from './reminders';
+import { useRemindersContext } from './useReminders';
 
 export type TodoScope = { kind: 'all' } | { kind: 'today' } | { kind: 'logbook' } | { kind: 'search'; query: string } | { kind: 'note'; tag: string };
 
@@ -83,7 +86,9 @@ export function TodosView({ scope, data, setData, embedded }: Props) {
   const byDue = (a: Todo, b: Todo) =>
     started(a) - started(b) ||
     priorityOf(b) - priorityOf(a) ||
-    (a.due && b.due ? a.due.localeCompare(b.due) || a.createdAt - b.createdAt : a.due ? -1 : b.due ? 1 : a.createdAt - b.createdAt);
+    (a.due && b.due
+      ? a.due.localeCompare(b.due) || (a.dueTime ?? '99').localeCompare(b.dueTime ?? '99') || a.createdAt - b.createdAt
+      : a.due ? -1 : b.due ? 1 : a.createdAt - b.createdAt);
   const all = data.todos;
   const matchesFilter = (t: Todo) => !filter || todoTags(t).includes(filter);
 
@@ -422,7 +427,6 @@ function BoardCard({
   const [editing, setEditing] = useState(false);
   const c = columnOf(todo);
   const prio = priorityOf(todo);
-  const overdue = !todo.done && todo.due && todo.due < todayKey();
   const tags = todoTags(todo).filter((t) => t !== hideTag);
   const label = c === 'todo' ? 'Start' : c === 'doing' ? 'Mark done' : 'Back to To Do';
   return (
@@ -471,7 +475,7 @@ function BoardCard({
               #{t}
             </span>
           ))}
-          {todo.due && !todo.done && <span className={overdue ? 'due red' : 'due'}>{dayLabel(todo.due)}</span>}
+          <DueChip todo={todo} />
           {c === 'doing' && <span className="board-since">{since(todo.startedAt!)}</span>}
         </div>
       )}
@@ -669,12 +673,17 @@ function TodoRow({
 }) {
   const [editing, setEditing] = useState(false);
   const [picking, setPicking] = useState(false);
-  const today = todayKey();
-  const overdue = !todo.done && todo.due && todo.due < today;
   const row = useRef<HTMLLIElement>(null);
   useCollapse(row, !!leaving);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
+  // "Remind me", from the bell on the row.
+  const reminders = useRemindersContext();
+  const [bell, setBell] = useState<{ x: number; y: number } | null>(null);
+  const closeBell = useCallback(() => setBell(null), []);
+  const [pickingRemind, setPickingRemind] = useState(false);
+  const closeRemindPicker = useCallback(() => setPickingRemind(false), []);
+  const pickTime = () => setPickingRemind(true);
   const group = todoTags(todo)[0];
   const prio = priorityOf(todo);
   // The next Saturday (today if it is one) and the next Monday.
@@ -721,9 +730,12 @@ function TodoRow({
               ...(weekday !== 6 && weekday !== 0 ? [dateItem('This weekend', weekend, dayLabel(weekend))] : []),
               dateItem('Next week', nextWeek, dayLabel(nextWeek, true)),
               { label: 'Pick a date…', run: () => setPicking(true) },
-              ...(todo.due ? ([{ kind: 'sep' }, { label: 'No date', run: () => onChange({ due: undefined }) }] as MenuItem[]) : []),
+              ...(reminders ? [{ kind: 'sep' } as MenuItem, ...whenItems(todo, reminders, onChange, pickTime)] : []),
+              ...(todo.due ? ([{ kind: 'sep' }, { label: 'No date', run: () => onChange({ due: undefined, dueTime: undefined }) }] as MenuItem[]) : []),
             ],
+            footer: reminders ? <WhenAt r={reminders} onSet={onChange} onDone={closeMenu} /> : undefined,
           },
+          ...(reminders ? [{ kind: 'sub', label: 'Remind me', icon: <Icon.Bell width={13} height={13} />, items: remindItems(todo, reminders, pickTime) }] : []),
           {
             kind: 'sub',
             label: 'Priority',
@@ -740,7 +752,7 @@ function TodoRow({
   return (
     <li
       ref={row}
-      className={['todo', todo.done && 'done', leaving && 'leaving', (picking || menu) && 'picking', PRIORITY[priorityOf(todo)].cls].filter(Boolean).join(' ')}
+      className={['todo', todo.done && 'done', leaving && 'leaving', (picking || menu || bell || pickingRemind) && 'picking', PRIORITY[priorityOf(todo)].cls].filter(Boolean).join(' ')}
       onContextMenu={(e) => {
         if (editing) return; // the text field's own menu (cut, copy, paste)
         e.preventDefault();
@@ -748,6 +760,7 @@ function TodoRow({
       }}
     >
       {menu && <ContextMenu at={menu} items={menuItems} onClose={closeMenu} />}
+      {bell && reminders && <ContextMenu at={bell} items={remindItems(todo, reminders, pickTime)} onClose={closeBell} footer={todo.dueTime ? undefined : <WhenAt r={reminders} onSet={onChange} onDone={closeBell} />} />}
       <button type="button" className={todo.done ? 'box on' : todo.startedAt !== undefined ? 'box started' : 'box'} onClick={onToggle} aria-label={todo.done ? 'Mark not done' : 'Mark done'} title={!todo.done && todo.startedAt !== undefined ? 'In progress — click to mark done' : undefined}>
         {todo.done && <Icon.Check width={11} height={11} />}
       </button>
@@ -781,12 +794,27 @@ function TodoRow({
               #{t}
             </span>
           ))}
-        {todo.due && !showDoneAt && <span className={overdue ? 'due red' : 'due'}>{dayLabel(todo.due)}</span>}
+        {!showDoneAt && <DueChip todo={todo} />}
         {!todo.done && <Age since={todo.createdAt} />}
         {showDoneAt && todo.doneAt && <span className="done-at">{stamp(todo.doneAt)}</span>}
       </span>
       {!todo.done && (
         <span className="todo-actions">
+          {reminders && (
+            <button
+              type="button"
+              className={remindOf(todo) ? 'icon-btn sm remind-on' : 'icon-btn sm'}
+              title={remindOf(todo) ? 'Change reminder' : 'Remind me'}
+              aria-haspopup="menu"
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                const b = e.currentTarget.getBoundingClientRect();
+                setBell((open) => (open ? null : { x: b.left, y: b.bottom + 4 }));
+              }}
+            >
+              <Icon.Bell width={15} height={15} />
+            </button>
+          )}
           <button type="button" className="icon-btn sm" title="Set a date" onMouseDown={(e) => e.stopPropagation()} onClick={() => setPicking((p) => !p)}>
             <Icon.Calendar width={15} height={15} />
           </button>
@@ -795,7 +823,17 @@ function TodoRow({
           </button>
         </span>
       )}
-      {picking && <DatePicker value={todo.due} onPick={(d) => onChange({ due: d })} onClose={() => setPicking(false)} />}
+      {picking && <DatePicker value={todo.due} onPick={(d) => onChange(d ? { due: d } : { due: undefined, dueTime: undefined })} onClose={() => setPicking(false)} />}
+      {pickingRemind && reminders && (
+        <DatePicker
+          timed={{
+            at: todo.due && todo.dueTime ? `${todo.due}T${todo.dueTime}` : undefined,
+            onSet: (day, time) => onChange({ due: day, dueTime: time }),
+            onClear: todo.dueTime ? () => onChange({ dueTime: undefined }) : undefined,
+          }}
+          onClose={closeRemindPicker}
+        />
+      )}
     </li>
   );
 }
