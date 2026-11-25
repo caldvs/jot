@@ -45,8 +45,13 @@ function actionLine(d: Data, t: Todo, style: SummaryStyle) {
   return `${style === 'plain' ? '☐' : '- [ ]'} ${title}${due}`;
 }
 
-function assemble(d: Data, style: SummaryStyle, title: string, text: string, actions: Todo[]) {
+/** "With Priya Nair, Tom Hughes": who was there, by name. */
+const withLine = (d: Data, handles: string[] | undefined) => (handles?.length ? `With ${handles.map((h) => personFor(d.people, h)?.name ?? `@${h}`).join(', ')}` : '');
+
+function assemble(d: Data, style: SummaryStyle, title: string, text: string, actions: Todo[], people?: string[]) {
   const out = [style === 'plain' ? title : `## ${title}`];
+  const who = withLine(d, people);
+  if (who) out.push(style === 'plain' ? who : `*${who}*`);
   const written = body(d, text, style);
   if (written) out.push('', written);
   if (actions.length) out.push('', style === 'plain' ? 'Actions' : '### Actions', ...actions.map((t) => actionLine(d, t, style)));
@@ -62,6 +67,9 @@ const dayOf = (t: number) => {
   return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
 };
 
+/** Who a meeting's summary is about: its people, or a 1:1's one person. */
+const entryPeople = (note: Note, entry: Entry) => (entry.people?.length ? entry.people : (note.people?.length ?? 0) === 1 ? note.people : undefined);
+
 /** One meeting: its date, what was written, and the open actions added from that day until the next meeting. */
 export function entrySummary(d: Data, note: Note, entry: Entry, style: SummaryStyle) {
   const later = (note.entries ?? []).filter((e) => e.date > entry.date).map((e) => e.date).sort()[0];
@@ -69,12 +77,13 @@ export function entrySummary(d: Data, note: Note, entry: Entry, style: SummarySt
   const written = new Set([...actionsIn({ ...note, entries: [entry] }).keys()]);
   const actions = openActions(d, note).filter((t) => !written.has(t.id) && dayOf(t.createdAt) >= entry.date && (!later || dayOf(t.createdAt) < later));
   const date = new Date(`${entry.date}T12:00`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
-  return assemble(d, style, `${note.title.trim() || 'Meeting'} — ${date}`, withoutMarkers(entry.body), actions);
+  // A 1:1's entries don't ask who was there: it's the note's one person.
+  return assemble(d, style, `${note.title.trim() || 'Meeting'} — ${date}`, withoutMarkers(entry.body), actions, entryPeople(note, entry));
 }
 
 /** A one-time note, with all its open actions. */
 export function noteSummary(d: Data, note: Note, style: SummaryStyle) {
-  return assemble(d, style, note.title.trim() || 'Note', note.body.replace(/(^|\n)#[\p{L}\d/_-]+\s*$/u, ''), openActions(d, note));
+  return assemble(d, style, note.title.trim() || 'Note', note.body.replace(/(^|\n)#[\p{L}\d/_-]+\s*$/u, ''), openActions(d, note), note.people);
 }
 
 /** Puts text on the clipboard. */
