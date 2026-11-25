@@ -258,13 +258,13 @@ export function DoneView({ data, openNote }: { data: Data; openNote: (id: string
             </span>
             {it.outcome ? (
               <span className="did-sub did-outcome">
-                <em>Outcome:</em> {it.outcome}
+                <em>Outcome</em>{it.outcome}
               </span>
             ) : (
               it.kind === 'meeting' &&
               it.decisions && (
                 <span className="did-sub">
-                  <em>Decided:</em> {it.decisions}
+                  <em>Decided</em>{it.decisions}
                 </span>
               )
             )}

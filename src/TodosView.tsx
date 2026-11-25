@@ -171,9 +171,12 @@ export function TodosView({ scope, data, setData, embedded }: Props) {
             // When everything in a group is leaving, the group's heading and the gap above the next group close with it.
             <Group key={s.title ?? i} leaving={s.items.every((t) => fading && t.done && scope.kind !== 'logbook' && lingering.has(t.id))}>
               {s.title && (
-                <h2 className="section-head" style={s.tag ? { color: tagColor(s.tag) } : undefined}>
+                <h2 className="section-head">
+                  {/* The group's colour as a small dot, so the name can be ink like every other heading. */}
+                  {s.tag && <i className="section-dot" style={{ background: tagColor(s.tag) }} />}
                   {s.tag ? tagName(s.tag) : s.title}
                   {s.tag && <span className="section-count">{s.items.filter((t) => !t.done).length}</span>}
+                  {scope.kind === 'logbook' && <span className="section-count">{s.items.length}</span>}
                 </h2>
               )}
               <ul className="todos">
@@ -204,7 +207,7 @@ export function TodosView({ scope, data, setData, embedded }: Props) {
 
   if (embedded) return body;
   return (
-    <div className={board ? 'page wide board-page' : 'page wide'}>
+    <div className={board ? 'page wide board-page' : scope.kind === 'logbook' ? 'page wide logbook' : 'page wide'}>
       <header className="page-head">
         {heads[scope.kind] && (
           <>
@@ -849,11 +852,11 @@ function PriorityButton({ value, onChange }: { value: Priority; onChange: (p: Pr
   );
 }
 
-/** 24-11-26 09:05 */
+/** 09:05: the Logbook's heading already says which day. */
 function stamp(t: number) {
   const d = new Date(t);
   const p = (n: number) => String(n).padStart(2, '0');
-  return `${p(d.getDate())}-${p(d.getMonth() + 1)}-${p(d.getFullYear() % 100)} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  return `${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
 /**

@@ -116,7 +116,11 @@ class Check extends WidgetType {
     return o.done === this.done && o.at === this.at;
   }
   toDOM(view: EditorView) {
+    // The gap after the box is inside the widget, so on an empty line the cursor waits where the text starts.
+    const w = document.createElement('span');
+    w.className = 'md-check-wrap';
     const b = document.createElement('button');
+    w.append(b);
     b.type = 'button';
     b.className = this.done ? 'md-check on' : 'md-check';
     b.setAttribute('aria-label', this.done ? 'Mark as not done' : 'Mark as done');
@@ -125,7 +129,7 @@ class Check extends WidgetType {
       // Flip the character inside [ ] — the text stays markdown.
       view.dispatch({ changes: { from: this.at, to: this.at + 1, insert: this.done ? ' ' : 'x' } });
     });
-    return b;
+    return w;
   }
   ignoreEvent() {
     return true;
@@ -318,6 +322,9 @@ export function prefixRange(line: { from: number; text: string }): [number, numb
   return t ? [line.from + t[1].length, line.from + t[0].length] : null;
 }
 
+/** A line of plain writing: not a heading, list item, quote, table, picture, rule or fence. */
+const isPlain = (t: string) => !!t.trim() && !HEADING.test(t) && !TASK.test(t) && !BULLET.test(t) && !NUMBERED.test(t) && !QUOTE.test(t) && !TABLE_ROW.test(t) && !IMAGE_LINE.test(t) && !RULE.test(t) && !FENCE.test(t);
+
 function decorate(view: EditorView): Drawn {
   const out: Range<Decoration>[] = [];
   const atomic: Range<Decoration>[] = [];
@@ -345,6 +352,17 @@ function decorate(view: EditorView): Drawn {
       lineClass('md-codeblock');
       continue;
     }
+    // Spacing by what's around a line, so gaps stay even however many empty lines were typed: an empty line is a
+    // short pause and any more after it add nothing (unless you're on one), a heading after a pause keeps the same
+    // gap above it, and a paragraph after a paragraph gets a little air.
+    const before = n > 1 ? state.doc.line(n - 1).text : null;
+    const afterBlank = before !== null && !before.trim();
+    if (!text.trim()) {
+      if (cursor === null || cursor < line.from || cursor > line.to) lineClass(afterBlank ? 'md-blank md-blank-more' : 'md-blank');
+      continue;
+    }
+    if (afterBlank) lineClass('md-after-blank');
+    else if (before !== null && isPlain(before) && isPlain(text)) lineClass('md-para-next');
     if (IMAGE_LINE.test(text)) continue; // drawn as the picture (see `pictures` below)
     // A table: drawn as a grid you type straight into; the pipes and the --- line are hidden.
     if (TABLE_ROW.test(text) && n < state.doc.lines && TABLE_SEP.test(state.doc.line(n + 1).text)) {
@@ -424,14 +442,14 @@ function decorate(view: EditorView): Drawn {
         const todo = t[4] ? linked?.get(t[4]) : undefined;
         // The line being written in a meeting is an action too, though its to-do is made when you leave it.
         const here = cursor !== null && cursor >= line.from && cursor <= line.to;
-        hang(`${done ? 'md-task md-done' : 'md-task'}${todo || (linked && here) ? ' md-todo' : ''}`, t[1], '25px');
+        hang(`${done ? 'md-task md-done' : 'md-task'}${todo || (linked && here) ? ' md-todo' : ''}`, t[1], '22px');
         replace(line.from + t[1].length, line.from + t[0].length, Decoration.replace({ widget: new Check(done, line.from + t[1].length + 3) }));
         if (todo && t[4]) out.push(Decoration.widget({ widget: new LinkedTools(t[4], todo, here), side: 1 }).range(line.to));
         // An empty action, being written: a hint where its text goes.
         if (linked && line.to === line.from + t[0].length && cursor === line.to) out.push(Decoration.widget({ widget: new Hint('An action for To-Dos'), side: 1 }).range(line.to));
         start = t[0].length;
       } else if (b) {
-        hang('md-li', b[1], '20px');
+        hang('md-li', b[1], '22px');
         replace(line.from + b[1].length, line.from + b[0].length, Decoration.replace({ widget: new Bullet() }));
         start = b[0].length;
       } else if (num) {

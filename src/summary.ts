@@ -106,6 +106,8 @@ const inline = (s: string) =>
     .replace(/~~([^~]+)~~/g, '<s>$1</s>')
     .replace(/==([^=]+)==/g, '<mark>$1</mark>');
 
+const SPACER = '<p><br></p>';
+
 /** A summary's markdown as HTML that Teams (and Outlook, Word…) keeps the formatting of when pasted. */
 export function summaryHtml(md: string) {
   const out: string[] = [];
@@ -133,13 +135,21 @@ export function summaryHtml(md: string) {
       endList();
       // The summary's own title, then the note's headings.
       out.push(h[1].length <= 2 ? `<h3>${inline(h[2])}</h3>` : `<p><b>${inline(h[2])}</b></p>`);
-    } else if (task || bullet) {
+    } else if (task) {
+      // A to-do is its box and its words, not a bullet with a box in it.
+      endList();
+      out.push(`<p>${task[1] === ' ' ? '☐' : '☑'} ${inline(task[2])}</p>`);
+    } else if (bullet) {
       if (list !== 'ul') (endList(), out.push('<ul>'), (list = 'ul'));
-      out.push(task ? `<li>${task[1] === ' ' ? '☐' : '☑'} ${inline(task[2])}</li>` : `<li>${inline(bullet![1])}</li>`);
+      out.push(`<li>${inline(bullet[1])}</li>`);
     } else if (num) {
       if (list !== 'ol') (endList(), out.push('<ol>'), (list = 'ol'));
       out.push(`<li>${inline(num[1])}</li>`);
-    } else if (!l.trim()) endList();
+    } else if (!l.trim()) {
+      // Teams drops the space between paragraphs, so a blank line in the note becomes an empty line there.
+      endList();
+      if (out.length && out[out.length - 1] !== SPACER) out.push(SPACER);
+    }
     else (endList(), out.push(`<p>${inline(l)}</p>`));
   }
   endList();

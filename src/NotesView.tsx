@@ -326,6 +326,18 @@ export function NotesView({ tag, data, setData }: Props) {
   );
 }
 
+/** The day a note was written, in the parts a recurring note's entries show: Wed, 25, Nov (the year when it isn't this one). */
+const writtenOn = (t: number) => {
+  const d = new Date(t);
+  const thisYear = d.getFullYear() === new Date().getFullYear();
+  return {
+    weekday: d.toLocaleDateString('en-GB', { weekday: 'short' }),
+    day: d.getDate(),
+    month: d.toLocaleDateString('en-GB', { month: 'short', ...(thisYear ? {} : { year: 'numeric' }) }),
+    full: d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
+  };
+};
+
 const newEntry = (tag?: string): Entry => ({ id: uid(), date: todayKey(), body: tag ? `\n\n#${tag}` : '', createdAt: Date.now() });
 
 function NoteEditor({
@@ -353,6 +365,7 @@ function NoteEditor({
   const tags = tagsOf(note);
   const { main, outcome } = splitOutcome(note.body);
   const people = note.people ?? [];
+  const written = writtenOn(note.createdAt);
 
   return (
     <div className={autoFocus ? 'editor-inner single fresh' : 'editor-inner single'}>
@@ -385,10 +398,6 @@ function NoteEditor({
             }
           }}
         />
-        {/* Who it was with: for a one-off meeting or chat. They show by it in What I Did. */}
-        <div className="note-people">
-          <ParticipantsChip value={people} data={data} setData={setData} label="With" onChange={(p) => onChange({ people: p })} />
-        </div>
         {tags.length > 0 && (
           <div className="tags">
             {tags.map((t) => (
@@ -401,6 +410,19 @@ function NoteEditor({
         {/* Laid out like a recurring note: Actions on a sheet, then the writing on its own sheet. */}
         {actions}
         <section className="body-sheet">
+          {/* The day it was written down the left, then who it was with, as a recurring note's entries have. */}
+          <div className="note-side">
+            <span className="note-day" title={`${written.full}${note.updatedAt - note.createdAt > 60_000 ? `\nEdited ${ago(note.updatedAt).toLowerCase()}` : ''}`}>
+              <span>{written.weekday}</span>
+              <b>{written.day}</b>
+              <span>{written.month}</span>
+            </span>
+            {/* Who it was with: for a one-off meeting or chat. They show by it in What I Did. */}
+            <span className={people.length ? 'entry-people' : 'entry-people empty'}>
+              <ParticipantsChip value={people} data={data} setData={setData} label="With" onChange={(p) => onChange({ people: p })} />
+            </span>
+          </div>
+          <div className="note-main">
           <MarkdownEditor
             ref={body}
             className="note-body"
@@ -414,6 +436,7 @@ function NoteEditor({
           />
           {/* What came of it: shows under the note in What I Did, like a recurring meeting's. */}
           <OutcomeLine value={outcome} data={data} onAddPerson={addPersonNamed} onChange={(o) => onChange({ body: joinOutcome(main, o) })} />
+          </div>
         </section>
       </div>
     </div>

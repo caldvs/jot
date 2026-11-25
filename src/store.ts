@@ -65,8 +65,9 @@ export type Note = {
 /** Something deleted: it waits in the Trash until restored or deleted for good. */
 export type Trashed = { deletedAt: number } & (
   | { kind: 'todo'; item: Todo }
-  | { kind: 'note'; item: Note }
-  | { kind: 'entry'; item: Entry; noteId: string; noteTitle: string }
+  /** `todos`: the open actions written in a meeting, which go to the Trash with it and come back with it. */
+  | { kind: 'note'; item: Note; todos?: Todo[] }
+  | { kind: 'entry'; item: Entry; noteId: string; noteTitle: string; todos?: Todo[] }
 );
 export type Data = {
   todos: Todo[];
@@ -317,16 +318,25 @@ export const trashTodo = (d: Data, id: string): Data => {
   const item = d.todos.find((t) => t.id === id);
   return item ? toTrash({ ...d, todos: d.todos.filter((t) => t.id !== id) }, { kind: 'todo', item, deletedAt: Date.now() }) : d;
 };
+/** The open to-dos whose lines are in these meeting entries (see actions.ts), and the to-dos without them. */
+function openActionsOf(d: Data, entries: Entry[]) {
+  const ids = new Set(entries.flatMap((e) => [...e.body.matchAll(/<!-- todo:([\w-]+) -->/g)].map((m) => m[1])));
+  const going = d.todos.filter((t) => ids.has(t.id) && !t.done);
+  return { going, todos: going.length ? d.todos.filter((t) => !going.includes(t)) : d.todos };
+}
 export const trashNote = (d: Data, id: string): Data => {
   const item = d.notes.find((n) => n.id === id);
-  return item ? toTrash({ ...d, notes: d.notes.filter((n) => n.id !== id) }, { kind: 'note', item, deletedAt: Date.now() }) : d;
+  if (!item) return d;
+  const { going, todos } = openActionsOf(d, item.entries ?? []);
+  return toTrash({ ...d, todos, notes: d.notes.filter((n) => n.id !== id) }, { kind: 'note', item, deletedAt: Date.now(), ...(going.length ? { todos: going } : {}) });
 };
 export const trashEntry = (d: Data, noteId: string, entryId: string): Data => {
   const note = d.notes.find((n) => n.id === noteId);
   const item = note?.entries?.find((e) => e.id === entryId);
   if (!note || !item) return d;
   const notes = d.notes.map((n) => (n.id === noteId ? { ...n, entries: n.entries!.filter((e) => e.id !== entryId) } : n));
-  return toTrash({ ...d, notes }, { kind: 'entry', item, noteId, noteTitle: note.title, deletedAt: Date.now() });
+  const { going, todos } = openActionsOf(d, [item]);
+  return toTrash({ ...d, todos, notes }, { kind: 'entry', item, noteId, noteTitle: note.title, deletedAt: Date.now(), ...(going.length ? { todos: going } : {}) });
 };
 
 /** Put a trashed thing back. An entry whose note is also in the Trash brings the note back with it. */
@@ -334,6 +344,8 @@ export function restore(d: Data, id: string): Data {
   const t = d.trash.find((x) => x.item.id === id);
   if (!t) return d;
   let next: Data = { ...d, trash: d.trash.filter((x) => x !== t) };
+  // A meeting's actions come back with it (unless one is somehow already there).
+  if (t.kind !== 'todo' && t.todos?.length) next = { ...next, todos: [...next.todos, ...t.todos.filter((x) => !next.todos.some((y) => y.id === x.id))] };
   if (t.kind === 'todo') next = { ...next, todos: [...next.todos, t.item] };
   if (t.kind === 'note') next = { ...next, notes: [...next.notes, t.item] };
   if (t.kind === 'entry') {

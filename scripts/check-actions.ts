@@ -1,7 +1,7 @@
 // Checks that a meeting's checklist lines and its to-dos stay in step:  npm run check:actions
 import { actionsIn, relink, setTyping, syncActions, withoutMarkers } from '../src/actions';
 import { fromFiles, toFiles } from '../src/format';
-import type { Data, Note, Todo } from '../src/store';
+import { restore, trashEntry, trashNote, type Data, type Note, type Todo } from '../src/store';
 
 let failed = 0;
 const eq = (name: string, got: unknown, want: unknown) => {
@@ -86,6 +86,18 @@ setTyping(null);
 const left = relink(typed, typed.notes[0].entries![0].id);
 eq('leaving the line makes it', left.todos.map((t) => t.title), ['h #product-sync']);
 eq('relinking again changes nothing', relink(left, left.notes[0].entries![0].id).todos.length, 1);
+
+// Deleting a meeting takes its open actions to the Trash, and restoring brings them back.
+const ticked = setTodo(d, { done: true, doneAt: 5 });
+const entryId = d.notes[0].entries![0].id;
+const binned = syncActions(d, trashEntry(d, 'm1', entryId));
+eq('deleting a meeting trashes its open actions', binned.todos, []);
+eq('they wait with it in the Trash', binned.trash[0].kind === 'entry' && binned.trash[0].todos?.map((t) => t.id), [id]);
+eq('done actions stay in the Logbook', syncActions(ticked, trashEntry(ticked, 'm1', entryId)).todos.map((t) => t.id), [id]);
+const back = syncActions(binned, restore(binned, entryId));
+eq('restoring brings the actions back, still linked', [back.todos.map((t) => t.id), ids(body(back))], [[id], [id]]);
+const wholeNote = syncActions(d, trashNote(d, 'm1'));
+eq('deleting the whole note does the same', [wholeNote.todos.length, syncActions(wholeNote, restore(wholeNote, 'm1')).todos.map((t) => t.id)], [0, [id]]);
 
 // The marker survives the files.
 const round = fromFiles(toFiles(d));
