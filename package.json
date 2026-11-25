@@ -14,7 +14,8 @@
     "check:links": "esbuild scripts/check-links.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/check-links.mjs --log-level=warning && node node_modules/.cache/check-links.mjs",
     "check:schedule": "esbuild scripts/check-schedule.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/check-schedule.mjs --log-level=warning && node node_modules/.cache/check-schedule.mjs",
     "check:reminders": "esbuild scripts/check-reminders.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/check-reminders.mjs --log-level=warning && node node_modules/.cache/check-reminders.mjs",
-    "check:actions": "esbuild scripts/check-actions.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/check-actions.mjs --log-level=warning && node node_modules/.cache/check-actions.mjs"
+    "check:actions": "esbuild scripts/check-actions.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/check-actions.mjs --log-level=warning && node node_modules/.cache/check-actions.mjs",
+    "check:merge": "esbuild scripts/check-merge.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/check-merge.mjs --log-level=warning && node node_modules/.cache/check-merge.mjs"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.4",

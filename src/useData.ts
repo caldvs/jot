@@ -4,6 +4,7 @@ import { fromFiles, isEmptyFolder, toFiles, type Files } from './format';
 import { fresh, loadLocal, saveLocal, type Data } from './store';
 import { loadOwnTemplates } from './templates';
 import { syncActions } from './actions';
+import { mergeData } from './merge';
 
 /** Files Jot owns. Anything else in the folder (a README, attachments…) is never touched. */
 const isJotFile = (p: string) =>
@@ -25,6 +26,8 @@ export function useData(): [Data | null, Dispatch<SetStateAction<Data>>, SyncSta
   const [sync, setSync] = useState<SyncState>({ folder: null, error: null });
   /** What's on disk, as far as Jot knows: the last read or write. */
   const disk = useRef<Files>(new Map());
+  /** The same, as data: what this window's changes are changes to (see merge.ts). */
+  const base = useRef<Data | null>(null);
   const timer = useRef<number>();
   const latest = useRef<Data | null>(null);
   latest.current = data;
@@ -40,14 +43,30 @@ export function useData(): [Data | null, Dispatch<SetStateAction<Data>>, SyncSta
     timer.current = undefined;
     const d = latest.current;
     if (!folder || !d) return;
-    const next = toFiles(d);
-    const changes: [string, string | null][] = [];
-    for (const [p, text] of next) if (disk.current.get(p) !== text) changes.push([p, text]);
-    for (const p of disk.current.keys()) if (isJotFile(p) && !next.has(p)) changes.push([p, null]);
-    if (!changes.length) return;
+    const changesFrom = (files: Files, data: Data) => {
+      const next = toFiles(data);
+      const out: [string, string | null][] = [];
+      for (const [p, text] of next) if (files.get(p) !== text) out.push([p, text]);
+      for (const p of files.keys()) if (isJotFile(p) && !next.has(p)) out.push([p, null]);
+      return out;
+    };
+    if (!changesFrom(disk.current, d).length) return;
     try {
-      await folder.write(changes);
-      for (const [p, text] of changes) text === null ? disk.current.delete(p) : disk.current.set(p, text);
+      // Another app (another Jot, Obsidian, a sync) may have changed the folder since Jot last looked. Writing
+      // over that would lose it, so look first and, if anything changed, put both sets of changes together.
+      const now: Files = new Map(await folder.read());
+      // Changed again while reading? That change saves next (its own timer is already set).
+      if (latest.current !== d) return;
+      const moved = [...new Set([...now.keys(), ...disk.current.keys()])].some((p) => isJotFile(p) && now.get(p) !== disk.current.get(p));
+      const merged = moved ? mergeData(base.current ?? fromFiles(disk.current), d, fromFiles(now)) : d;
+      if (moved) loadOwnTemplates(now);
+      const changes = changesFrom(now, merged);
+      if (changes.length) await folder.write(changes);
+      for (const [p, text] of changes) text === null ? now.delete(p) : now.set(p, text);
+      disk.current = now;
+      base.current = merged;
+      // Show what came in from elsewhere, on top of anything changed in this window since.
+      if (merged !== d) setRaw((cur) => (!cur || cur === d ? merged : mergeData(d, cur, merged)));
       setSync((s) => (s.error ? { ...s, error: null } : s));
     } catch (e) {
       setSync((s) => ({ ...s, error: String(e) }));
@@ -65,8 +84,11 @@ export function useData(): [Data | null, Dispatch<SetStateAction<Data>>, SyncSta
         if (!live) return;
         loadOwnTemplates(files);
         disk.current = files;
+        // One reading for both, so things without an id in their file get the same made-up id in each.
+        const read = fromFiles(files);
+        base.current = read;
         setSync({ folder: path, error: null });
-        setRaw(isEmptyFolder(files) ? (loadLocal() ?? fresh()) : fromFiles(files));
+        setRaw(isEmptyFolder(files) ? (loadLocal() ?? fresh()) : read);
       } catch (e) {
         if (live) setSync({ folder: null, error: `Couldn't open the Jot folder: ${e}` });
       }
@@ -101,7 +123,9 @@ export function useData(): [Data | null, Dispatch<SetStateAction<Data>>, SyncSta
         const keys = new Set([...files.keys(), ...disk.current.keys()].filter(isJotFile));
         if ([...keys].every((p) => files.get(p) === disk.current.get(p))) return;
         disk.current = files;
-        setRaw(isEmptyFolder(files) ? latest.current : fromFiles(files));
+        const read = fromFiles(files);
+        base.current = read;
+        setRaw(isEmptyFolder(files) ? latest.current : read);
       } catch {
         /* try again next time */
       }

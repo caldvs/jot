@@ -1729,3 +1729,8 @@ button.state:active { transform: scale(0.88); }
 
 /* What I Did: the range stays centred with the page in a wide window, indented under the title. */
 .did-range { margin: 2px auto 18px; padding-left: 38px; }
+
+/* The list beside a note (Notes, People, Templates): a soft cool tint and a firmer edge, so it reads as its
+   own column next to the white page, quieter than the sidebar's colour. */
+.note-list, .people-list { background: rgb(240 242 247 / 0.92); border-right: 0.5px solid rgb(0 0 0 / 0.1); box-shadow: inset -1px 0 0 rgb(255 255 255 / 0.6); }
+.note-card + .note-card::before { border-top-color: rgb(0 0 0 / 0.07); }
