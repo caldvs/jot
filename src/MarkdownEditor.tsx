@@ -28,6 +28,12 @@ import { initials, MENTION_RE, personColor, personFor, tagColor, type Person } f
 const NOBODY: Person[] = [];
 const peopleFacet = Facet.define<Person[], Person[]>({ combine: (v) => v[0] ?? [] });
 
+/** A to-do written as a checklist line, as the line shows it: its date, and whether it reminds. */
+export type LinkedTodo = { done: boolean; label?: string; late?: boolean; remind?: boolean };
+/** The to-dos a meeting's checklist lines stand for, and what their hover buttons do. */
+export type LinkedTodos = { get: (id: string) => LinkedTodo | undefined; tool: (id: string, tool: 'date' | 'remind' | 'open', at: DOMRect) => void };
+const linkedFacet = Facet.define<LinkedTodos | null, LinkedTodos | null>({ combine: (v) => v[0] ?? null });
+
 class MentionWidget extends WidgetType {
   constructor(
     readonly handle: string,
@@ -120,17 +126,53 @@ class Check extends WidgetType {
   }
 }
 
-/** After a checklist line that's also a to-do: a small mark saying so. */
-class LinkedMark extends WidgetType {
-  eq() {
-    return true;
+const TOOL_ICONS = {
+  date: '<rect x="2.5" y="3.5" width="11" height="10" rx="2"/><path d="M2.5 7h11M5.5 2v3M10.5 2v3"/>',
+  remind: '<path d="M4 11V7.5a4 4 0 0 1 8 0V11l1 1.5H3Z"/><path d="M6.5 14a1.6 1.6 0 0 0 3 0"/>',
+  open: '<path d="M6 3.5h6.5V10M12.5 3.5 4 12"/>',
+};
+const svg = (path: string, size: number) => `<svg viewBox="0 0 16 16" width="${size}" height="${size}" aria-hidden="true">${path}</svg>`;
+
+/** At the end of a checklist line that's a to-do: its date, and (on hover) the to-do's date, reminder and open buttons. */
+class LinkedTools extends WidgetType {
+  constructor(
+    readonly id: string,
+    readonly todo: LinkedTodo,
+  ) {
+    super();
   }
-  toDOM() {
+  eq(o: LinkedTools) {
+    return o.id === this.id && JSON.stringify(o.todo) === JSON.stringify(this.todo);
+  }
+  toDOM(view: EditorView) {
     const s = document.createElement('span');
-    s.className = 'md-linked';
-    s.title = 'This is a to-do: it’s in To-Dos too';
-    s.setAttribute('aria-label', 'In To-Dos');
-    s.innerHTML = '<svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><rect x="2.5" y="2.5" width="11" height="11" rx="3"/><path d="m5.5 8 1.8 1.8 3.2-3.6"/></svg>To-Do';
+    s.className = 'md-todo-tools';
+    const { label, late, remind, done } = this.todo;
+    if (label) {
+      const d = document.createElement('span');
+      d.className = late ? 'md-due late' : 'md-due';
+      d.innerHTML = `${svg(remind ? TOOL_ICONS.remind : TOOL_ICONS.date, 11)}${label.replace(/</g, '&lt;')}`;
+      s.append(d);
+    }
+    if (!done) {
+      const btns = document.createElement('span');
+      btns.className = 'md-todo-btns';
+      const titles = { date: 'Set a date', remind: remind ? 'Change reminder' : 'Remind me', open: 'Show in To-Dos' } as const;
+      for (const k of ['date', 'remind', 'open'] as const) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.title = titles[k];
+        b.setAttribute('aria-label', titles[k]);
+        b.innerHTML = svg(TOOL_ICONS[k], 14);
+        b.addEventListener('mousedown', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          view.state.facet(linkedFacet)?.tool(this.id, k, b.getBoundingClientRect());
+        });
+        btns.append(b);
+      }
+      s.append(btns);
+    }
     return s;
   }
   ignoreEvent() {
@@ -250,6 +292,7 @@ function decorate(view: EditorView): Drawn {
   const { state } = view;
   const cursor = view.hasFocus && state.selection.main.empty ? state.selection.main.head : null;
   const people = state.facet(peopleFacet);
+  const linked = state.facet(linkedFacet);
   // Code fences can start above what's visible, so scan from the top.
   let fenced = false;
   for (let n = 1; n <= state.doc.lines; n++) {
@@ -344,9 +387,11 @@ function decorate(view: EditorView): Drawn {
       };
       if (t) {
         const done = t[3] !== ' ';
-        hang(done ? 'md-task md-done' : 'md-task', t[1], '25px');
+        // A meeting's action: the line is the to-do, so it looks like one (an indigo box, its date, its buttons).
+        const todo = t[4] ? linked?.get(t[4]) : undefined;
+        hang(`${done ? 'md-task md-done' : 'md-task'}${todo ? ' md-todo' : ''}`, t[1], '25px');
         replace(line.from + t[1].length, line.from + t[0].length, Decoration.replace({ widget: new Check(done, line.from + t[1].length + 3) }));
-        if (t[4] && line.to > line.from + t[0].length) out.push(Decoration.widget({ widget: new LinkedMark(), side: 1 }).range(line.to));
+        if (todo && t[4]) out.push(Decoration.widget({ widget: new LinkedTools(t[4], todo), side: 1 }).range(line.to));
         start = t[0].length;
       } else if (b) {
         hang('md-li', b[1], '20px');
@@ -545,7 +590,7 @@ const livePreview = ViewPlugin.fromClass(
       this.drawn = decorate(view);
     }
     update(u: ViewUpdate) {
-      if (u.docChanged || u.selectionSet || u.viewportChanged || u.focusChanged) this.drawn = decorate(u.view);
+      if (u.docChanged || u.selectionSet || u.viewportChanged || u.focusChanged || u.startState.facet(linkedFacet) !== u.state.facet(linkedFacet)) this.drawn = decorate(u.view);
     }
   },
   {
@@ -775,8 +820,10 @@ export const MarkdownEditor = forwardRef<
     onAddPerson?: (name: string) => string | null;
     /** Starts the file name of pasted or dropped images (the note's title, say). */
     imagePrefix?: string;
+    /** A meeting's to-dos: its checklist lines that are to-dos show as them. */
+    todos?: LinkedTodos;
   }
->(function MarkdownEditor({ value, onChange, placeholder, className, label, people = NOBODY, onAddPerson, imagePrefix = '' }, ref) {
+>(function MarkdownEditor({ value, onChange, placeholder, className, label, people = NOBODY, onAddPerson, imagePrefix = '', todos }, ref) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const changed = useRef(onChange);
@@ -784,6 +831,7 @@ export const MarkdownEditor = forwardRef<
   const adder = useRef(onAddPerson);
   adder.current = onAddPerson;
   const peopleSlot = useRef(new Compartment());
+  const todosSlot = useRef(new Compartment());
   const prefix = useRef(imagePrefix);
   prefix.current = imagePrefix;
   /** Where the bar over selected text goes (null: no selection, or still dragging it out). */
@@ -817,6 +865,7 @@ export const MarkdownEditor = forwardRef<
           drawSelection(),
           placeholderExt(placeholder ?? ''),
           peopleSlot.current.of(peopleFacet.of(people)),
+          todosSlot.current.of(linkedFacet.of(todos ?? null)),
           autocompletion({ override: [mentionSource(adder), templateSource], icons: false }),
           livePreview,
           imageInput(prefix),
@@ -882,6 +931,9 @@ export const MarkdownEditor = forwardRef<
   useEffect(() => {
     view.current?.dispatch({ effects: peopleSlot.current.reconfigure(peopleFacet.of(people)) });
   }, [people]);
+  useEffect(() => {
+    view.current?.dispatch({ effects: todosSlot.current.reconfigure(linkedFacet.of(todos ?? null)) });
+  }, [todos]);
 
   useImperativeHandle(ref, () => ({
     focus: (at?: number) => {

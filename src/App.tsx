@@ -127,6 +127,22 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
     window.addEventListener('jot:goto-note', onGoto);
     return () => window.removeEventListener('jot:goto-note', onGoto);
   }, []);
+  // "Show in To-Dos" from a meeting's action line: To-Dos, scrolled to it, with a brief highlight.
+  useEffect(() => {
+    const onShow = (e: Event) => {
+      const id = (e as CustomEvent<string>).detail;
+      setView({ kind: 'todos', scope: { kind: 'all' } });
+      setTimeout(() => {
+        const row = document.querySelector(`[data-todo="${id}"]`);
+        if (!row) return;
+        row.scrollIntoView({ block: 'center' });
+        row.classList.add('flash');
+        setTimeout(() => row.classList.remove('flash'), 1600);
+      }, 60);
+    };
+    window.addEventListener('jot:show-todo', onShow);
+    return () => window.removeEventListener('jot:show-todo', onShow);
+  }, []);
 
   // Holding ⌘ for a moment shows each place's shortcut; ⌘1–5 go to Today, To-Dos, Notes, People, Logbook.
   const [showKeys, setShowKeys] = useState(false);

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type Dispatch, type ReactNode, type SetSta
 import { PaneDivider } from './PaneDivider';
 import { TodosView } from './TodosView';
 import { MarkdownEditor, type MarkdownEditorHandle } from './MarkdownEditor';
+import { useLinkedTodos } from './LinkedTodoTools';
 import { Participants, ParticipantsChip } from './People';
 import { DatePicker } from './DatePicker';
 import { useOfferUndo } from './Undo';
@@ -635,6 +636,7 @@ function EntryBlock({
   const addPersonNamed = useAddPerson(data, setData);
   const ref = useRef<MarkdownEditorHandle>(null);
   const [picking, setPicking] = useState(false);
+  const linked = useLinkedTodos(data, setData);
   const wasSelected = useRef(false);
   useEffect(() => {
     if (!selected) setPicking(false);
@@ -701,7 +703,9 @@ function EntryBlock({
           imagePrefix={`${note.title} ${entry.date}`}
           people={data.people}
           onAddPerson={addPersonNamed}
+          todos={linked.todos}
         />
+        {linked.popup}
         {/* What came of it, in a line: What I Did shows it under this meeting. Not for one that hasn't happened
             yet, unless it already has one. (Actions go in the note's Actions box, not here.) */}
         {(entry.date <= todayKey() || outcome) && <OutcomeLine value={outcome} data={data} onAddPerson={addPersonNamed} onChange={(o) => onChange({ body: joinOutcome(main, o) })} />}

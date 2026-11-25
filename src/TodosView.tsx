@@ -720,6 +720,7 @@ function TodoRow({
   return (
     <li
       ref={row}
+      data-todo={todo.id}
       className={['todo', todo.done && 'done', leaving && 'leaving', (picking || menu || bell || pickingRemind) && 'picking', PRIORITY[priorityOf(todo)].cls].filter(Boolean).join(' ')}
       onContextMenu={(e) => {
         if (editing) return; // the text field's own menu (cut, copy, paste)

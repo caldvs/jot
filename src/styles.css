@@ -497,9 +497,19 @@ html.native body {
 .md-check { width: 16px; height: 16px; margin: 0 8px 0 1px; padding: 0; vertical-align: -3px; border: 1.5px solid var(--faint); border-radius: 5px; background: #fff; cursor: pointer; }
 .md-check:hover { border-color: var(--blue); }
 /* A meeting's checklist line that's also a to-do. */
-.md-linked { display: inline-flex; align-items: center; gap: 3px; margin-left: 8px; padding: 0 5px; height: 17px; border-radius: 5px; vertical-align: 1px; font-size: 11px; font-weight: 500; color: #5856d6; background: rgb(88 86 214 / 0.07); user-select: none; }
-.md-linked svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-.md-done .md-linked { opacity: 0.5; }
+.md-todo .md-check { border-color: #5856d6; }
+.md-todo .md-check.on { border-color: #5856d6; background-color: #5856d6; }
+.md-todo-tools { display: inline-flex; align-items: center; gap: 6px; margin-left: 8px; vertical-align: 1px; user-select: none; white-space: nowrap; }
+.md-due { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; color: var(--quiet); }
+.md-due.late { color: #e0382e; }
+.md-due svg, .md-todo-btns svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.md-todo-btns { display: inline-flex; gap: 1px; opacity: 0; transition: opacity 0.12s; }
+.md-todo:hover .md-todo-btns { opacity: 1; }
+.md-todo-btns button { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; color: var(--faint); }
+.md-todo-btns button:hover { background: var(--hover); color: var(--ink); }
+.md-done .md-todo-tools { text-decoration: none; }
+.todo.flash { animation: todo-flash 1.6s ease-out; }
+@keyframes todo-flash { from { background: rgb(88 86 214 / 0.16); } }
 .md-check.on { border-color: var(--blue); background: var(--blue) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / 11px no-repeat; }
 .md-done { color: var(--faint); text-decoration: line-through; }
 .md-rule { display: inline-block; width: 100%; height: 1px; background: var(--hair); vertical-align: middle; }
