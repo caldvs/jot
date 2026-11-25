@@ -1,18 +1,18 @@
 /**
  * A note or a meeting entry written up to paste elsewhere: its title and date, who was there, what was
- * written, and the actions that came out of it. As markdown, or in Slack's flavour (*bold*, • bullets).
+ * written, and the actions that came out of it. Copied for Teams: formatted (HTML), with plain text for anywhere else.
  */
 import { actionsIn, withoutMarkers } from './actions';
 import { IMAGE_MD } from './NoteImage';
 import { dayLabel, MENTION_RE, noteTag, personFor, plainTitle, todoTags, type Data, type Entry, type Note, type Todo } from './store';
 
-export type SummaryStyle = 'markdown' | 'slack';
+export type SummaryStyle = 'markdown' | 'plain';
 
 
 /** @handles as people's names. */
 const withNames = (d: Data, text: string) => text.replace(MENTION_RE, (_m, pre: string, h: string) => `${pre}${personFor(d.people, h)?.name ?? `@${h}`}`);
 
-/** A note's text, tidied for pasting: no pictures, names for @handles, and Slack's formatting if asked. */
+/** A note's text, tidied for pasting: no pictures, names for @handles, and no markdown in plain text. */
 function body(d: Data, text: string, style: SummaryStyle) {
   let lines = withNames(d, text.replace(IMAGE_MD, ''))
     .split('\n')
@@ -25,12 +25,12 @@ function body(d: Data, text: string, style: SummaryStyle) {
   } else {
     lines = lines.map((l) =>
       l
-        .replace(/^#{1,6}\s+(.*)$/, '*$1*')
+        .replace(/^#{1,6}\s+(.*)$/, '$1')
         .replace(/^(\s*)[-*+]\s+\[[xX]\]\s+/, '$1☑ ')
         .replace(/^(\s*)[-*+]\s+\[ \]\s+/, '$1☐ ')
         .replace(/^(\s*)[-*+]\s+/, '$1• ')
-        .replace(/\*\*([^*]+)\*\*/g, '*$1*')
-        .replace(/~~([^~]+)~~/g, '~$1~')
+        .replace(/\*\*([^*]+)\*\*/g, '$1')
+        .replace(/~~([^~]+)~~/g, '$1')
         .replace(/==([^=]+)==/g, '$1')
         .replace(/\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)/g, '$1 ($2)'),
     );
@@ -42,14 +42,14 @@ function body(d: Data, text: string, style: SummaryStyle) {
 function actionLine(d: Data, t: Todo, style: SummaryStyle) {
   const title = withNames(d, plainTitle(t.title));
   const due = t.due ? ` (due ${dayLabel(t.due).toLowerCase() === 'today' ? 'today' : dayLabel(t.due)}${t.dueTime ? ` ${t.dueTime}` : ''})` : '';
-  return `${style === 'slack' ? '☐' : '- [ ]'} ${title}${due}`;
+  return `${style === 'plain' ? '☐' : '- [ ]'} ${title}${due}`;
 }
 
 function assemble(d: Data, style: SummaryStyle, title: string, text: string, actions: Todo[]) {
-  const out = [style === 'slack' ? `*${title}*` : `## ${title}`];
+  const out = [style === 'plain' ? title : `## ${title}`];
   const written = body(d, text, style);
   if (written) out.push('', written);
-  if (actions.length) out.push('', style === 'slack' ? '*Actions*' : '### Actions', ...actions.map((t) => actionLine(d, t, style)));
+  if (actions.length) out.push('', style === 'plain' ? 'Actions' : '### Actions', ...actions.map((t) => actionLine(d, t, style)));
   return out.join('\n');
 }
 
@@ -93,5 +93,70 @@ export async function copyText(text: string) {
     const ok = document.execCommand('copy');
     area.remove();
     return ok;
+  }
+}
+
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+/** Bold, italic, struck, highlighted and linked text, as HTML. */
+const inline = (s: string) =>
+  esc(s)
+    .replace(/\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2">$1</a>')
+    .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
+    .replace(/(^|[^*])\*([^*\s][^*]*)\*/g, '$1<i>$2</i>')
+    .replace(/~~([^~]+)~~/g, '<s>$1</s>')
+    .replace(/==([^=]+)==/g, '<mark>$1</mark>');
+
+/** A summary's markdown as HTML that Teams (and Outlook, Word…) keeps the formatting of when pasted. */
+export function summaryHtml(md: string) {
+  const out: string[] = [];
+  const lines = md.split('\n');
+  let list: 'ul' | 'ol' | null = null;
+  const endList = () => {
+    if (list) out.push(`</${list}>`);
+    list = null;
+  };
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i];
+    const h = /^(#{1,6})\s+(.*)$/.exec(l);
+    const task = /^\s*[-*+]\s+\[([ xX])\]\s+(.*)$/.exec(l);
+    const bullet = /^\s*[-*+]\s+(.*)$/.exec(l);
+    const num = /^\s*\d+[.)]\s+(.*)$/.exec(l);
+    if (/^\s*\|.*\|\s*$/.test(l)) {
+      endList();
+      const rows: string[][] = [];
+      for (; i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i]); i++)
+        if (!/^\s*\|(\s*:?-+:?\s*\|)+\s*$/.test(lines[i])) rows.push(lines[i].trim().slice(1, -1).split('|').map((c) => c.trim()));
+      i--;
+      const cell = (tag: string, c: string) => `<${tag} style="border:1px solid #d0d0d0;padding:4px 8px;text-align:left">${inline(c)}</${tag}>`;
+      out.push(`<table style="border-collapse:collapse">${rows.map((r, n) => `<tr>${r.map((c) => cell(n ? 'td' : 'th', c)).join('')}</tr>`).join('')}</table>`);
+    } else if (h) {
+      endList();
+      // The summary's own title, then the note's headings.
+      out.push(h[1].length <= 2 ? `<h3>${inline(h[2])}</h3>` : `<p><b>${inline(h[2])}</b></p>`);
+    } else if (task || bullet) {
+      if (list !== 'ul') (endList(), out.push('<ul>'), (list = 'ul'));
+      out.push(task ? `<li>${task[1] === ' ' ? '☐' : '☑'} ${inline(task[2])}</li>` : `<li>${inline(bullet![1])}</li>`);
+    } else if (num) {
+      if (list !== 'ol') (endList(), out.push('<ol>'), (list = 'ol'));
+      out.push(`<li>${inline(num[1])}</li>`);
+    } else if (!l.trim()) endList();
+    else (endList(), out.push(`<p>${inline(l)}</p>`));
+  }
+  endList();
+  return out.join('');
+}
+
+/** Puts a summary on the clipboard for Teams: formatted, with plain text for apps that don't take formatting. */
+export async function copyForTeams(md: string, plain: string) {
+  try {
+    await navigator.clipboard.write([
+      new ClipboardItem({
+        'text/html': new Blob([summaryHtml(md)], { type: 'text/html' }),
+        'text/plain': new Blob([plain], { type: 'text/plain' }),
+      }),
+    ]);
+    return true;
+  } catch {
+    return copyText(plain);
   }
 }

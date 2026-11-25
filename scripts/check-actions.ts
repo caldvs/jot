@@ -1,5 +1,5 @@
 // Checks that a meeting's checklist lines and its to-dos stay in step:  npm run check:actions
-import { actionsIn, syncActions, withoutMarkers } from '../src/actions';
+import { actionsIn, relink, setTyping, syncActions, withoutMarkers } from '../src/actions';
 import { fromFiles, toFiles } from '../src/format';
 import type { Data, Note, Todo } from '../src/store';
 
@@ -77,6 +77,15 @@ eq('a one-off note is not synced', syncActions(data([plain]), data([{ ...plain, 
 const old = data([meeting('- [ ] Written before Jot linked actions')]);
 eq('an old line waits until its entry is edited', syncActions(old, { ...old, todos: [] }).todos, []);
 eq('nothing to do: the same data back', syncActions(d, d) === d, true);
+
+// The line being typed waits until you leave it.
+setTyping('- [ ] h');
+const typed = edit(empty, '## Decisions\n- [ ] h');
+eq('no to-do on the first letter', typed.todos, []);
+setTyping(null);
+const left = relink(typed, typed.notes[0].entries![0].id);
+eq('leaving the line makes it', left.todos.map((t) => t.title), ['h #product-sync']);
+eq('relinking again changes nothing', relink(left, left.notes[0].entries![0].id).todos.length, 1);
 
 // The marker survives the files.
 const round = fromFiles(toFiles(d));

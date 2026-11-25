@@ -29,6 +29,18 @@ const titleOf = (text: string, tag: string) => (lineText(text, tag) === text.tri
 
 const isMeeting = (n: Note) => !!n.entries;
 
+/** The action line being typed right now: it becomes a to-do once you leave it, not on its first letter. */
+let typing: string | null = null;
+export const setTyping = (line: string | null) => {
+  typing = line;
+};
+
+/** Links an entry's new action lines now (the cursor has left the one being typed). */
+export function relink(d: Data, entryId: string): Data {
+  const blank = { ...d, notes: d.notes.map((n) => (n.entries?.some((e) => e.id === entryId) ? { ...n, entries: n.entries.map((e) => (e.id === entryId ? { ...e, body: '' } : e)) } : n)) };
+  return syncActions(blank, d);
+}
+
 /** The ids of the to-dos written in a meeting's notes, and which entry each is in. */
 export function actionsIn(n: Note): Map<string, Entry> {
   const out = new Map<string, Entry>();
@@ -87,7 +99,8 @@ export function syncActions(prev: Data, next: Data): Data {
           continue;
         }
         if (!id) {
-          if (!edited) {
+          // Not yet: not touched, or still being typed.
+          if (!edited || l === typing) {
             kept.push(l);
             continue;
           }

@@ -5,6 +5,7 @@
  */
 import { useCallback, useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { createPortal } from 'react-dom';
+import { relink } from './actions';
 import { ContextMenu } from './ContextMenu';
 import { DatePicker } from './DatePicker';
 import type { LinkedTodos } from './MarkdownEditor';
@@ -15,7 +16,7 @@ import { useRemindersContext } from './useReminders';
 
 type Open = { id: string; kind: 'date' | 'remind' | 'time'; at: DOMRect };
 
-export function useLinkedTodos(data: Data, setData: Dispatch<SetStateAction<Data>>) {
+export function useLinkedTodos(data: Data, setData: Dispatch<SetStateAction<Data>>, entryId: string) {
   const [open, setOpen] = useState<Open | null>(null);
   const reminders = useRemindersContext();
   const close = useCallback(() => setOpen(null), []);
@@ -36,8 +37,9 @@ export function useLinkedTodos(data: Data, setData: Dispatch<SetStateAction<Data
         if (kind === 'open') window.dispatchEvent(new CustomEvent('jot:show-todo', { detail: id }));
         else setOpen((o) => (o?.id === id && o.kind === kind ? null : { id, kind, at }));
       },
+      relink: () => setData((d) => relink(d, entryId)),
     };
-  }, [data.todos]);
+  }, [data.todos, entryId, setData]);
 
   const todo = open && data.todos.find((t) => t.id === open.id);
   const set = (p: Partial<Todo>) => open && setData((d) => ({ ...d, todos: d.todos.map((t) => (t.id === open.id ? { ...t, ...p } : t)) }));

@@ -10,7 +10,7 @@ import * as Icon from './icons';
 import { addPerson, ago, dayLabel, parseDay, personFor, recurringBadge, tagColor, noteTag, restore, retag, slugTag, tagStyle, tagsOf, todayKey, todoTags, trashEntry, trashNote, uid, type Data, type Entry, type Note } from './store';
 import { firstImage, IMAGE_MD, NoteThumb } from './NoteImage';
 import { FormatBar } from './FormatBar';
-import { copyText, entrySummary, noteSummary, type SummaryStyle } from './summary';
+import { copyForTeams, entrySummary, noteSummary, type SummaryStyle } from './summary';
 import { fillTemplate, groupTemplates, templateById, templateText, useTemplates } from './templates';
 import { ScheduleSeg } from './ScheduleControl';
 import { actionsIn, withoutMarkers } from './actions';
@@ -636,7 +636,7 @@ function EntryBlock({
   const addPersonNamed = useAddPerson(data, setData);
   const ref = useRef<MarkdownEditorHandle>(null);
   const [picking, setPicking] = useState(false);
-  const linked = useLinkedTodos(data, setData);
+  const linked = useLinkedTodos(data, setData, entry.id);
   const wasSelected = useRef(false);
   useEffect(() => {
     if (!selected) setPicking(false);
@@ -724,40 +724,18 @@ function OutcomeLine({ value, data, onChange, onAddPerson }: { value: string; da
   );
 }
 
-/** A copy button with a small menu: the note or meeting written up as markdown, or for Slack. */
+/** A copy button: the note or meeting written up for Teams (formatted when pasted there). */
 function CopyMenu({ make, small }: { make: (style: SummaryStyle) => string; small?: boolean }) {
-  const [open, setOpen] = useState(false);
-  const box = useRef<HTMLSpanElement>(null);
   const notice = useOfferUndo();
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: MouseEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
-    window.addEventListener('mousedown', close);
-    return () => window.removeEventListener('mousedown', close);
-  }, [open]);
-  const copy = async (style: SummaryStyle) => {
-    setOpen(false);
-    const ok = await copyText(make(style));
-    notice(ok ? (style === 'slack' ? 'Copied for Slack' : 'Copied as Markdown') : 'Couldn’t copy');
+  const copy = async () => {
+    const ok = await copyForTeams(make('markdown'), make('plain'));
+    notice(ok ? 'Copied for Teams' : 'Couldn’t copy');
   };
   return (
-    <span className="copy-menu" ref={box}>
-      <button type="button" className={small ? 'icon-btn sm' : 'icon-btn'} title="Copy a summary to paste elsewhere" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+    <span className="copy-menu">
+      <button type="button" className={small ? 'icon-btn sm' : 'icon-btn'} title="Copy for Teams" onClick={copy}>
         <Icon.Copy width={small ? 14 : 17} height={small ? 14 : 17} />
       </button>
-      {open && (
-        <span className="fmt-menu right copy-pop" role="menu">
-          <span className="tpl-head">Copy summary</span>
-          <button type="button" role="menuitem" className="fmt-menu-item" onClick={() => copy('markdown')}>
-            <span>As Markdown</span>
-            <kbd>Docs, GitHub</kbd>
-          </button>
-          <button type="button" role="menuitem" className="fmt-menu-item" onClick={() => copy('slack')}>
-            <span>For Slack</span>
-            <kbd>Slack, email</kbd>
-          </button>
-        </span>
-      )}
     </span>
   );
 }

@@ -493,11 +493,14 @@ html.native body {
 .md-link { color: var(--blue); text-decoration: underline; text-decoration-color: rgb(0 122 255 / 0.35); text-underline-offset: 2px; }
 .md-quote { border-left: 3px solid var(--hair); padding-left: 12px !important; color: var(--quiet); }
 .md-num { color: var(--quiet); font-variant-numeric: tabular-nums; }
-.md-bullet { display: inline-block; width: 6px; height: 6px; margin: 0 10px 0 4px; border-radius: 3px; background: var(--ink-2); vertical-align: middle; position: relative; top: -1px; }
+.md-bullet { display: inline-block; width: 6px; height: 1.2em; margin: 0 10px 0 4px; vertical-align: -0.25em; position: relative; }
+/* The dot sits in a text-tall box, so the cursor on an empty bullet is full height, not the dot's. */
+.md-bullet::before { content: ''; position: absolute; left: 0; top: calc(50% - 3.5px); width: 6px; height: 6px; border-radius: 3px; background: var(--ink-2); }
 .md-check { width: 16px; height: 16px; margin: 0 8px 0 1px; padding: 0; vertical-align: -3px; border: 1.5px solid var(--faint); border-radius: 5px; background: #fff; cursor: pointer; }
 .md-check:hover { border-color: var(--blue); }
 /* A meeting's checklist line that's also a to-do. */
 .md-todo .md-check { border-color: #5856d6; }
+.md-hint { color: var(--faint); pointer-events: none; user-select: none; }
 .md-todo .md-check.on { border-color: #5856d6; background-color: #5856d6; }
 .md-todo-tools { display: inline-flex; align-items: center; gap: 6px; margin-left: 8px; vertical-align: 1px; user-select: none; white-space: nowrap; }
 .md-due { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; color: var(--quiet); }
@@ -734,6 +737,8 @@ body.blk-moving, body.blk-moving * { cursor: grabbing !important; user-select: n
 
 /* ---- Entries: the bin and date button show only once you've clicked into one ---- */
 .entry { isolation: isolate; }
+/* Its menus (/, @) hang over the next entry. */
+.entry:focus-within { z-index: 2; }
 .entry::before { content: ''; position: absolute; inset: 6px -14px 4px; border-radius: 12px; background: transparent; z-index: -1; transition: background 0.12s; pointer-events: none; }
 .entry-delete { opacity: 0; pointer-events: none; }
 .entry:hover .entry-delete { opacity: 0; }
@@ -1151,6 +1156,12 @@ body.pane-resizing .sidebar { transition: none; }
 .md-editor .cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected] { background: var(--tint); color: var(--blue); }
 .md-editor .cm-editor .cm-tooltip.cm-tooltip-autocomplete .cm-completionDetail { margin-left: auto; font-style: normal; font-size: 11.5px; color: var(--faint); }
 .md-editor .cm-editor .cm-tooltip.cm-tooltip-autocomplete .cm-completionLabel { white-space: nowrap; }
+.md-editor .cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul > li:has(.cm-slash-icon) { align-items: center; }
+.cm-slash-icon { display: grid; place-items: center; color: var(--quiet); }
+.cm-slash-icon svg { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.cm-slash-icon.todo { color: #5856d6; }
+li[aria-selected] .cm-slash-icon { color: var(--blue); }
+.md-editor .cm-editor .cm-tooltip.cm-tooltip-autocomplete completion-section { display: block; padding: 8px 10px 3px; margin-top: 4px; border-top: 0.5px solid var(--hair); font-size: 11px; font-weight: 600; color: var(--faint); }
 /* Copy summary: beside an entry's bin (shown when the entry is picked), and in a note's bar. */
 .copy-menu { position: relative; display: inline-flex; }
 .entry-copy { display: inline-flex; opacity: 0; pointer-events: none; }
