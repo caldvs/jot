@@ -77,6 +77,13 @@ export const Repeat = (p: SVGProps<SVGSVGElement>) => (
   </I>
 );
 
+export const Template = (p: SVGProps<SVGSVGElement>) => (
+  <I {...p}>
+    <rect x="4.5" y="3.5" width="15" height="17" rx="3" />
+    <path d="M8.5 8.5h7M8.5 12h7M8.5 15.5h4" />
+  </I>
+);
+
 export const Folder = (p: SVGProps<SVGSVGElement>) => (
   <I {...p}>
     <path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2.2h7a2 2 0 0 1 2 2v7.8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" />
@@ -105,4 +112,9 @@ export const Bolt = (p: SVGProps<SVGSVGElement>) => (
   <I {...p}>
     <path d="M13 3 5 13.5h6L10 21l8-10.5h-6Z" />
   </I>
+);
+export const Link = (p: SVGProps<SVGSVGElement>) => (
+  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" {...p}>
+    <path d="M6.5 9.5l3-3M7 4.5l1.2-1.2a3 3 0 014.3 4.3L11.3 9M9 11.5l-1.2 1.2a3 3 0 01-4.3-4.3L4.7 7" />
+  </svg>
 );

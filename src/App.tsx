@@ -14,9 +14,12 @@ import { layout, useLayout, type Fit } from './layout';
 import { PaneDivider } from './PaneDivider';
 import { Palette, type PaletteActions } from './Palette';
 import { TodayView } from './TodayView';
+import { DoneView } from './DoneView';
+import { TemplatesView } from './TemplatesView';
+import { useTemplates } from './templates';
 import { listen } from '@tauri-apps/api/event';
 
-export type View = { kind: 'today' } | { kind: 'todos'; scope: TodoScope } | { kind: 'notes'; tag?: string } | { kind: 'people' } | { kind: 'trash' };
+export type View = { kind: 'today' } | { kind: 'todos'; scope: TodoScope } | { kind: 'notes'; tag?: string } | { kind: 'people' } | { kind: 'templates' } | { kind: 'trash' } | { kind: 'done' };
 
 type Invoke = (cmd: string, args?: Record<string, unknown>) => Promise<unknown>;
 /** The Mac app's bridge to Rust, or undefined in a browser. */
@@ -29,8 +32,8 @@ export function App() {
   return <Workspace data={data} setData={setData} sync={sync} />;
 }
 
-/** The places ⌘1–4 go to, in sidebar order. */
-const PLACES: View[] = [{ kind: 'todos', scope: { kind: 'all' } }, { kind: 'todos', scope: { kind: 'logbook' } }, { kind: 'notes' }, { kind: 'people' }];
+/** The places ⌘1–5 go to: Today, To-Dos, Notes, People, then Logbook. */
+const PLACES: View[] = [{ kind: 'today' }, { kind: 'todos', scope: { kind: 'all' } }, { kind: 'notes' }, { kind: 'people' }, { kind: 'todos', scope: { kind: 'logbook' } }];
 
 function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetStateAction<Data>>; sync: SyncState }) {
   // Avatar colours go round in the order people were added (before anything below draws a face).
@@ -61,6 +64,17 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
   // Going somewhere that needs its view on screen first (a note in Notes, a person in People):
   // switch view, then tell it once it's there.
   const after = (event: string, detail: unknown) => setTimeout(() => window.dispatchEvent(new CustomEvent(event, { detail })));
+  // From a template menu anywhere: "Edit templates…" (detail: the template to show, if any).
+  useEffect(() => {
+    const onManage = (e: Event) => {
+      setQuery('');
+      setView({ kind: 'templates' });
+      const id = (e as CustomEvent<string | undefined>).detail;
+      if (id) setTimeout(() => window.dispatchEvent(new CustomEvent('jot:open-template', { detail: id })));
+    };
+    window.addEventListener('jot:manage-templates', onManage);
+    return () => window.removeEventListener('jot:manage-templates', onManage);
+  }, []);
   const openNote = (id: string) => {
     setQuery('');
     setView((v) => (v.kind === 'notes' && !v.tag ? v : { kind: 'notes' }));
@@ -122,7 +136,7 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
     return () => window.removeEventListener('jot:goto-note', onGoto);
   }, []);
 
-  // Holding ⌘ for a moment shows each place's shortcut; ⌘1–4 go to To-Dos, Logbook, Notes, People.
+  // Holding ⌘ for a moment shows each place's shortcut; ⌘1–5 go to Today, To-Dos, Notes, People, Logbook.
   const [showKeys, setShowKeys] = useState(false);
   useEffect(() => {
     let hold = 0;
@@ -144,11 +158,6 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
       if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && (e.key.toLowerCase() === 'k' || e.key.toLowerCase() === 'p') && !e.defaultPrevented) {
         e.preventDefault();
         setPaletteOpen((o) => !o);
-      }
-      if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 't') {
-        e.preventDefault();
-        setView({ kind: 'today' });
-        setQuery('');
       }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f') {
         e.preventDefault();
@@ -190,8 +199,9 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
   const is = (v: View) => JSON.stringify(v) === JSON.stringify(view);
 
 
+  const templateCount = useTemplates().length;
   const Row = ({ v, icon, label, count, badge, tag }: { v: View; icon: ReactNode; label: string; count?: number; badge?: boolean; tag?: boolean }) => {
-    const key = v.kind === 'today' ? 'T' : PLACES.findIndex((p) => JSON.stringify(p) === JSON.stringify(v)) + 1 || 0;
+    const key = PLACES.findIndex((p) => JSON.stringify(p) === JSON.stringify(v)) + 1;
     const tip = `${label}${fitted.rail && count ? ` · ${count}` : ''}${key ? `  ⌘${key}` : ''}`;
     return (
       <button type="button" className={`nav${tag ? ' nav-tag' : ''}${is(v) && !query ? ' on' : ''}`} title={fitted.rail || key ? tip : undefined} onClick={() => go(v)}>
@@ -209,29 +219,24 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
       className={`window${fitted.rail ? ' rail' : ''}`}
       style={{ ['--side-w' as string]: `${fitted.side}px`, ['--list-w' as string]: `${fitted.list}px` }}
     >
-      {/* While the sidebar is minimised the window buttons sit in a strip above the panes. */}
-      <div className="title-lights" aria-hidden="true">
-        <i />
-        <i />
-        <i />
+      {/* The window's title bar, always there: macOS's buttons on the left (drawn here only in a browser), then the sidebar button. */}
+      <div className="titlebar">
+        <div className="lights" aria-hidden="true">
+          <i />
+          <i />
+          <i />
+        </div>
+        <button
+          type="button"
+          className="icon-btn side-toggle"
+          disabled={fitted.auto}
+          title={fitted.auto ? 'Widen the window to show the sidebar' : fitted.rail ? 'Show sidebar  ⌘\\' : 'Minimise sidebar  ⌘\\'}
+          onClick={toggleSidebar}
+        >
+          <Icon.Sidebar width={17} height={17} />
+        </button>
       </div>
       <aside className="sidebar">
-        <div className="side-top">
-          <div className="lights" aria-hidden="true">
-            <i />
-            <i />
-            <i />
-          </div>
-          <button
-            type="button"
-            className="icon-btn side-toggle"
-            disabled={fitted.auto}
-            title={fitted.auto ? 'Widen the window to show the sidebar' : fitted.rail ? 'Show sidebar  ⌘\\' : 'Minimise sidebar  ⌘\\'}
-            onClick={toggleSidebar}
-          >
-            <Icon.Sidebar width={17} height={17} />
-          </button>
-        </div>
         <label className={`search${query ? ' has-query' : ''}`} title={fitted.rail ? 'Search  ⌘F' : undefined}>
           <Icon.Search width={14} height={14} />
           <input
@@ -248,6 +253,7 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
             <Row v={{ kind: 'today' }} icon={<Icon.Calendar className="c-red" />} label="Today" count={dueToday} badge />
             <Row v={{ kind: 'todos', scope: { kind: 'all' } }} icon={<Icon.Todos className="c-blue" />} label="To-Dos" count={open.length} badge />
             <Row v={{ kind: 'todos', scope: { kind: 'logbook' } }} icon={<Icon.Logbook className="c-green" />} label="Logbook" />
+            <Row v={{ kind: 'done' }} icon={<Icon.Clock className="c-indigo" />} label="What I Did" />
           </div>
           <div className="group">
             <Row v={{ kind: 'notes' }} icon={<Icon.Note className="c-orange" />} label="Notes" count={data.notes.length} />
@@ -276,6 +282,7 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
           </div>
           <div className="group">
             <Row v={{ kind: 'people' }} icon={<Icon.People className="c-purple" />} label="People" count={data.people.length} />
+            <Row v={{ kind: 'templates' }} icon={<Icon.Template className="c-quiet" />} label="Templates" count={templateCount} />
           </div>
           <div className="group">
             <Row v={{ kind: 'trash' }} icon={<Icon.Trash className="c-quiet" />} label="Trash" count={data.trash.length} />
@@ -296,6 +303,10 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
           <TrashView data={data} setData={setData} />
         ) : view.kind === 'people' ? (
           <PeopleView data={data} setData={setData} />
+        ) : view.kind === 'templates' ? (
+          <TemplatesView data={data} setData={setData} />
+        ) : view.kind === 'done' ? (
+          <DoneView data={data} openNote={openNote} />
         ) : (
           <NotesView key={view.tag ?? ''} tag={view.tag} data={data} setData={setData} />
         )}

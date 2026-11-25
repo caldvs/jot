@@ -5,10 +5,10 @@
  */
 type Internals = { invoke: (cmd: string, args?: Record<string, unknown>) => Promise<unknown>; metadata?: { currentWindow?: { label?: string } } };
 
-/** How far down from the top of the window counts as the title bar, in every pane. */
-const TITLE_BAR_PX = 56;
+/** The title bar strip across the top (--bar-h in styles.css). */
+const TITLE_BAR_PX = 40;
 /** Places that are window chrome all the way down, not just at the top. */
-const CHROME = '.lights, .sidebar, .page-head, .editor-bar, .note-list-head, .note-group';
+const CHROME = '.titlebar, .sidebar, .page-head, .editor-bar, .note-list-head, .note-group';
 /** Things you press to use, never to move the window. */
 const INTERACTIVE =
   'button, input, textarea, select, a, label, [role="button"], [role="radio"], [contenteditable], .todo, .note-card, .datepicker, .toast, .filters, .suggest, .import-card, .tag, .note-image, .lightbox, .fmt-menu, .fmt-float, .blk-handle, .people-pop, .pane-divider, .tags-pop';

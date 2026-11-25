@@ -6,7 +6,7 @@ import { Fragment, useEffect, useMemo, useRef, useState, type Dispatch, type Set
 import { PaneDivider } from './PaneDivider';
 import * as Icon from './icons';
 import { MarkdownEditor } from './MarkdownEditor';
-import { addPerson, initials, MENTION_RE, mentionsIn, noteText, personColor, personFor, tagColor, type Data, type Person } from './store';
+import { addPerson, initials, MENTION_RE, mentionsIn, noteText, personColor, personFor, tagColor, type Data, type Note, type Person } from './store';
 import { useOfferUndo } from './Undo';
 
 /** A person's colour: the same one their name gets everywhere. */
@@ -233,14 +233,16 @@ export function PeopleView({ data, setData }: { data: Data; setData: Dispatch<Se
     setNewName('');
   };
 
-  // Where they come up: to-dos mentioning them, notes they're in or mentioned in.
+  // Where they come up: to-dos and notes that @mention them, and their 1:1. Who came to a meeting isn't kept
+  // (older files may still list it), so that doesn't count.
   const todos = open ? data.todos.filter((t) => !t.done && mentionsIn(t.title).includes(open.handle)) : [];
+  const isThem = (h: string) => personFor(data.people, h)?.id === open?.id;
+  const group = (n: Note) => !n.entries || ((n.people?.length ?? 0) !== 1 && !/^1[:-]1\b/i.test(n.title.trim()));
   const notes = open
     ? data.notes.filter(
         (n) =>
           mentionsIn(noteText(n)).includes(open.handle) ||
-          (n.people ?? []).some((h) => personFor(data.people, h)?.id === open.id) ||
-          (n.entries ?? []).some((e) => (e.people ?? []).some((h) => personFor(data.people, h)?.id === open.id)),
+          (!group(n) && ((n.people ?? []).some(isThem) || (n.entries ?? []).some((e) => (e.people ?? []).some(isThem)))),
       )
     : [];
 

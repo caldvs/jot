@@ -53,11 +53,13 @@ export function Palette({ data, setData, onClose, actions }: { data: Data; setDa
   const all = useMemo<Item[]>(() => {
     const items: Item[] = [];
     const place = (id: string, label: string, v: View, icon: ReactNode, keys?: string) => items.push({ id, section: 'Go to', label, icon, keys, run: done(() => actions.go(v)) });
-    place('p-today', 'Today', { kind: 'today' }, <Icon.Calendar className="c-red" />, '⌘T');
-    place('p-todos', 'To-Dos', { kind: 'todos', scope: { kind: 'all' } }, <Icon.Todos className="c-blue" />, '⌘1');
-    place('p-log', 'Logbook', { kind: 'todos', scope: { kind: 'logbook' } }, <Icon.Logbook className="c-green" />, '⌘2');
+    place('p-today', 'Today', { kind: 'today' }, <Icon.Calendar className="c-red" />, '⌘1');
+    place('p-todos', 'To-Dos', { kind: 'todos', scope: { kind: 'all' } }, <Icon.Todos className="c-blue" />, '⌘2');
+    place('p-log', 'Logbook', { kind: 'todos', scope: { kind: 'logbook' } }, <Icon.Logbook className="c-green" />, '⌘5');
+    place('p-done', 'What I Did', { kind: 'done' }, <Icon.Clock className="c-indigo" />);
     place('p-notes', 'Notes', { kind: 'notes' }, <Icon.Note className="c-orange" />, '⌘3');
     place('p-people', 'People', { kind: 'people' }, <Icon.People className="c-purple" />, '⌘4');
+    place('p-tpl', 'Templates', { kind: 'templates' }, <Icon.Template className="c-quiet" />);
     place('p-trash', 'Trash', { kind: 'trash' }, <Icon.Trash className="c-quiet" />);
 
     const byRecent = [...data.notes].sort((a, b) => b.updatedAt - a.updatedAt);
@@ -91,7 +93,7 @@ export function Palette({ data, setData, onClose, actions }: { data: Data; setDa
       for (const t of templates)
         items.push({ id: `tp-${t.id}`, section: 'Templates', label: `Insert ${t.name}`, sub: t.group, words: 'template', icon: <Icon.Note className="c-quiet" />, run: done(() => insertTemplate(editor, t)) });
     items.push({ id: 'c-note', section: 'Create', label: 'New note', icon: <Icon.Compose className="c-orange" />, run: done(() => actions.newNote(false)) });
-    items.push({ id: 'c-recur', section: 'Create', label: 'New recurring note', words: 'meeting 1:1', icon: <Icon.Repeat className="c-purple" />, run: done(() => actions.newNote(true)) });
+    items.push({ id: 'c-recur', section: 'Create', label: 'New regular meeting', words: 'recurring meeting 1:1 weekly', icon: <Icon.Repeat className="c-purple" />, run: done(() => actions.newNote(true)) });
     if (actions.capture) items.push({ id: 'x-capture', section: 'More', label: 'Quick capture', sub: 'from any app', keys: '⌃⌥J', icon: <Icon.Bolt className="c-orange" />, run: done(actions.capture) });
     items.push({ id: 'x-side', section: 'More', label: 'Show or hide the sidebar', keys: '⌘\\', icon: <Icon.Sidebar className="c-quiet" />, run: done(actions.toggleSidebar) });
     return items;

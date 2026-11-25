@@ -48,6 +48,8 @@ export type Note = {
   people?: string[];
   /** A recurring note's template: each new entry starts from it (see templates.ts). */
   template?: string;
+  /** A recurring note's schedule, as written: "every 2 weeks on wed at 10:00 from 2026-11-25" (see schedule.ts). */
+  repeats?: string;
   /** Front-matter lines Jot doesn't use, kept as written. */
   meta?: string;
 };

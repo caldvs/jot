@@ -7,8 +7,6 @@ import { dayLabel, MENTION_RE, noteTag, personFor, plainTitle, todoTags, type Da
 
 export type SummaryStyle = 'markdown' | 'slack';
 
-const names = (d: Data, handles: string[] | undefined) => (handles ?? []).map((h) => personFor(d.people, h)?.name ?? h);
-const list = (xs: string[]) => (xs.length <= 2 ? xs.join(' and ') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 
 /** @handles as people's names. */
 const withNames = (d: Data, text: string) => text.replace(MENTION_RE, (_m, pre: string, h: string) => `${pre}${personFor(d.people, h)?.name ?? `@${h}`}`);
@@ -46,9 +44,8 @@ function actionLine(d: Data, t: Todo, style: SummaryStyle) {
   return `${style === 'slack' ? '☐' : '- [ ]'} ${title}${due}`;
 }
 
-function assemble(d: Data, style: SummaryStyle, title: string, who: string[], text: string, actions: Todo[]) {
+function assemble(d: Data, style: SummaryStyle, title: string, text: string, actions: Todo[]) {
   const out = [style === 'slack' ? `*${title}*` : `## ${title}`];
-  if (who.length) out.push(`With ${list(who)}`);
   const written = body(d, text, style);
   if (written) out.push('', written);
   if (actions.length) out.push('', style === 'slack' ? '*Actions*' : '### Actions', ...actions.map((t) => actionLine(d, t, style)));
@@ -64,17 +61,17 @@ const dayOf = (t: number) => {
   return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
 };
 
-/** One meeting: its date, who came, what was written, and the open actions added from that day until the next meeting. */
+/** One meeting: its date, what was written, and the open actions added from that day until the next meeting. */
 export function entrySummary(d: Data, note: Note, entry: Entry, style: SummaryStyle) {
   const later = (note.entries ?? []).filter((e) => e.date > entry.date).map((e) => e.date).sort()[0];
   const actions = openActions(d, note).filter((t) => dayOf(t.createdAt) >= entry.date && (!later || dayOf(t.createdAt) < later));
   const date = new Date(`${entry.date}T12:00`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
-  return assemble(d, style, `${note.title.trim() || 'Meeting'} — ${date}`, names(d, entry.people), entry.body, actions);
+  return assemble(d, style, `${note.title.trim() || 'Meeting'} — ${date}`, entry.body, actions);
 }
 
 /** A one-time note, with all its open actions. */
 export function noteSummary(d: Data, note: Note, style: SummaryStyle) {
-  return assemble(d, style, note.title.trim() || 'Note', names(d, note.people), note.body.replace(/(^|\n)#[\p{L}\d/_-]+\s*$/u, ''), openActions(d, note));
+  return assemble(d, style, note.title.trim() || 'Note', note.body.replace(/(^|\n)#[\p{L}\d/_-]+\s*$/u, ''), openActions(d, note));
 }
 
 /** Puts text on the clipboard. */

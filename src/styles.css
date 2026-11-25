@@ -46,7 +46,15 @@ input, textarea { border: 0; outline: 0; background: transparent; }
 .c-quiet { color: var(--faint); }
 
 /* ---- Window ---- */
-.window { position: relative; display: flex; height: 100%; padding: 10px; transition: padding-top 0.22s cubic-bezier(0.3, 0.7, 0.3, 1); }
+.window { position: relative; display: flex; height: 100%; padding: 0 10px 10px; padding-top: var(--bar-h); --bar-h: 40px; }
+/* The title bar: a strip across the top whatever the panes are doing, so nothing moves when they do.
+   macOS draws its buttons in it (trafficLightPosition in tauri.conf.json); a browser gets stand-ins. */
+.titlebar { position: absolute; top: 0; left: 0; right: 0; height: var(--bar-h); display: flex; align-items: center; gap: 12px; padding-left: 18px; }
+.titlebar .lights { display: flex; gap: 8px; width: 54px; }
+.titlebar .lights i { width: 12px; height: 12px; border-radius: 50%; background: #ff5f57; box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 0.12); }
+.titlebar .lights i:nth-child(2) { background: #febc2e; }
+.titlebar .lights i:nth-child(3) { background: #28c840; }
+html.native .titlebar .lights i { visibility: hidden; }
 
 /* ---- Sidebar: frosted glass ---- */
 .sidebar {
@@ -64,10 +72,6 @@ input, textarea { border: 0; outline: 0; background: transparent; }
   border: 0.5px solid rgb(255 255 255 / 0.9);
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.95), 0 0 0 0.5px rgb(0 0 0 / 0.05), 0 12px 32px rgb(30 40 80 / 0.1);
 }
-.lights { display: flex; gap: 8px; padding: 2px 6px 16px; }
-.lights i { width: 12px; height: 12px; border-radius: 50%; background: #ff5f57; box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 0.12); }
-.lights i:nth-child(2) { background: #febc2e; }
-.lights i:nth-child(3) { background: #28c840; }
 
 .search {
   display: flex;
@@ -227,7 +231,9 @@ input, textarea { border: 0; outline: 0; background: transparent; }
 .note-card-date { color: var(--faint); font-size: 11px; margin-top: 2px; }
 .note-card-snippet:empty { display: none; }
 /* The note's first picture, small, like Bear's list. */
-.note-card-thumb { display: block; width: 96px; height: 60px; margin: 5px 0 1px; border-radius: 7px; overflow: hidden; background: var(--hover); box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 0.08); }
+.note-card.has-thumb { grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; }
+.note-card-main { display: grid; gap: 3px; min-width: 0; }
+.note-card-thumb { display: block; align-self: center; width: 54px; height: 54px; border-radius: 8px; overflow: hidden; background: var(--hover); box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 0.08); }
 .note-card-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
 
 .editor { flex: 1; min-width: 0; display: flex; }
@@ -263,9 +269,6 @@ html.native body {
     radial-gradient(60% 70% at 0% 100%, rgb(220 243 230 / 0.85) 0%, rgb(220 243 230 / 0) 70%),
     rgb(238 240 244 / 0.35);
 }
-/* macOS draws the real traffic lights here; keep the space so they sit inside the sidebar. */
-html.native .lights i { visibility: hidden; }
-html.native .lights { height: 32px; }
 
 
 /* ---- #tags on to-dos ---- */
@@ -372,7 +375,13 @@ html.native .lights { height: 32px; }
 .note-group + .note-group { margin-top: 8px; }
 .note-card + .note-group { margin-top: 10px; }
 .note-card-title { display: flex !important; align-items: center; gap: 6px; }
-.note-card-date { display: flex; align-items: center; gap: 6px; }
+.note-card-date { display: flex; align-items: center; gap: 6px; white-space: nowrap; overflow: hidden; }
+.note-card-date { order: 0; margin-top: 0; }
+/* Where a clipped note came from, or its first tag: a small pill after the date. */
+.note-card-from, .note-card-tag { display: inline-flex; align-items: center; gap: 4px; min-width: 0; padding: 1px 6px; border-radius: 5px; font-size: 11px; overflow: hidden; text-overflow: ellipsis; }
+.note-card-from { background: rgb(0 122 255 / 0.08); color: #2f6fd6; }
+.note-card-from svg { flex: none; }
+.note-card-tag { color: var(--tag); background: color-mix(in srgb, var(--tag) 11%, transparent); }
 .note-hint { display: block; width: 100%; margin: 2px 0 4px; padding: 10px 12px; border-radius: 10px; border: 1px dashed rgb(0 0 0 / 0.12); color: var(--faint); font-size: 12.5px; line-height: 1.4; text-align: left; }
 .note-hint:hover { border-color: #af52de; color: #8e3dbd; background: rgb(175 82 222 / 0.05); }
 
@@ -947,27 +956,13 @@ body.blk-moving, body.blk-moving * { cursor: grabbing !important; user-select: n
 body.pane-resizing, body.pane-resizing * { cursor: col-resize !important; user-select: none !important; }
 body.pane-resizing .sidebar { transition: none; }
 
-/* ---- Sidebar top: traffic lights and the minimise button ---- */
-.side-top { display: flex; align-items: flex-start; }
-.side-top .lights { flex: 1; }
-.side-toggle { margin: -5px -2px 0 0; color: var(--faint); }
+.side-toggle { color: var(--faint); }
 .side-toggle:disabled { opacity: 0.4; }
 
 /* ---- Minimised sidebar: a rail of icons (style A: tags behind one # button) ---- */
 .tags-btn { display: none; }
 .nav-badge { display: none; }
 .window.rail .sidebar { z-index: 30; padding: 14px 8px 10px; overflow: visible; }
-.window.rail .side-top { flex-direction: column; align-items: center; }
-/* The window buttons leave the sidebar for a strip across the top; the panes start below it. */
-.window.rail { padding-top: 48px; }
-.window.rail .sidebar { padding-top: 8px; }
-.window.rail .lights { display: none; }
-.title-lights { position: absolute; top: 22px; left: 27px; display: flex; gap: 8px; opacity: 0; pointer-events: none; transition: opacity 0.15s; }
-.title-lights i { width: 12px; height: 12px; border-radius: 50%; background: #ff5f57; box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 0.12); }
-.title-lights i:nth-child(2) { background: #febc2e; }
-.title-lights i:nth-child(3) { background: #28c840; }
-html:not(.native) .window.rail .title-lights { opacity: 1; }
-.window.rail .side-toggle { margin: 0 0 6px; }
 .window.rail .nav-scroll { overflow: visible; margin: 0; padding: 0; }
 .window.rail .group { display: grid; justify-items: center; gap: 2px; padding-bottom: 8px; margin-bottom: 8px; border-bottom: 0.5px solid rgb(0 0 0 / 0.07); }
 .window.rail .group:last-child { border-bottom: 0; }
@@ -1248,3 +1243,254 @@ html.capture-page:not(.native) #root { display: grid; place-items: center; }
 .ctx-prio { font-weight: 800; font-size: 12px; }
 .ctx-new { display: flex; align-items: center; gap: 8px; margin: 0; padding: 6px 10px 6px 13px; border-top: 0.5px solid var(--hair); color: var(--faint); }
 .ctx-new input { flex: 1; min-width: 0; height: 24px; font-size: 13px; color: var(--ink); -webkit-user-select: text; user-select: text; }
+
+/* ---- A recurring note's schedule (ScheduleControl) ---- */
+.repeats { display: flex; align-items: center; gap: 8px; min-height: 28px; margin-top: 4px; font-size: 13px; color: var(--quiet); }
+.repeats-label { flex: none; }
+.participants + .repeats .repeats-label { font-size: 12px; font-weight: 600; margin-right: 2px; }
+.repeats-anchor { position: relative; display: inline-flex; min-width: 0; }
+.repeats-chip { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px 0 8px; border-radius: 999px; border: 1px dashed rgb(0 0 0 / 0.2); color: var(--quiet); font-size: 12.5px; font-weight: 500; white-space: nowrap; }
+.repeats-chip:hover, .repeats-chip.on { border-color: #9a3fc8; color: #9a3fc8; }
+.repeats-chip.set { border: 0; background: rgb(175 82 222 / 0.1); color: #9a3fc8; font-weight: 600; }
+.repeats-chip.set:hover, .repeats-chip.set.on { background: rgb(175 82 222 / 0.16); box-shadow: 0 0 0 2px rgb(175 82 222 / 0.25); }
+.repeats-chip svg, .repeats-suggest svg { flex: none; }
+.repeats-next { color: var(--quiet); font-weight: 500; }
+.repeats-suggest { display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 4px 0 10px; border-radius: 9px; background: rgb(175 82 222 / 0.07); box-shadow: inset 0 0 0 0.5px rgb(175 82 222 / 0.25); color: #9a3fc8; white-space: nowrap; }
+.repeats-suggest b { color: var(--ink-2); font-weight: 600; margin-right: 2px; }
+.repeats-yes { height: 22px; padding: 0 10px; border-radius: 999px; background: #9a3fc8; color: #fff; font-size: 12px; font-weight: 600; }
+.repeats-yes:hover { background: #8a33b6; }
+.repeats-change { height: 22px; padding: 0 6px; border-radius: 6px; color: var(--quiet); font-size: 12px; font-weight: 500; }
+.repeats-change:hover, .repeats-change[aria-expanded='true'] { background: var(--hover); color: var(--ink); }
+
+.sched-pop { position: absolute; z-index: 70; top: calc(100% + 6px); left: 0; width: 304px; padding: 14px; border-radius: 12px; background: rgb(255 255 255 / 0.98); box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.14), 0 16px 40px rgb(30 40 80 / 0.2); font-size: 13px; color: var(--ink); cursor: default; text-align: left; }
+.sched-lab { margin: 12px 0 6px; font-size: 11.5px; font-weight: 600; color: var(--faint); }
+.sched-lab:first-child { margin-top: 0; }
+.sched-seg { display: grid; grid-template-columns: repeat(4, 1fr); padding: 2px; border-radius: 8px; background: rgb(0 0 0 / 0.05); }
+.sched-seg.five { grid-template-columns: repeat(5, 1fr); }
+.sched-seg button { height: 26px; border-radius: 6px; color: var(--quiet); font-size: 12px; font-weight: 500; }
+.sched-seg button:hover { color: var(--ink); }
+.sched-seg button.on { background: #fff; color: var(--ink); font-weight: 600; box-shadow: 0 0.5px 2px rgb(0 0 0 / 0.16); }
+.sched-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.sched-days button { height: 30px; border-radius: 8px; background: rgb(0 0 0 / 0.04); color: var(--quiet); font-size: 12.5px; font-weight: 600; }
+.sched-days button.we { color: var(--faint); }
+.sched-days button:hover { background: rgb(0 0 0 / 0.08); }
+.sched-days button.on { background: #9a3fc8; color: #fff; }
+.sched-starts { display: flex; flex-wrap: wrap; gap: 4px; }
+.sched-starts button { height: 26px; padding: 0 9px; border-radius: 7px; background: rgb(0 0 0 / 0.04); color: var(--quiet); font-size: 12px; font-weight: 500; }
+.sched-starts button:hover { background: rgb(0 0 0 / 0.08); }
+.sched-starts button.on { background: rgb(175 82 222 / 0.14); color: #9a3fc8; font-weight: 600; box-shadow: inset 0 0 0 1px rgb(175 82 222 / 0.35); }
+.sched-time { display: flex; align-items: center; gap: 10px; }
+.sched-time input { height: 28px; padding: 0 8px; border-radius: 7px; background: rgb(0 0 0 / 0.05); font: inherit; font-weight: 500; color: var(--ink); }
+.sched-time input:focus { outline: none; box-shadow: inset 0 0 0 1.5px var(--blue); background: #fff; }
+.sched-hint { font-size: 12px; color: var(--faint); }
+.sched-next { margin-top: 14px; padding: 9px 10px; border-radius: 8px; background: rgb(175 82 222 / 0.07); color: var(--ink-2); font-size: 12.5px; }
+.sched-next b { color: #9a3fc8; }
+.sched-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; }
+.sched-link { height: 26px; padding: 0 6px; margin-left: -6px; border-radius: 6px; color: var(--quiet); font-size: 12.5px; font-weight: 500; }
+.sched-link:hover { background: var(--hover); color: var(--ink); }
+.sched-link.danger:hover { background: rgb(255 59 48 / 0.1); color: var(--red); }
+.sched-save { height: 28px; padding: 0 14px; border-radius: 999px; background: #9a3fc8; color: #fff; font-size: 12.5px; font-weight: 600; }
+.sched-save:hover { background: #8a33b6; }
+
+/* On Today: a meeting's time, and "Set schedule" for the ones Jot is only guessing. */
+.today-meet-time { color: var(--ink-2); font-variant-numeric: tabular-nums; margin-right: 6px; }
+.today-meet-set { position: relative; flex: none; }
+.today-meet-set > button { height: 24px; padding: 0 8px; border-radius: 6px; color: #9a3fc8; font-size: 12px; font-weight: 600; }
+.today-meet-set > button:hover { background: rgb(175 82 222 / 0.09); }
+.today-meet-set .sched-pop { left: auto; right: 0; }
+.sched-pop.up { top: auto; bottom: calc(100% + 6px); }
+
+/* ---- Setting up a new regular meeting (NewMeeting) ---- */
+.nm-back { position: fixed; inset: 0; z-index: 900; display: grid; place-items: start center; padding-top: 12vh; background: rgb(30 34 50 / 0.18); animation: nm-fade 0.14s ease-out; }
+@keyframes nm-fade { from { opacity: 0; } }
+.nm { width: 440px; display: flex; flex-direction: column; border-radius: 14px; background: #fff; box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.12), 0 24px 70px rgb(30 40 80 / 0.28); animation: nm-in 0.16s ease-out; }
+@keyframes nm-in { from { transform: translateY(6px) scale(0.98); opacity: 0; } }
+.nm-top { display: flex; align-items: center; gap: 8px; padding: 14px 18px 0; font-size: 13px; }
+.nm-top b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nm-top .grow, .nm-foot .grow { flex: 1; }
+.nm-icon { flex: none; width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; background: rgb(175 82 222 / 0.1); color: #9a3fc8; }
+.nm-steps { display: flex; gap: 2px; padding: 2px; border-radius: 8px; background: rgb(0 0 0 / 0.04); flex: none; }
+.nm-steps button { height: 22px; padding: 0 8px; border-radius: 6px; font-size: 11.5px; font-weight: 500; color: var(--faint); }
+.nm-steps button.done { color: #9a3fc8; }
+.nm-steps button.done:hover { background: rgb(175 82 222 / 0.08); }
+.nm-steps button.on { background: #fff; color: var(--ink); font-weight: 600; box-shadow: 0 0.5px 2px rgb(0 0 0 / 0.14); }
+.nm-body { padding: 14px 18px 4px; }
+.nm-body h2 { margin: 2px 0 12px; font-size: 19px; font-weight: 700; letter-spacing: -0.01em; }
+.nm-name { width: 100%; height: 38px; padding: 0 12px; border-radius: 9px; background: rgb(0 0 0 / 0.04); font-size: 16px; font-weight: 600; color: var(--ink); }
+.nm-name:focus { outline: none; background: #fff; box-shadow: inset 0 0 0 1.5px var(--blue); }
+.nm-name::placeholder { color: #c7c7cc; font-weight: 500; }
+.nm .participants { margin-top: 12px; }
+.nm-hint { margin: 10px 0 0; font-size: 12.5px; color: var(--quiet); line-height: 1.45; }
+.nm-sched .sched-lab:first-child { margin-top: 0; }
+.nm-tpls { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; max-height: 236px; overflow-y: auto; padding: 2px; margin: -2px; }
+.nm-tpl { display: grid; gap: 1px; padding: 8px 10px; border-radius: 9px; text-align: left; box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.09); }
+.nm-tpl b { font-size: 13px; font-weight: 600; color: var(--ink); }
+.nm-tpl small { font-size: 11.5px; color: var(--faint); }
+.nm-tpl:hover { background: var(--hover); }
+.nm-tpl.on { box-shadow: inset 0 0 0 2px #9a3fc8; background: rgb(175 82 222 / 0.04); }
+.nm-peek { margin-top: 10px; padding: 8px 10px; border-radius: 8px; background: #fafafc; color: var(--quiet); font-size: 12px; line-height: 1.55; max-height: 108px; overflow: hidden; }
+.nm-summary { padding-top: 10px; border-top: 0.5px solid var(--hair); }
+.nm-foot { display: flex; align-items: center; gap: 6px; padding: 14px 18px 16px; }
+.nm-link { height: 30px; padding: 0 8px; margin-left: -8px; border-radius: 7px; color: var(--quiet); font-size: 13px; font-weight: 500; }
+.nm-link:hover { background: var(--hover); color: var(--ink); }
+.nm-link.quiet { color: var(--faint); margin-left: 0; }
+.nm-go { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 16px; border-radius: 999px; background: #9a3fc8; color: #fff; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.nm-go:hover { background: #8a33b6; }
+.nm-go:disabled { opacity: 0.4; }
+.nm-go kbd { font: 500 11px system-ui; opacity: 0.7; }
+.entries-new, .tpl-pick-btn { white-space: nowrap; }
+.tpl-pick { min-width: 0; }
+.tpl-pick-btn { max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---- The Templates page (TemplatesView) ---- */
+.tpls-page .people-list .page-head.small { display: flex; align-items: center; }
+.tpls-group { margin-bottom: 8px; }
+.tpls-head { padding: 8px 12px 4px; font-size: 12px; font-weight: 600; color: var(--faint); }
+.tpls-page .person-row { font-size: 13.5px; font-weight: 500; color: var(--ink); }
+.tpls-page .person-row.on { background: #e3eefc; }
+.tpls-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tpls-badge { flex: none; font-size: 11px; font-weight: 600; color: #9a3fc8; background: rgb(175 82 222 / 0.1); border-radius: 5px; padding: 1px 6px; }
+.tpls-restore { display: block; margin: 6px 4px; padding: 6px 8px; border-radius: 7px; font-size: 12.5px; color: var(--blue); text-align: left; }
+.tpls-restore:hover { background: var(--tint); }
+.tpls-editor { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.tpls-editor .editor-bar { justify-content: space-between; }
+.tpls-kind { display: inline-flex; align-items: center; gap: 10px; font-size: 12.5px; color: var(--faint); font-weight: 500; }
+.tpls-link { color: var(--blue); font-weight: 500; font-size: 12.5px; padding: 2px 6px; border-radius: 6px; }
+.tpls-link:hover { background: var(--tint); }
+.tpls-meta { display: flex; align-items: center; gap: 16px; margin-top: 6px; font-size: 13px; color: var(--quiet); }
+.tpls-meta label { display: inline-flex; align-items: center; gap: 8px; }
+.tpls-meta input { width: 150px; height: 26px; padding: 0 8px; border-radius: 7px; background: rgb(0 0 0 / 0.045); font: inherit; color: var(--ink); }
+.tpls-meta input:focus { outline: none; background: #fff; box-shadow: inset 0 0 0 1.5px var(--blue); }
+.tpls-used { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--faint); font-size: 12.5px; }
+.tpls-tip { margin: 10px 0 14px; padding-bottom: 12px; border-bottom: 0.5px solid var(--hair); font-size: 12px; color: var(--faint); }
+.tpls-tip code { font: 500 11.5px ui-monospace, Menlo, monospace; color: #9a3fc8; background: rgb(175 82 222 / 0.08); padding: 1px 4px; border-radius: 4px; }
+.tpls-empty { flex: 1; display: grid; place-items: center; color: var(--faint); }
+
+
+/* ---- A recurring note's "Edit meeting": who comes and when, shown only while editing ---- */
+.meet-edit { height: 26px; padding: 0 10px; border-radius: 7px; font-size: 12.5px; font-weight: 500; color: var(--quiet); white-space: nowrap; }
+.meet-edit:hover { background: var(--hover); color: var(--ink); }
+.meet-edit.on { background: var(--blue); color: #fff; }
+.meet-details { animation: meet-in 0.18s ease-out; }
+@keyframes meet-in { from { opacity: 0; transform: translateY(-3px); } }
+
+/* ---- The next meeting's slot: dashed, above the meetings that happened ---- */
+.next-entry { display: flex; align-items: center; gap: 10px; margin: 10px 0 6px; padding: 8px 8px 8px 14px; border: 1px dashed rgb(175 82 222 / 0.35); border-radius: 12px; background: rgb(175 82 222 / 0.03); }
+.next-entry:hover { background: rgb(175 82 222 / 0.06); border-color: rgb(175 82 222 / 0.5); }
+.next-entry-date { font-size: 15px; font-weight: 700; color: #9a3fc8; white-space: nowrap; }
+.next-entry-label { font-size: 12.5px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.next-entry .tpl-menu { z-index: 60; }
+.next-entry .tpl-menu span { font-size: 13px; font-weight: 400; color: inherit; }
+.next-entry .tpl-menu .tpl-head { font-size: 11.5px; font-weight: 600; color: var(--faint); }
+
+/* ---- Buttons shaped like the Mac's (a raised rounded rectangle with an edge), in Jot's colours ---- */
+.mac-btn { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 12px; border-radius: 6px; font-size: 13px; font-weight: 600; white-space: nowrap; color: #4b49c8; background: linear-gradient(rgb(255 255 255 / 0.7), rgb(255 255 255 / 0)), rgb(88 86 214 / 0.1); box-shadow: 0 0 0 0.5px rgb(88 86 214 / 0.35), 0 1px 1.5px rgb(30 30 90 / 0.1), inset 0 0.5px 0 rgb(255 255 255 / 0.8); }
+.mac-btn:hover { background: linear-gradient(rgb(255 255 255 / 0.6), rgb(255 255 255 / 0)), rgb(88 86 214 / 0.16); }
+.mac-btn:active { background: rgb(88 86 214 / 0.2); box-shadow: 0 0 0 0.5px rgb(88 86 214 / 0.4); }
+.mac-btn:disabled { opacity: 0.45; }
+.mac-btn.default { color: #fff; background: linear-gradient(rgb(255 255 255 / 0.18), rgb(255 255 255 / 0)), #9b45d6; box-shadow: 0 0 0 0.5px rgb(100 30 150 / 0.55), 0 1px 2px rgb(100 30 150 / 0.25), inset 0 0.5px 0 rgb(255 255 255 / 0.3); }
+.mac-btn.default:hover { background: linear-gradient(rgb(255 255 255 / 0.18), rgb(255 255 255 / 0)), #8f3acb; }
+.mac-btn.default:active { background: #7f30b6; }
+
+/* ---- A quieter meeting page (mockups/quieter-meeting.html) ---- */
+.add-action-row { max-width: 620px; margin: 14px auto 0; }
+/* No grey bands: the next-meeting slot starts the meetings, and a rule starts each one. */
+.recurring .entries > .entry + .entry::after,
+.recurring .note-actions::before,
+.recurring .note-actions + .meetings-sheet::before { display: none; }
+.recurring .note-actions { margin-top: 18px; padding-top: 0; border-top: 0; }
+.recurring .meetings-sheet,
+.recurring .note-actions + .meetings-sheet { margin-top: 16px; padding-top: 0; border-top: 0; }
+.recurring .next-entry { margin: 0 0 10px; }
+
+/* Each meeting: the date down the left like a diary, the notes beside it, a rule across the top. */
+.recurring .entries > .entry,
+.recurring .entries > .entry + .entry { display: grid; grid-template-columns: 58px minmax(0, 1fr); column-gap: 14px; margin-top: 0; padding: 16px 0 14px; border-top: 1px solid rgb(0 0 0 / 0.1); }
+.recurring .entries > .entry:last-child { padding-bottom: 14px; }
+.recurring .entry::before { display: none; }
+.recurring .entry-date { display: grid; justify-items: start; align-content: start; gap: 1px; margin: 0; padding: 2px 4px; margin-left: -4px; font-size: 12px; font-weight: 500; line-height: 1.15; color: var(--quiet); border-radius: 7px; }
+.recurring .entry-date b { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; color: var(--ink); }
+.recurring .entry:not(.latest) .entry-date { color: var(--quiet); font-weight: 500; }
+.recurring .entry:not(.latest) .entry-date b { color: var(--ink-2); }
+.recurring .entry-weekday, .recurring .entry-month { display: block; margin: 0; font-weight: 500; color: inherit; }
+.recurring .entry.selected .entry-date:hover { background: var(--hover); }
+.recurring .entry-main { min-width: 0; position: relative; }
+.recurring .entry-side { position: relative; display: grid; justify-items: start; align-content: start; gap: 6px; }
+.recurring .entry-side .entry-pill { line-height: 18px; font-size: 10.5px; padding: 0 6px; }
+.recurring .entry-head { position: absolute; top: 0; right: -6px; z-index: 2; margin: 0; min-height: 0; gap: 2px; }
+.recurring .entry .datepicker { top: calc(100% + 4px); left: 0; }
+/* The first line of the notes sits level with the weekday above the day. */
+.recurring .entry-main .entry-body { margin-top: -5px; }
+
+/* ---- Narrow panes: the next-meeting slot gives way in order (label, then the template's name), never overlapping ---- */
+.next-entry > * { flex-shrink: 0; }
+.next-entry .next-entry-label { flex-shrink: 1; min-width: 0; }
+.next-entry .tpl-pick { display: flex; flex-shrink: 1; min-width: 0; }
+.next-entry .tpl-pick-btn { min-width: 0; max-width: 100%; text-overflow: ellipsis; }
+@container (max-width: 520px) { .next-entry-label { display: none; } }
+/* A picked meeting's copy and delete float at its top right: its first line keeps clear of them. */
+.recurring .entry.selected .entry-body .cm-line:first-child { padding-right: 60px; }
+
+/* ---- The next meeting as a diary row: its date down the left (purple: still to come), a dashed page for its notes ---- */
+.recurring .next-entry { display: grid; grid-template-columns: 58px minmax(0, 1fr); column-gap: 14px; align-items: start; margin: 0; padding: 4px 0 16px; border: 0; border-radius: 0; background: none; }
+.recurring .next-entry:hover { background: none; }
+.next-entry-side { display: grid; justify-items: start; gap: 1px; padding-top: 2px; font-size: 12px; font-weight: 500; line-height: 1.15; color: #b57ad8; }
+.next-entry-side b { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; color: #9a3fc8; }
+.next-entry-page { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 58px; padding: 8px 8px 8px 14px; border: 1px dashed rgb(175 82 222 / 0.35); border-radius: 12px; background: rgb(175 82 222 / 0.03); }
+.next-entry:hover .next-entry-page { background: rgb(175 82 222 / 0.06); border-color: rgb(175 82 222 / 0.5); }
+.next-entry-page > * { flex-shrink: 0; }
+.next-entry-page .next-entry-label { flex-shrink: 1; min-width: 0; font-size: 13.5px; color: var(--faint); }
+.next-entry-page .tpl-pick { display: flex; flex-shrink: 1; min-width: 0; }
+
+/* ---- What I Did: everything done in a period, day by day like a diary ---- */
+.c-indigo { color: #5856d6; }
+.did .page-head { margin-bottom: 0; }
+.did-title { position: relative; flex: 1; min-width: 0; }
+.did-title-btn { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 2px 8px; margin-left: -8px; border-radius: 8px; color: var(--quiet); }
+.did-title-btn:hover, .did-title-btn[aria-expanded='true'] { background: var(--hover); }
+.did-title-btn h1 { flex: 0 1 auto; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.did-menu { position: absolute; top: calc(100% + 4px); left: -8px; z-index: 40; min-width: 240px; }
+.did-menu .fmt-menu-item.on { font-weight: 600; }
+.did-custom { display: flex; align-items: center; gap: 6px; padding: 4px 8px 6px; }
+.did-custom input { width: 118px; height: 24px; padding: 0 6px; border-radius: 6px; background: var(--fill); font-size: 12.5px; }
+.did-range { margin: 2px 0 18px 38px; color: var(--faint); font-size: 13px; }
+.did-empty { color: var(--faint); font-size: 14px; padding: 18px 0; border-top: 1px solid rgb(0 0 0 / 0.1); }
+
+.did-day { display: grid; grid-template-columns: 58px minmax(0, 1fr); column-gap: 14px; padding: 14px 0 12px; border-top: 1px solid rgb(0 0 0 / 0.1); }
+.did-date { display: grid; justify-items: start; align-content: start; gap: 1px; padding-top: 2px; font-size: 12px; font-weight: 500; line-height: 1.15; color: var(--quiet); }
+.did-date b { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; color: var(--ink); }
+.did-items { display: grid; gap: 1px; min-width: 0; }
+.did-item { display: flex; align-items: baseline; gap: 10px; width: 100%; margin: 0; padding: 3px 6px; margin-left: -6px; border-radius: 6px; text-align: left; font-size: 14.5px; line-height: 1.45; color: var(--ink-2); }
+button.did-item:not(:disabled):hover { background: var(--hover); }
+.did-item:disabled { color: var(--ink-2); opacity: 1; }
+.did-item b { font-weight: 600; color: var(--ink); }
+.did-item > span { min-width: 0; }
+.did-from { color: var(--faint); font-size: 12.5px; }
+.did-sub { display: block; color: var(--quiet); font-size: 13px; }
+.did-sub em { font-style: normal; color: var(--faint); }
+/* What kind of thing: a ticked box, a meeting dot, a note outline. */
+.did-mark { flex: none; position: relative; top: 2px; width: 14px; height: 14px; }
+.did-mark.done { border-radius: 4px; background: var(--blue); }
+.did-mark.done::after { content: ''; position: absolute; left: 4.5px; top: 1.5px; width: 3.5px; height: 7.5px; border: solid #fff; border-width: 0 1.7px 1.7px 0; transform: rotate(45deg); }
+.did-mark.meet { border-radius: 50%; background: rgb(175 82 222 / 0.14); }
+.did-mark.meet::after { content: ''; position: absolute; inset: 4px; border-radius: 50%; background: #af52de; }
+.did-mark.note { border-radius: 3px; border: 1.5px solid var(--orange); }
+
+.did-week { padding: 14px 0 10px; border-top: 1px solid rgb(0 0 0 / 0.1); }
+.did-week h2 { display: flex; align-items: baseline; gap: 8px; margin: 0 0 4px; font-size: 15px; font-weight: 700; }
+.did-week h2 span { font-size: 12.5px; font-weight: 500; color: var(--faint); }
+.did-week .did-day { padding-left: 0; }
+.did-week .did-day:first-of-type { border-top: 0; }
+.did-more { margin: 4px 0 0 18px; padding: 2px 6px; border-radius: 6px; color: var(--quiet); font-size: 13px; }
+.did-more:hover { background: var(--hover); color: var(--ink); }
+
+/* ---- A meeting's outcome: one quiet line at the end of each entry ---- */
+.outcome { display: flex; align-items: baseline; gap: 10px; margin: 8px 0 4px; padding: 7px 12px; border-radius: 10px; background: rgb(88 86 214 / 0.05); box-shadow: inset 0 0 0 0.5px rgb(88 86 214 / 0.18); }
+.outcome-label { flex: none; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: #5856d6; }
+.md-editor.outcome-body { flex: 1; min-width: 0; overflow: visible; font-size: 14.5px; line-height: 1.5; color: var(--ink); }
+.outcome-body .cm-content { padding: 0; }
+.outcome-body .cm-line { padding: 0; }
+.outcome:not(:focus-within):has(.outcome-body .cm-placeholder) { background: rgb(88 86 214 / 0.025); box-shadow: inset 0 0 0 0.5px rgb(88 86 214 / 0.12); }
+
+/* What I Did: a meeting's outcome reads as part of the story. */
+.did-outcome { color: var(--ink-2); font-size: 13.5px; }

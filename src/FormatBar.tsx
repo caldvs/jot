@@ -1,13 +1,13 @@
 /**
  * The formatting bars for note text:
- *   FormatBar     — across the top of a note: style, lists, picture, link, @mention, undo and redo.
+ *   FormatBar     — across the top of a note: lists, template, picture, link and @mention.
  *   SelectionBar  — over selected text: style, bold, italic, underline, strike, highlight, link, #tag, @mention.
  * Both act on the note's editor you were last in (see MarkdownEditor) and only write markdown (formatting.ts).
  */
 import { EditorView } from '@codemirror/view';
 import { useEffect, useLayoutEffect, useReducer, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { BLOCK_STYLES, formatState, insertLink, redo, setStyle, toggleList, toggleMark, typeTrigger, undo, type BlockStyle, type FormatState, type ListKind, type Mark } from './formatting';
+import { BLOCK_STYLES, formatState, insertLink, setStyle, toggleList, toggleMark, typeTrigger, type BlockStyle, type FormatState, type ListKind, type Mark } from './formatting';
 import { imagePrefixOf, insertImages, lastEditor, subscribeEditors } from './MarkdownEditor';
 import { IMAGE_EXT } from './NoteImage';
 import { canSaveTemplates, groupTemplates, insertTemplate, saveTemplate, useTemplates } from './templates';
@@ -36,8 +36,6 @@ const I = {
       <path d="M10.6 8v1.2a1.9 1.9 0 003.8 0V8A6.4 6.4 0 108 14.4" />
     </>
   ),
-  undo: <path d="M5.5 3.5L2.5 6.5l3 3M2.5 6.5h7a4 4 0 010 8H7" />,
-  redo: <path d="M10.5 3.5l3 3-3 3M13.5 6.5h-7a4 4 0 000 8H9" />,
   highlight: (
     <>
       <path d="M9.5 2.5l4 4-6 6H3.5v-4z" />
@@ -190,9 +188,14 @@ function TemplateMenu({ view }: { view: () => EditorView | null }) {
           {canSaveTemplates && (
             <span className="tpl-foot">
               {naming === null ? (
-                <button type="button" className="fmt-menu-item quiet" onMouseDown={(e) => e.preventDefault()} onClick={() => setNaming('')} disabled={!view()?.state.doc.length}>
-                  <span>Save this text as a template…</span>
-                </button>
+                <>
+                  <button type="button" className="fmt-menu-item quiet" onMouseDown={(e) => e.preventDefault()} onClick={() => setNaming('')} disabled={!view()?.state.doc.length}>
+                    <span>Save this text as a template…</span>
+                  </button>
+                  <button type="button" className="fmt-menu-item quiet" onClick={() => (setOpen(false), window.dispatchEvent(new CustomEvent('jot:manage-templates')))}>
+                    <span>Edit templates…</span>
+                  </button>
+                </>
               ) : (
                 <form
                   className="tpl-name"
@@ -255,8 +258,7 @@ export function FormatBar() {
   };
   return (
     <div className="fmt-bar" ref={bar} role="toolbar" aria-label="Formatting">
-      <StyleMenu view={target} current={st?.style ?? 'body'} />
-      <Sep />
+      {/* Text style (⌘⌥1–3, ⌘⌥0) and undo (⌘Z) have shortcuts, and the style is in the bar over a selection. */}
       {LIST_BUTTONS.map((b) => (
         <Btn key={b.kind} title={b.title} on={st?.list === b.kind} onPress={act((v) => toggleList(v, b.kind))}>
           <Svg>{b.icon}</Svg>
@@ -272,13 +274,6 @@ export function FormatBar() {
       </Btn>
       <Btn title="Mention someone" onPress={act((v) => typeTrigger(v, '@'))}>
         <Svg>{I.at}</Svg>
-      </Btn>
-      <Sep />
-      <Btn title="Undo (⌘Z)" onPress={act(undo)}>
-        <Svg>{I.undo}</Svg>
-      </Btn>
-      <Btn title="Redo (⇧⌘Z)" onPress={act(redo)}>
-        <Svg>{I.redo}</Svg>
       </Btn>
       <input
         ref={file}

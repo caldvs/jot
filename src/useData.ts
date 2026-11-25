@@ -87,8 +87,12 @@ export function useData(): [Data | null, Dispatch<SetStateAction<Data>>, SyncSta
     // Back in the window: if the files changed elsewhere (Obsidian, Finder, a sync), show that.
     const onFocus = async () => {
       if (timer.current !== undefined) return;
+      const before = latest.current;
       try {
         const files: Files = new Map(await folder!.read());
+        // Changed something while the files were being read (the click that brought the window back, say)?
+        // Keep it: replacing the data now would lose it. It saves as usual, and the files show next time.
+        if (timer.current !== undefined || latest.current !== before) return;
         loadOwnTemplates(files);
         const keys = new Set([...files.keys(), ...disk.current.keys()].filter(isJotFile));
         if ([...keys].every((p) => files.get(p) === disk.current.get(p))) return;

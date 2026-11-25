@@ -5,6 +5,9 @@
  *
  * Your own templates are markdown files in the Jot folder's templates/ folder: the file name is the
  * template's name, and an optional `group: …` line in front matter files it under a heading.
+ * A built-in template you've edited is a file there too, with `replaces: <its id>`, so it keeps its id
+ * (and the meetings that use it get your version). Built-ins you've deleted are listed in
+ * templates/_hidden.md. Manage them all on the Templates page (TemplatesView).
  * In a template, {date} becomes the date ("Tuesday 24 November") and {cursor} is where typing starts.
  */
 import { useSyncExternalStore } from 'react';
@@ -12,7 +15,18 @@ import type { EditorView } from '@codemirror/view';
 import { readFrontMatter, type Files } from './format';
 import { folder } from './folder';
 
-export type Template = { id: string; name: string; group: string; body: string; own?: boolean };
+export type Template = {
+  id: string;
+  name: string;
+  group: string;
+  body: string;
+  /** Yours: a file in templates/ (a new one, or your edit of a built-in). */
+  own?: boolean;
+  /** One that comes with Jot (edited or not). */
+  builtIn?: boolean;
+  /** Its file, for your own. */
+  file?: string;
+};
 
 const BUILT_IN: Template[] = [
   // ---- 1:1s ----
@@ -364,26 +378,44 @@ Proposed — {date}
 
 // ---- Your own templates (templates/*.md in the Jot folder) ----
 
-let own: Template[] = [];
-/** The templates/ files last read, so a newly saved one can join them. */
+const HIDDEN_FILE = 'templates/_hidden.md';
+/** The templates/ files last read (or since written). */
 let ownFiles: Files = new Map();
 const listeners = new Set<() => void>();
-let snapshot: Template[] = BUILT_IN;
+let snapshot: Template[] = BUILT_IN.map((t) => ({ ...t, builtIn: true }));
+let hidden: string[] = [];
+
+function rebuild() {
+  const own: Template[] = [];
+  const edits = new Map<string, Template>();
+  hidden = [];
+  for (const [path, text] of ownFiles) {
+    const m = /^templates\/([^/]+)\.md$/i.exec(path);
+    if (!m) continue;
+    const fm = readFrontMatter(text, ['name', 'group', 'replaces', 'hidden']);
+    if (path === HIDDEN_FILE) {
+      const h = fm.fields.hidden;
+      hidden = Array.isArray(h) ? h.map(String) : typeof h === 'string' && h ? [h] : [];
+      continue;
+    }
+    if (m[1].startsWith('_')) continue;
+    const replaces = typeof fm.fields.replaces === 'string' ? fm.fields.replaces : '';
+    const base = BUILT_IN.find((t) => t.id === replaces);
+    const t: Template = { id: base ? base.id : `own:${m[1]}`, name: String(fm.fields.name || m[1]), group: String(fm.fields.group || base?.group || 'Yours'), body: fm.body.replace(/\s+$/, ''), own: true, builtIn: !!base, file: path };
+    if (base) edits.set(base.id, t);
+    else own.push(t);
+  }
+  own.sort((a, b) => a.name.localeCompare(b.name));
+  const next = [...own, ...BUILT_IN.filter((t) => !hidden.includes(t.id)).map((t) => edits.get(t.id) ?? { ...t, builtIn: true })];
+  if (JSON.stringify(next) === JSON.stringify(snapshot)) return;
+  snapshot = next;
+  listeners.forEach((f) => f());
+}
 
 /** Reads templates/*.md out of the folder's files. Called whenever the folder is read. */
 export function loadOwnTemplates(files: Files) {
-  const next: Template[] = [];
   ownFiles = new Map([...files].filter(([p]) => /^templates\/[^/]+\.md$/i.test(p)));
-  for (const [path, text] of ownFiles) {
-    const m = /^templates\/([^/]+)\.md$/i.exec(path)!;
-    const fm = readFrontMatter(text, ['group']);
-    next.push({ id: `own:${m[1]}`, name: m[1], group: String(fm.fields.group || 'Yours'), body: fm.body.replace(/\s+$/, ''), own: true });
-  }
-  next.sort((a, b) => a.name.localeCompare(b.name));
-  if (JSON.stringify(next) === JSON.stringify(own)) return;
-  own = next;
-  snapshot = [...own, ...BUILT_IN];
-  listeners.forEach((f) => f());
+  rebuild();
 }
 
 export const allTemplates = () => snapshot;
@@ -394,6 +426,11 @@ export function useTemplates() {
   );
 }
 export const templateById = (id: string | undefined) => (id ? snapshot.find((t) => t.id === id) : undefined);
+/** The built-in templates you've deleted. */
+export const hiddenBuiltIns = () => BUILT_IN.filter((t) => hidden.includes(t.id));
+/** Has this built-in template been changed from how Jot has it? */
+export const isEdited = (t: Template) => !!t.builtIn && !!t.own;
+export const originalOf = (id: string) => BUILT_IN.find((t) => t.id === id);
 
 /** Groups in menu order: yours first, then 1:1s, Meetings, Engineering. */
 export function groupTemplates(list: Template[]) {
@@ -405,14 +442,76 @@ export function groupTemplates(list: Template[]) {
 /** Can your own templates be saved? Only with a folder behind the app. */
 export const canSaveTemplates = !!folder;
 
+const fileName = (name: string) => name.replace(/[\\/:*?"<>|#^[\]\u0000-\u001f]/g, '-').trim().slice(0, 80) || 'Template';
+const fileText = (body: string, fields: [string, string | undefined][]) => {
+  const lines = fields.filter(([, v]) => v).map(([k, v]) => `${k}: ${/^[\w ./-]+$/.test(v!) ? v : JSON.stringify(v)}`);
+  return `${lines.length ? `---\n${lines.join('\n')}\n---\n` : ''}${body.replace(/\s+$/, '')}\n`;
+};
+/** Writes (or with null, removes) files in templates/, and shows the change straight away. */
+async function write(changes: [string, string | null][]) {
+  if (!folder) return;
+  await folder.write(changes);
+  for (const [p, t] of changes) t === null ? ownFiles.delete(p) : ownFiles.set(p, t);
+  rebuild();
+}
+/** A file name not taken by another template (case aside, as the Mac's disk ignores it). */
+function freeName(name: string, except?: string) {
+  const taken = (n: string) => [...ownFiles.keys()].some((p) => p !== except && p.toLowerCase() === `templates/${n}.md`.toLowerCase());
+  let n = fileName(name);
+  for (let i = 2; taken(n); i++) n = `${fileName(name)} ${i}`;
+  return n;
+}
+
 /** Saves text as templates/<name>.md and makes it available straight away. */
 export async function saveTemplate(name: string, body: string) {
-  if (!folder) return;
-  const clean = name.replace(/[\\/:*?"<>|#^[\]\u0000-\u001f]/g, '-').trim().slice(0, 80) || 'Template';
-  await folder.write([[`templates/${clean}.md`, `${body.replace(/\s+$/, '')}\n`]]);
-  loadOwnTemplates(new Map([...ownFiles, [`templates/${clean}.md`, body]]));
-  return `own:${clean}`;
+  const n = freeName(name);
+  await write([[`templates/${n}.md`, fileText(body, [])]]);
+  return `own:${n}`;
 }
+
+/** A new, empty template of your own. Gives back its id. */
+export async function createTemplate(group = 'Yours') {
+  const n = freeName('New template');
+  await write([[`templates/${n}.md`, fileText('', [['group', group === 'Yours' ? undefined : group]])]]);
+  return `own:${n}`;
+}
+
+/**
+ * Changes a template's name, group or text. A built-in becomes your edit of it (keeping its id);
+ * one of yours that's renamed moves to a new file and a new id. Gives back its id after.
+ */
+export async function updateTemplate(t: Template, patch: { name?: string; group?: string; body?: string }) {
+  const name = patch.name?.trim() || t.name;
+  const group = patch.group?.trim() || t.group;
+  const body = patch.body ?? t.body;
+  const base = t.builtIn ? originalOf(t.id) : undefined;
+  const n = name === t.name && t.file ? /^templates\/(.+)\.md$/.exec(t.file)![1] : freeName(name, t.file);
+  const path = `templates/${n}.md`;
+  // A name a file can't have ("1:1 check-in") is kept in the file.
+  const text = fileText(body, [['name', n === name ? undefined : name], ['replaces', base?.id], ['group', group === (base?.group ?? 'Yours') ? undefined : group]]);
+  await write([...(t.file && t.file !== path ? ([[t.file, null]] as [string, null][]) : []), [path, text]]);
+  return base ? base.id : `own:${n}`;
+}
+
+/** Back to how Jot has it: drops your edit of a built-in. */
+export async function resetTemplate(t: Template) {
+  if (t.builtIn && t.file) await write([[t.file, null]]);
+}
+
+/** Deletes a template: your file goes; a built-in is hidden. Gives back how to undo it. */
+export async function deleteTemplate(t: Template): Promise<() => Promise<void>> {
+  const file = t.file;
+  const before = file ? ownFiles.get(file) : undefined;
+  const hiddenBefore = ownFiles.get(HIDDEN_FILE) ?? null;
+  const changes: [string, string | null][] = [];
+  if (file) changes.push([file, null]);
+  if (t.builtIn) changes.push([HIDDEN_FILE, `---\nhidden: [${[...hidden, t.id].join(', ')}]\n---\nBuilt-in templates deleted in Jot. Remove a name to bring it back.\n`]);
+  await write(changes);
+  return () => write([...(file && before ? ([[file, before]] as [string, string][]) : []), ...(t.builtIn ? ([[HIDDEN_FILE, hiddenBefore]] as [string, string | null][]) : [])]);
+}
+
+/** Brings back the built-in templates you deleted. */
+export const restoreBuiltIns = () => write([[HIDDEN_FILE, null]]);
 
 // ---- Filling one in ----
 
