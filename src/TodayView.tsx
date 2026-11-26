@@ -8,7 +8,7 @@
  */
 import { useState, type Dispatch, type SetStateAction } from 'react';
 import * as Icon from './icons';
-import { addDays, dayKey, noteTag, parseDay, recurringBadge, todayKey, todoTags, type Data, type Note } from './store';
+import { addDays, dayKey, shows, noteTag, parseDay, recurringBadge, todayKey, todoTags, type Data, type Note } from './store';
 import { TodosView } from './TodosView';
 import { describeSchedule, formatRepeats, meetingDates, scheduleOf, type Schedule } from './schedule';
 import { SchedulePop, startingSchedule } from './ScheduleControl';
@@ -71,6 +71,8 @@ export function TodayView({ data, setData, openNote, newEntry }: Props) {
     .sort((a, b) => a.next.date.localeCompare(b.next.date) || (a.next.at ?? '99').localeCompare(b.next.at ?? '99') || a.n.title.localeCompare(b.n.title));
   const now = meetings.filter((m) => m.next.date === today);
   const soon = meetings.filter((m) => m.next.date > today);
+  // A space that hides meetings (Personal) shows only the to-dos.
+  const meetingsShown = shows(data.space, 'meetings');
 
   const anyDue = data.todos.some((t) => !t.done && t.due && t.due <= today);
   const [scheduling, setScheduling] = useState<string | null>(null);
@@ -150,10 +152,12 @@ export function TodayView({ data, setData, openNote, newEntry }: Props) {
         <span className="today-date">{new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</span>
       </header>
 
-      <section className="section">
-        <h2 className="section-head">Meetings</h2>
-        {now.length ? <div className="today-meets">{now.map((m) => row(m, true))}</div> : <p className="today-empty">No meetings today that Jot knows of.</p>}
-      </section>
+      {meetingsShown && (
+        <section className="section">
+          <h2 className="section-head">Meetings</h2>
+          {now.length ? <div className="today-meets">{now.map((m) => row(m, true))}</div> : <p className="today-empty">No meetings today that Jot knows of.</p>}
+        </section>
+      )}
 
       <section className="section today-todos">
         <h2 className="section-head">To-dos</h2>
@@ -161,7 +165,7 @@ export function TodayView({ data, setData, openNote, newEntry }: Props) {
         <TodosView scope={{ kind: 'today' }} data={data} setData={setData} embedded />
       </section>
 
-      {soon.length > 0 && (
+      {meetingsShown && soon.length > 0 && (
         <section className="section">
           <h2 className="section-head">Coming up</h2>
           <div className="today-meets">{soon.map((m) => row(m, false))}</div>

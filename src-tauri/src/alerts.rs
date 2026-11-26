@@ -69,13 +69,13 @@ impl Alerts {
             loop {
                 let (due, next) = take_due(&mut queue, now_ms());
                 for a in due {
-                    eprintln!("reminder: showing \"{}\"", a.title);
+                    log_line!("reminder: showing \"{}\"", a.title);
                     let mut n = app.notification().builder().title(&a.title).body(&a.body);
                     if a.sound {
                         n = n.sound("default");
                     }
                     if let Err(e) = n.show() {
-                        eprintln!("notification failed: {e}");
+                        log_line!("notification failed: {e}");
                     }
                     let _ = app.emit("alert-shown", a.key.clone());
                 }
@@ -89,7 +89,7 @@ impl Alerts {
     fn replace(&self, alerts: Vec<Alert>) {
         let (lock, wake) = &*self.0;
         if cfg!(debug_assertions) {
-            eprintln!("reminder: {} scheduled{}", alerts.len(), alerts.first().map(|a| format!(", next \"{}\"", a.title)).unwrap_or_default());
+            log_line!("reminder: {} scheduled{}", alerts.len(), alerts.first().map(|a| format!(", next \"{}\"", a.title)).unwrap_or_default());
         }
         lock.lock().unwrap().alerts = alerts;
         wake.notify_all();

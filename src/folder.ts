@@ -1,3 +1,6 @@
+import { cloudFolder } from './cloud/phone';
+import { tidied } from './cloud/conflicts';
+
 /** Where Jot's files live: the Rust side in the Mac app, the dev server in a browser (npm run dev). */
 export type Folder = {
   path(): Promise<string>;
@@ -8,6 +11,10 @@ export type Folder = {
   pick?(): Promise<Picked | null>;
   /** Switches to that folder from now on; `bring` copies your notes there first. */
   use?(path: string, bring: boolean): Promise<void>;
+  /** Every space Jot knows (the Mac app only): its folder and the text of its .jot/space.json, if it has one. */
+  spaces?(): Promise<[string, string | null][]>;
+  /** Takes a space off the list; its folder is left alone. */
+  forget?(path: string): Promise<void>;
   /** The old Todos app's folder and its files, if it has one. */
   oldTodos(): Promise<[string, [string, string][]] | null>;
   /** An image in attachments/ as something an <img> can show. */
@@ -17,7 +24,7 @@ export type Folder = {
   copyIn(fromRoot: string, files: [string, string][]): Promise<void>;
 };
 
-export type Picked = { path: string; hasNotes: boolean; same: boolean };
+export type Picked = { path: string; hasNotes: boolean; hasSpace?: boolean; same: boolean };
 
 type Internals = { invoke: (cmd: string, args?: Record<string, unknown>) => Promise<unknown> };
 const tauri = (window as unknown as { __TAURI_INTERNALS__?: Internals }).__TAURI_INTERNALS__;
@@ -29,6 +36,8 @@ const viaTauri = (t: Internals): Folder => ({
   reveal: () => t.invoke('reveal_folder') as Promise<void>,
   pick: () => t.invoke('pick_folder') as Promise<Picked | null>,
   use: (path, bring) => t.invoke('use_folder', { path, bring }) as Promise<void>,
+  spaces: () => t.invoke('list_spaces') as Promise<[string, string | null][]>,
+  forget: (path) => t.invoke('forget_space', { path }) as Promise<void>,
   oldTodos: () => t.invoke('old_todos_folder') as Promise<[string, [string, string][]] | null>,
   imageUrl: (path) => t.invoke('read_image', { path }) as Promise<string>,
   saveImage: (path, data) => t.invoke('save_image', { path, data }) as Promise<void>,
@@ -59,4 +68,8 @@ const viaDevServer: Folder = {
 };
 
 /** null in a plain built page with no server behind it: Jot then keeps data in local storage. */
-export const folder: Folder | null = tauri ? viaTauri(tauri) : import.meta.env.DEV ? viaDevServer : null;
+/**
+ * The phone app (vite.phone.config.ts) keeps a copy of a space from Dropbox instead: see src/cloud/phone.ts.
+ * On the Mac, Dropbox's conflicted copies and the Shortcut's inbox are tidied away as the folder's read (src/cloud/conflicts.ts).
+ */
+export const folder: Folder | null = tauri ? tidied(viaTauri(tauri)) : import.meta.env.VITE_JOT_CLOUD ? cloudFolder() : import.meta.env.DEV ? tidied(viaDevServer) : null;

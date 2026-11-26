@@ -1,0 +1,97 @@
+/* ---- Spaces (Spaces.tsx, mockups/spaces.html): the switcher at the foot of the sidebar, and a space's settings ---- */
+
+/* A space with a colour tints the sidebar's glass, faintly, from the top. */
+.window.tinted .sidebar {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--space) 13%, rgb(255 255 255 / 0.5)) 0%, color-mix(in srgb, var(--space) 4%, rgb(255 255 255 / 0.45)) 55%, rgb(255 255 255 / 0.45) 100%);
+}
+
+.space-badge { width: 20px; height: 20px; border-radius: 6px; display: grid; place-items: center; color: #fff; flex: none; box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 0.08); }
+.space-badge.sm { width: 18px; height: 18px; border-radius: 5px; }
+.space-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.space-btn { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px 0 6px; border-radius: 8px; font-size: 13px; font-weight: 600; color: var(--ink); }
+.space-btn:hover, .space-btn.on { background: var(--hover); }
+.space-btn .space-name { flex: 1; text-align: left; }
+.space-chev { color: var(--faint); flex: none; }
+.sidebar:has(.space-pop) { z-index: 30; }
+
+.space-pop { width: 248px; padding: 6px; gap: 1px; }
+.space-pop-head { padding: 4px 8px 3px; font-size: 11.5px; font-weight: 600; color: var(--faint); }
+.space-row { display: flex; align-items: center; border-radius: 7px; }
+.space-row:hover { background: var(--hover); }
+.space-row-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px; font-size: 13px; text-align: left; }
+.space-row-main .space-name { flex: 1; }
+.space-row.here .space-name { font-weight: 600; }
+.space-row kbd { font: inherit; font-size: 11.5px; color: var(--faint); }
+.space-tick { color: var(--blue); flex: none; }
+.space-forget { width: 22px; height: 22px; margin-right: 4px; font-size: 15px; color: var(--faint); opacity: 0; }
+.space-row:hover .space-forget { opacity: 1; }
+.space-sep { height: 0.5px; background: var(--hair); margin: 4px 6px; }
+.space-item { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 8px; border-radius: 7px; font-size: 13px; color: var(--ink); text-align: left; }
+.space-item:hover { background: var(--hover); }
+.space-item svg { color: var(--quiet); }
+.space-pop .folder-import, .space-pop > .save-error, .space-new { margin: 6px 4px 2px; }
+.space-new { display: flex; flex-direction: column; gap: 8px; }
+
+.space-input { width: 100%; height: 30px; padding: 0 9px; border-radius: 7px; background: #fff; box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.16); font-size: 14px; }
+.space-input:focus { outline: none; box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.16), 0 0 0 3px rgb(0 122 255 / 0.28); }
+.space-kinds { display: flex; flex-direction: column; gap: 6px; }
+.space-kinds button { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 7px 10px; border-radius: 9px; text-align: left; box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.12); }
+.space-kinds button.on { box-shadow: 0 0 0 1.5px var(--blue); background: rgb(0 122 255 / 0.05); }
+.space-kinds b { font-size: 13px; font-weight: 600; }
+.space-kinds span { font-size: 11.5px; color: var(--quiet); }
+
+/* A space's settings: next to the sidebar, its foot level with the switcher. */
+.space-sheet { position: fixed; z-index: 300; width: 300px; padding: 16px; border-radius: 14px; background: var(--glass); box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.14), 0 16px 40px rgb(30 40 80 / 0.2); animation: ctx-in 0.08s ease-out; }
+.space-sheet-top { display: flex; align-items: center; gap: 10px; }
+.space-sheet-top .space-badge { width: 30px; height: 30px; border-radius: 8px; }
+.space-sheet-name { font-size: 15px; font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.space-pick { display: flex; flex-direction: column; gap: 10px; margin: 14px 0 12px; }
+.space-pick .collection-swatches { margin: 0; }
+.space-icons { display: flex; gap: 6px; }
+.space-icons button { width: 30px; height: 26px; border-radius: 7px; display: grid; place-items: center; color: var(--quiet); }
+.space-icons button:hover { background: var(--hover); color: var(--ink); }
+.space-icons button.on { background: var(--fill); color: var(--ink); box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 0.1); }
+.space-sheet-label { margin: 10px 0 5px; font-size: 11.5px; font-weight: 600; color: var(--quiet); }
+.space-sheet .folder-path { margin-bottom: 4px; }
+.space-toggle { display: flex; align-items: center; justify-content: space-between; height: 30px; font-size: 13px; }
+.space-toggle input { appearance: none; -webkit-appearance: none; position: relative; width: 32px; height: 19px; border-radius: 999px; background: rgb(0 0 0 / 0.13); transition: background 0.15s; flex: none; }
+.space-toggle input::after { content: ''; position: absolute; top: 2px; left: 2px; width: 15px; height: 15px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / 0.22); transition: left 0.15s; }
+.space-toggle input:checked { background: #34c759; }
+.space-toggle input:checked::after { left: 15px; }
+.space-toggle input:focus-visible { outline: 2px solid rgb(0 122 255 / 0.5); outline-offset: 2px; }
+.space-sheet-note { margin: 8px 0 14px; }
+
+/* The thin rail: just the badge. */
+.window.rail .space-btn { width: 40px; justify-content: center; padding: 0; }
+.window.rail .space-btn .space-name, .window.rail .space-btn .space-chev { display: none; }
+
+.space-q { margin: 10px 2px 6px; font-size: 12px; font-weight: 600; color: var(--quiet); }
+
+/* ---- Switching space (SpaceCurtain.tsx): a curtain in the new space's colour, its badge and name ---- */
+.space-curtain {
+  position: fixed; inset: 0; z-index: 10000; display: grid; place-items: center;
+  background: radial-gradient(120% 90% at 50% 45%, color-mix(in srgb, var(--space) 10%, #fff) 0%, color-mix(in srgb, var(--space) 4%, #fbfbfd) 60%, #f6f6f9 100%);
+  border-radius: inherit;
+}
+.space-curtain.down { animation: curtain-in 0.24s ease-out both; }
+.space-curtain.lifting { animation: curtain-out 0.42s cubic-bezier(0.3, 0.7, 0.3, 1) both; pointer-events: none; }
+.space-curtain-card { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.space-curtain.down .space-curtain-card { animation: curtain-card-in 0.32s cubic-bezier(0.2, 0.8, 0.3, 1.15) both; }
+.space-curtain.lifting .space-curtain-card { animation: curtain-card-out 0.42s ease-in both; }
+.space-curtain-badge {
+  width: 52px; height: 52px; border-radius: 15px; display: grid; place-items: center; color: #fff; background: var(--space);
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--space) 35%, transparent), inset 0 1px 0 rgb(255 255 255 / 0.25);
+}
+.space-curtain-name { font-size: 17px; font-weight: 600; letter-spacing: -0.01em; color: var(--ink); }
+@keyframes curtain-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes curtain-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes curtain-card-in { from { opacity: 0; transform: translateY(6px) scale(0.92); } to { opacity: 1; transform: none; } }
+@keyframes curtain-card-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(-4px) scale(1.04); } }
+/* The window settles in under the lifting curtain. */
+.space-arriving .window { opacity: 0.4; transform: scale(0.985); }
+.window { transition: opacity 0.42s ease, transform 0.5s cubic-bezier(0.2, 0.8, 0.3, 1); }
+@media (prefers-reduced-motion: reduce) {
+  .space-curtain, .space-curtain-card { animation-duration: 0.01s !important; }
+  .space-arriving .window { transform: none; }
+}

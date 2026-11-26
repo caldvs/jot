@@ -4,7 +4,7 @@
  */
 import { actionsIn, withoutMarkers } from './actions';
 import { IMAGE_MD } from './NoteImage';
-import { dayLabel, MENTION_RE, noteTag, personFor, plainTitle, todoTags, type Data, type Entry, type Note, type Todo } from './store';
+import { dayKey, dayLabel, MENTION_RE, noteTag, personFor, plainTitle, todoTags, type Data, type Entry, type Note, type Todo } from './store';
 
 export type SummaryStyle = 'markdown' | 'plain';
 
@@ -62,10 +62,6 @@ const openActions = (d: Data, note: Note) => {
   const tag = noteTag(note);
   return tag ? d.todos.filter((t) => !t.done && todoTags(t).includes(tag)) : [];
 };
-const dayOf = (t: number) => {
-  const x = new Date(t);
-  return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
-};
 
 /** Who a meeting's summary is about: its people, or a 1:1's one person. */
 const entryPeople = (note: Note, entry: Entry) => (entry.people?.length ? entry.people : (note.people?.length ?? 0) === 1 ? note.people : undefined);
@@ -75,7 +71,7 @@ export function entrySummary(d: Data, note: Note, entry: Entry, style: SummarySt
   const later = (note.entries ?? []).filter((e) => e.date > entry.date).map((e) => e.date).sort()[0];
   // Actions written in this entry already show in its text.
   const written = new Set([...actionsIn({ ...note, entries: [entry] }).keys()]);
-  const actions = openActions(d, note).filter((t) => !written.has(t.id) && dayOf(t.createdAt) >= entry.date && (!later || dayOf(t.createdAt) < later));
+  const actions = openActions(d, note).filter((t) => !written.has(t.id) && dayKey(new Date(t.createdAt)) >= entry.date && (!later || dayKey(new Date(t.createdAt)) < later));
   const date = new Date(`${entry.date}T12:00`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
   // A 1:1's entries don't ask who was there: it's the note's one person.
   return assemble(d, style, `${note.title.trim() || 'Meeting'} — ${date}`, withoutMarkers(entry.body), actions, entryPeople(note, entry));

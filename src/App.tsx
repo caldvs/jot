@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
+import { flushSync } from 'react-dom';
 import * as Icon from './icons';
 import { NotesView } from './NotesView';
+import { PagesView } from './PagesView';
+import { CollectionsNav } from './Collections';
 import { PeopleView } from './People';
-import { folder, type Picked } from './folder';
-import { importOld, mergeImport } from './importTodos';
-import { noteText, setPeopleOrder, todayKey, uid, type Data } from './store';
+import { SpaceFooter, useNewSpace } from './Spaces';
+import { noteText, setPeopleOrder, shows, spaceLook, todayKey, uid, type Data } from './store';
+import { HOME, placesIn, viewable } from './places';
 import { useOfferUndo } from './Undo';
 import { useData, type SyncState } from './useData';
 import { TodosView, type TodoScope } from './TodosView';
@@ -19,8 +22,10 @@ import { TemplatesView } from './TemplatesView';
 import { useTemplates } from './templates';
 import { listen } from '@tauri-apps/api/event';
 import { RemindersProvider, useReminders } from './useReminders';
+import './spaces.css';
+import { useFocusMode } from './focusMode';
 
-export type View = { kind: 'today' } | { kind: 'todos'; scope: TodoScope } | { kind: 'notes'; tag?: string } | { kind: 'people' } | { kind: 'templates' } | { kind: 'trash' } | { kind: 'done' };
+export type View = { kind: 'today' } | { kind: 'todos'; scope: TodoScope } | { kind: 'notes'; tag?: string } | { kind: 'pages'; collection: string } | { kind: 'people' } | { kind: 'templates' } | { kind: 'trash' } | { kind: 'done' };
 
 type Invoke = (cmd: string, args?: Record<string, unknown>) => Promise<unknown>;
 /** The Mac app's bridge to Rust, or undefined in a browser. */
@@ -33,13 +38,29 @@ export function App() {
   return <Workspace data={data} setData={setData} sync={sync} />;
 }
 
-/** The places ⌘1–5 go to, in sidebar order: Today, To-Dos, Notes, What I Did, then People. */
-const PLACES: View[] = [{ kind: 'today' }, { kind: 'todos', scope: { kind: 'all' } }, { kind: 'notes' }, { kind: 'done' }, { kind: 'people' }];
+/** Where you were in each space, so switching back lands there. */
+const viewKey = (folderPath: string | null) => `jot.view:${folderPath ?? ''}`;
 
 function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetStateAction<Data>>; sync: SyncState }) {
   // Avatar colours go round in the order people were added (before anything below draws a face).
   useMemo(() => setPeopleOrder(data.people), [data.people]);
-  const [view, setView] = useState<View>({ kind: 'todos', scope: { kind: 'all' } });
+  useNewSpace(data, setData, sync.folder);
+  const [view, setView] = useState<View>(() => {
+    try {
+      const v = JSON.parse(localStorage.getItem(viewKey(sync.folder)) ?? 'null') as View | null;
+      return v && viewable(v, data) ? v : HOME;
+    } catch {
+      return HOME;
+    }
+  });
+  useEffect(() => localStorage.setItem(viewKey(sync.folder), JSON.stringify(view)), [view, sync.folder]);
+  // Hiding the part of Jot you're looking at (in this space's settings) takes you to To-Dos.
+  useEffect(() => {
+    if (!viewable(view, data)) setView(HOME);
+  }, [view, data]);
+  const PLACES = placesIn(data.space);
+  const placesRef = useRef(PLACES);
+  placesRef.current = PLACES;
   const [query, setQuery] = useState('');
   const searchRef = useRef<HTMLInputElement>(null);
   const fitted = useLayout();
@@ -52,6 +73,7 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
 
   const [paletteOpen, setPaletteOpen] = useState(false);
   const reminders = useReminders(data, setData);
+  const focus = useFocusMode();
   // Going somewhere that needs its view on screen first (a note in Notes, a person in People):
   // switch view, then tell it once it's there.
   const after = (event: string, detail: unknown) => setTimeout(() => window.dispatchEvent(new CustomEvent(event, { detail })));
@@ -66,9 +88,18 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
     window.addEventListener('jot:manage-templates', onManage);
     return () => window.removeEventListener('jot:manage-templates', onManage);
   }, []);
+  // Where a note lives: its collection in Notes, else Meetings.
+  const dataRef = useRef(data);
+  dataRef.current = data;
+  const placeOf = (id: string): View => {
+    const d = dataRef.current;
+    const c = d.notes.find((n) => n.id === id)?.collection;
+    return c && (d.collections ?? []).some((x) => x.id === c) ? { kind: 'pages', collection: c } : { kind: 'notes' };
+  };
   const openNote = (id: string) => {
     setQuery('');
-    setView((v) => (v.kind === 'notes' && !v.tag ? v : { kind: 'notes' }));
+    const place = placeOf(id);
+    setView((v) => (JSON.stringify(v) === JSON.stringify(place) ? v : place));
     after('jot:open-note', id);
   };
   const newEntry = (id: string) => {
@@ -81,7 +112,16 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
     newEntry,
     newNote: (recurring) => {
       setQuery('');
-      setView((v) => (v.kind === 'notes' && !v.tag ? v : { kind: 'notes' }));
+      // A space without Meetings (Personal) keeps notes in its collections: the open one, else the first,
+      // else make one.
+      if (!shows(dataRef.current.space, 'meetings') && !recurring) {
+        const first = dataRef.current.collections?.[0]?.id;
+        if (view.kind !== 'pages' && !first) return void window.dispatchEvent(new CustomEvent('jot:new-collection'));
+        setView((v) => (v.kind === 'pages' ? v : { kind: 'pages', collection: first! }));
+        return after('jot:new-note', false);
+      }
+      // In a Notes collection a plain new note goes there; a recurring one is always a meeting.
+      setView((v) => ((v.kind === 'notes' && !v.tag) || (v.kind === 'pages' && !recurring) ? v : { kind: 'notes' }));
       after('jot:new-note', recurring);
     },
     openPerson: (id) => {
@@ -95,6 +135,7 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
     toggleSidebar,
     capture: tauriInvoke ? () => void tauriInvoke('show_capture') : undefined,
     reminders: { on: reminders.enabled, toggle: () => reminders.setEnabled(!reminders.enabled), test: reminders.test },
+    focusTyping: { on: focus.on, toggle: () => focus.setOn(!focus.on) },
   };
 
   // Quick capture (⌃⌥J, from any app) sends what was typed here: a to-do, or a note whose first line is its title.
@@ -105,7 +146,10 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
       const now = Date.now();
       if (kind === 'note') {
         const [first, ...rest] = text.split('\n');
-        const note = { id: uid(), title: first.trim(), body: rest.join('\n').trim(), createdAt: now, updatedAt: now };
+        // Without Meetings (Personal), a captured note goes to the first collection in Notes.
+        const d = dataRef.current;
+        const home = shows(d.space, 'meetings') ? undefined : d.collections?.[0]?.id;
+        const note = { id: uid(), title: first.trim(), body: rest.join('\n').trim(), createdAt: now, updatedAt: now, ...(home ? { collection: home } : {}) };
         setData((d) => ({ ...d, notes: [...d.notes, note] }));
         offerUndo(`Added the note “${note.title}”`, () => setData((d) => ({ ...d, notes: d.notes.filter((n) => n.id !== note.id) })));
       } else {
@@ -117,15 +161,27 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
     return () => void off.then((f) => f());
   }, [setData, offerUndo]);
 
-  // "Comes up in" on the People page opens a note: go to Notes first, then open it there.
+  // "Comes up in" on the People page opens a note: go to where it lives first, then open it there.
+  const openRef = useRef(openNote);
+  openRef.current = openNote;
   useEffect(() => {
-    const onGoto = (e: Event) => {
-      const id = (e as CustomEvent<string>).detail;
-      setView((v) => (v.kind === 'notes' ? v : { kind: 'notes' }));
-      setTimeout(() => window.dispatchEvent(new CustomEvent('jot:open-note', { detail: id })));
+    const onGoto = (e: Event) => openRef.current((e as CustomEvent<string>).detail);
+    // A note just moved: to a collection in Notes, or (no collection) back to Meetings.
+    const onMoved = (e: Event) => {
+      const { collection, id } = (e as CustomEvent<{ collection?: string; id: string }>).detail;
+      // Rendered now (this runs from a timer, so it would otherwise wait) so the new view is listening for open-note.
+      flushSync(() => {
+        setQuery('');
+        setView(collection ? { kind: 'pages', collection } : { kind: 'notes' });
+      });
+      window.dispatchEvent(new CustomEvent('jot:open-note', { detail: id }));
     };
     window.addEventListener('jot:goto-note', onGoto);
-    return () => window.removeEventListener('jot:goto-note', onGoto);
+    window.addEventListener('jot:goto-page', onMoved);
+    return () => {
+      window.removeEventListener('jot:goto-note', onGoto);
+      window.removeEventListener('jot:goto-page', onMoved);
+    };
   }, []);
   // "Show in To-Dos" from a meeting's action line: To-Dos, scrolled to it, with a brief highlight.
   useEffect(() => {
@@ -171,10 +227,11 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
         e.preventDefault();
         searchRef.current?.focus();
       }
-      const n = PLACES.findIndex((_, i) => e.key === String(i + 1));
-      if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && n >= 0) {
+      // ⌘1–5 go to places; ⌃1–9 switch spaces (Spaces.tsx).
+      const n = placesRef.current.findIndex((_, i) => e.key === String(i + 1));
+      if (e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && n >= 0) {
         e.preventDefault();
-        setView(PLACES[n]);
+        setView(placesRef.current[n]);
         setQuery('');
       }
     };
@@ -202,6 +259,8 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
 
 
   const templateCount = useTemplates().length;
+  const inNotes = new Set((data.collections ?? []).map((c) => c.id));
+  const meetingCount = data.notes.filter((n) => !(n.collection && inNotes.has(n.collection))).length;
   const Row = ({ v, icon, label, count, badge }: { v: View; icon: ReactNode; label: string; count?: number; badge?: boolean }) => {
     const key = PLACES.findIndex((p) => JSON.stringify(p) === JSON.stringify(v)) + 1;
     const tip = `${label}${fitted.rail && count ? ` · ${count}` : ''}${key ? `  ⌘${key}` : ''}`;
@@ -215,11 +274,13 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
     );
   };
 
+  const sp = data.space;
+  const tint = sp?.color ? spaceLook(sp, sync.folder).color : undefined;
   return (
     <RemindersProvider value={reminders}>
       <div
-        className={`window${fitted.rail ? ' rail' : ''}`}
-        style={{ ['--side-w' as string]: `${fitted.side}px`, ['--list-w' as string]: `${fitted.list}px` }}
+        className={`window${fitted.rail ? ' rail' : ''}${tint ? ' tinted' : ''}${focus.focusing ? ' focusing' : ''}`}
+        style={{ ['--side-w' as string]: `${fitted.side}px`, ['--list-w' as string]: `${fitted.list}px`, ...(tint ? { ['--space' as string]: tint } : {}) }}
       >
         {/* The window's title bar, always there: macOS's buttons on the left (drawn here only in a browser), then the sidebar button. */}
         <div className="titlebar">
@@ -255,25 +316,28 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
             <div className="group">
               <Row v={{ kind: 'today' }} icon={<Icon.Calendar className="c-red" />} label="Today" count={dueToday} badge />
               <Row v={{ kind: 'todos', scope: { kind: 'all' } }} icon={<Icon.Todos className="c-blue" />} label="To-Dos" count={open.length} badge />
-              <Row v={{ kind: 'notes' }} icon={<Icon.Note className="c-orange" />} label="Notes" count={data.notes.length} />
-              <Row v={{ kind: 'done' }} icon={<Icon.Clock className="c-indigo" />} label="What I Did" />
+              {shows(sp, 'meetings') && <Row v={{ kind: 'notes' }} icon={<Icon.Meetings className="c-indigo" />} label="Meetings" count={meetingCount} />}
+              {shows(sp, 'done') && <Row v={{ kind: 'done' }} icon={<Icon.Clock className="c-indigo" />} label="What I Did" />}
             </div>
-            <div className="group">
-              <Row v={{ kind: 'people' }} icon={<Icon.People className="c-purple" />} label="People" count={data.people.length} />
-              <Row v={{ kind: 'todos', scope: { kind: 'logbook' } }} icon={<Icon.Logbook className="c-green" />} label="Logbook" />
-              <Row v={{ kind: 'templates' }} icon={<Icon.Template className="c-quiet" />} label="Templates" count={templateCount} />
-            </div>
+            <CollectionsNav data={data} setData={setData} current={view.kind === 'pages' && !query ? view.collection : null} onOpen={(c) => go({ kind: 'pages', collection: c })} onGone={() => go(shows(sp, 'meetings') ? { kind: 'notes' } : HOME)} rail={fitted.rail} />
+            {(shows(sp, 'people') || shows(sp, 'logbook') || shows(sp, 'templates')) && (
+              <div className="group">
+                {shows(sp, 'people') && <Row v={{ kind: 'people' }} icon={<Icon.People className="c-purple" />} label="People" count={data.people.length} />}
+                {shows(sp, 'logbook') && <Row v={{ kind: 'todos', scope: { kind: 'logbook' } }} icon={<Icon.Logbook className="c-green" />} label="Logbook" />}
+                {shows(sp, 'templates') && <Row v={{ kind: 'templates' }} icon={<Icon.Template className="c-quiet" />} label="Templates" count={templateCount} />}
+              </div>
+            )}
             <div className="group">
               <Row v={{ kind: 'trash' }} icon={<Icon.Trash className="c-quiet" />} label="Trash" count={data.trash.length} />
             </div>
           </nav>
-          <FolderFooter data={data} setData={setData} sync={sync} />
+          <SpaceFooter data={data} setData={setData} sync={sync} />
         </aside>
         <PaneDivider kind="side" />
 
         <main className="content">
           {query ? (
-            <SearchResults query={query} data={data} setData={setData} onOpenNote={(id) => { setQuery(''); setView({ kind: 'notes' }); setTimeout(() => window.dispatchEvent(new CustomEvent('jot:open-note', { detail: id }))); }} />
+            <SearchResults query={query} data={data} setData={setData} onOpenNote={openNote} />
           ) : view.kind === 'today' ? (
             <TodayView data={data} setData={setData} openNote={openNote} newEntry={newEntry} />
           ) : view.kind === 'todos' ? (
@@ -284,6 +348,8 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
             <PeopleView data={data} setData={setData} />
           ) : view.kind === 'templates' ? (
             <TemplatesView data={data} setData={setData} />
+          ) : view.kind === 'pages' ? (
+            <PagesView key={view.collection} collection={view.collection} data={data} setData={setData} onOpenFolder={(c) => go({ kind: 'pages', collection: c })} />
           ) : view.kind === 'done' ? (
             <DoneView data={data} openNote={openNote} />
           ) : (
@@ -322,177 +388,6 @@ function SearchResults({ query, data, setData, onOpenNote }: { query: string; da
         </section>
       )}
       {!hasTodos && !notes.length && <p className="empty">No results</p>}
-    </div>
-  );
-}
-
-/** Bottom of the sidebar: where the files are, saving trouble, and bringing in the old Todos app's notes. */
-/** Set once you've said no to importing from the old Todos app, so it isn't offered again. */
-const IMPORT_HIDDEN = 'jot.import.hidden';
-const tilde = (p: string) => p.replace(/^\/Users\/[^/]+/, '~');
-const lastPart = (p: string) => p.split('/').filter(Boolean).pop() ?? p;
-
-/**
- * The foot of the sidebar: the folder your notes are in. Clicking it says where that is, and lets you show it in
- * Finder, move Jot to another folder, or (once) bring in what the old Todos app had.
- */
-function FolderFooter({ data, setData, sync }: { data: Data; setData: Dispatch<SetStateAction<Data>>; sync: SyncState }) {
-  const offerUndo = useOfferUndo();
-  const [old, setOld] = useState<{ path: string; files: { path: string; text: string }[] } | null>(null);
-  const [open, setOpen] = useState(false);
-  const [picked, setPicked] = useState<Picked | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [importHidden, setImportHidden] = useState(() => localStorage.getItem(IMPORT_HIDDEN) === '1');
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!folder || data.importedFrom) return;
-    folder
-      .oldTodos()
-      .then((r) => r && r[1].length > 0 && setOld({ path: r[0], files: r[1].map(([path, text]) => ({ path, text })) }))
-      .catch(() => {});
-  }, [data.importedFrom]);
-  const close = () => {
-    setOpen(false);
-    setPicked(null);
-    setProblem(null);
-  };
-  useEffect(() => {
-    if (!open) return;
-    const away = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && close();
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && close();
-    window.addEventListener('mousedown', away);
-    window.addEventListener('keydown', esc);
-    return () => {
-      window.removeEventListener('mousedown', away);
-      window.removeEventListener('keydown', esc);
-    };
-  }, [open]);
-  if (!folder) return null;
-
-  const found = old && !data.importedFrom && !importHidden ? importOld(old.files, data.people) : null;
-  const runImport = () => {
-    if (!old || !found) return;
-    const before = data;
-    const result = mergeImport(data, found, old.path);
-    // Images first, so the notes that show them find them there.
-    folder!.copyIn(old.path, found.images).catch(() => {});
-    setData(result.data);
-    close();
-    offerUndo(`Imported ${result.notes} notes and ${result.todos} to-dos from Todos`, () => setData(before));
-  };
-  const hideImport = () => {
-    localStorage.setItem(IMPORT_HIDDEN, '1');
-    setImportHidden(true);
-  };
-  const choose = async () => {
-    setProblem(null);
-    try {
-      const p = await folder!.pick!();
-      if (p?.same) setProblem('That’s the folder Jot is using already.');
-      else if (p) setPicked(p);
-    } catch (e) {
-      setProblem(String(e));
-    }
-  };
-  // Switching reloads the window, so everything is read again from the new folder.
-  const switchTo = async (bring: boolean) => {
-    if (!picked) return;
-    setBusy(true);
-    try {
-      await folder!.use!(picked.path, bring);
-      window.location.reload();
-    } catch (e) {
-      setProblem(String(e));
-      setBusy(false);
-    }
-  };
-  const path = sync.folder ?? '';
-  const name = lastPart(path) || 'Jot';
-
-  return (
-    <div className="sidebar-foot" ref={ref}>
-      {sync.error && (
-        <p className="save-error" title={sync.error}>
-          Not saved: {sync.error}
-        </p>
-      )}
-      <button type="button" className={`folder-btn${open ? ' on' : ''}`} title={`Notes are saved in ${tilde(path)}`} aria-expanded={open} onClick={() => (open ? close() : setOpen(true))}>
-        <Icon.Folder width={14} height={14} />
-        <span>{name}</span>
-      </button>
-      {open && (
-        <div className="folder-pop" role="dialog" aria-label="Where your notes are saved">
-          {picked ? (
-            <>
-              <div className="folder-pop-head">Use “{lastPart(picked.path)}” for your notes?</div>
-              <p className="folder-path">{tilde(picked.path)}</p>
-              <p className="folder-note">
-                {picked.hasNotes ? (
-                  <>It already has Jot notes, so Jot will open those. Everything in <b>{name}</b> stays where it is.</>
-                ) : (
-                  <>It has no Jot notes yet. Copy yours there, or start with an empty folder. Either way, <b>{name}</b> is left as it is.</>
-                )}
-              </p>
-              <div className="folder-actions">
-                <button type="button" className="text-btn" disabled={busy} onClick={() => setPicked(null)}>
-                  Cancel
-                </button>
-                {picked.hasNotes ? (
-                  <button type="button" className="btn" disabled={busy} onClick={() => switchTo(false)}>
-                    Switch
-                  </button>
-                ) : (
-                  <>
-                    <button type="button" className="text-btn" disabled={busy} onClick={() => switchTo(false)}>
-                      Start empty
-                    </button>
-                    <button type="button" className="btn" disabled={busy} onClick={() => switchTo(true)}>
-                      Copy my notes
-                    </button>
-                  </>
-                )}
-              </div>
-            </>
-          ) : (
-            <>
-              <div className="folder-pop-head">Your notes are saved in</div>
-              <p className="folder-path" title={path}>
-                {tilde(path)}
-              </p>
-              <p className="folder-note">As plain markdown files: open them in any editor, or keep the folder in iCloud Drive to have them on your other Macs.</p>
-              <div className="folder-actions">
-                <button type="button" className="text-btn" onClick={() => folder!.reveal()}>
-                  Show in Finder
-                </button>
-                {folder.pick && (
-                  <button type="button" className="btn" onClick={choose}>
-                    Change Folder…
-                  </button>
-                )}
-              </div>
-              {found && (
-                <div className="folder-import">
-                  <div className="folder-pop-head">From the old Todos app</div>
-                  <p className="folder-note">
-                    Todos kept {found.notes.length} notes, {found.todos.length} to-dos and {found.people.length} people in <b>{lastPart(old!.path)}</b>. Importing
-                    copies them into Jot; that folder isn’t changed.
-                  </p>
-                  <div className="folder-actions">
-                    <button type="button" className="text-btn" onClick={hideImport}>
-                      Don’t Ask Again
-                    </button>
-                    <button type="button" className="btn" onClick={runImport}>
-                      Import
-                    </button>
-                  </div>
-                </div>
-              )}
-            </>
-          )}
-          {problem && <p className="save-error">{problem}</p>}
-        </div>
-      )}
     </div>
   );
 }

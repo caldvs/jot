@@ -1,6 +1,15 @@
 //! Jot keeps its data as markdown files in a folder (see src/format.ts for the layout).
 //! This side only reads and writes that folder, and reads the old Todos app's folder for importing.
 
+/// Writes a line to stderr, ignoring failure. eprintln! panics when stderr is gone (Jot started from a terminal or
+/// task that has since closed), and a panic there took the whole app down while scheduling reminders.
+macro_rules! log_line {
+    ($($t:tt)*) => {{
+        use std::io::Write as _;
+        let _ = writeln!(std::io::stderr(), $($t)*);
+    }};
+}
+
 mod alerts;
 
 use std::fs;
@@ -55,7 +64,7 @@ fn load_settings(path: PathBuf) {
 
 /// Does a folder already have Jot's files in it?
 fn has_jot_files(p: &Path) -> bool {
-    p.join("todos.md").is_file() || p.join("notes").is_dir() || p.join("recurring").is_dir() || p.join(".jot").is_dir()
+    p.join("todos.md").is_file() || p.join("notes").is_dir() || p.join("pages").is_dir() || p.join("recurring").is_dir() || p.join(".jot").is_dir()
 }
 
 /// Copies one folder's files into another, leaving anything already there alone. Skips hidden files but .jot.
@@ -68,6 +77,10 @@ fn copy_tree(from: &Path, to: &Path) -> Result<(), String> {
             continue;
         }
         let (src, dest) = (entry.path(), to.join(&name));
+        // A space's name and set-up belong to its own folder: copied notes don't bring them along.
+        if name == "space.json" && from.file_name().is_some_and(|n| n == ".jot") {
+            continue;
+        }
         if src.is_dir() {
             copy_tree(&src, &dest)?;
         } else if !dest.exists() {
@@ -83,6 +96,9 @@ struct Picked {
     path: String,
     /// It already has Jot's notes in it (it'll open them), or not (you can bring yours along).
     has_notes: bool,
+    /// It's been a space before: it has its own settings (.jot/space.json), so it opens as it is rather than asking
+    /// what it's for. Its name is always the folder's, so a renamed or copied one can't come up under an old name.
+    has_space: bool,
     /// It's the folder Jot's using now.
     same: bool,
 }
@@ -102,27 +118,90 @@ async fn pick_folder(app: AppHandle) -> Result<Option<Picked>, String> {
     if path_c != current_c && path_c.starts_with(&current_c) {
         return Err("That folder is inside Jot's folder. Choose one outside it.".into());
     }
-    Ok(Some(Picked { has_notes: has_jot_files(&path), same: path_c == current_c, path: path.to_string_lossy().into_owned() }))
+    Ok(Some(Picked { has_notes: has_jot_files(&path), has_space: path.join(".jot").join("space.json").is_file(), same: path_c == current_c, path: path.to_string_lossy().into_owned() }))
 }
 
-/// Switches Jot to another folder, remembered from now on. With `bring`, your notes are copied there first;
-/// the old folder is left as it is.
+/// settings.json as it is (an empty object if there isn't one yet).
+fn read_settings() -> serde_json::Value {
+    SETTINGS
+        .get()
+        .and_then(|p| fs::read_to_string(p).ok())
+        .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+        .filter(|v| v.is_object())
+        .unwrap_or_else(|| serde_json::json!({}))
+}
+
+fn write_settings(v: &serde_json::Value) -> Result<(), String> {
+    let settings = SETTINGS.get().ok_or("Settings aren't available")?;
+    if let Some(dir) = settings.parent() {
+        fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    fs::write(settings, v.to_string()).map_err(|e| e.to_string())
+}
+
+/// The folders you've used as spaces, in the order you first used them. Folders that have gone are left out.
+fn known_spaces(settings: &serde_json::Value, current: &Path) -> Vec<PathBuf> {
+    let mut out: Vec<PathBuf> = Vec::new();
+    let listed = settings.get("spaces").and_then(|v| v.as_array()).cloned().unwrap_or_default();
+    for p in listed.iter().filter_map(|v| v.as_str()).map(PathBuf::from).chain(std::iter::once(current.to_path_buf())) {
+        let p = fs::canonicalize(&p).unwrap_or(p);
+        if p.is_dir() && !out.contains(&p) {
+            out.push(p);
+        }
+    }
+    out
+}
+
+/// Switches Jot to another folder, remembered from now on (and listed as a space). With `bring`, your notes are
+/// copied there first; the old folder is left as it is.
 #[tauri::command]
 fn use_folder(path: String, bring: bool) -> Result<(), String> {
     let to = PathBuf::from(&path);
     if !to.is_dir() {
         return Err(format!("{path} isn't a folder"));
     }
+    let from = folder()?;
     if bring {
-        copy_tree(&folder()?, &to)?;
+        copy_tree(&from, &to)?;
     }
-    let settings = SETTINGS.get().ok_or("Settings aren't available")?;
-    if let Some(dir) = settings.parent() {
-        fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let mut settings = read_settings();
+    let mut spaces = known_spaces(&settings, &from);
+    let to_c = fs::canonicalize(&to).unwrap_or_else(|_| to.clone());
+    if !spaces.contains(&to_c) {
+        spaces.push(to_c);
     }
-    fs::write(settings, serde_json::json!({ "folder": path }).to_string()).map_err(|e| e.to_string())?;
+    settings["folder"] = serde_json::json!(path);
+    settings["spaces"] = serde_json::json!(spaces.iter().map(|p| p.to_string_lossy()).collect::<Vec<_>>());
+    write_settings(&settings)?;
     *CHOSEN.lock().map_err(|e| e.to_string())? = Some(to);
     Ok(())
+}
+
+/// Every space: its folder and what its .jot/space.json says (its name, colour…), if it has one.
+#[tauri::command]
+fn list_spaces() -> Result<Vec<(String, Option<String>)>, String> {
+    let current = folder()?;
+    Ok(known_spaces(&read_settings(), &current)
+        .into_iter()
+        .map(|p| {
+            let look = fs::read_to_string(p.join(".jot").join("space.json")).ok();
+            (p.to_string_lossy().into_owned(), look)
+        })
+        .collect())
+}
+
+/// Takes a space off the list. Its folder and files are left as they are; the one open now can't be removed.
+#[tauri::command]
+fn forget_space(path: String) -> Result<(), String> {
+    let current = folder()?;
+    let gone = fs::canonicalize(&path).unwrap_or_else(|_| PathBuf::from(&path));
+    if gone == current {
+        return Err("That's the space you're in. Switch to another first.".into());
+    }
+    let mut settings = read_settings();
+    let spaces: Vec<_> = known_spaces(&settings, &current).into_iter().filter(|p| *p != gone).collect();
+    settings["spaces"] = serde_json::json!(spaces.iter().map(|p| p.to_string_lossy()).collect::<Vec<_>>());
+    write_settings(&settings)
 }
 
 /// A path inside the folder that Jot may touch: relative, no `..`, a .md file or .jot/*.json.
@@ -447,7 +526,7 @@ pub fn run() {
             alerts.start(app.handle().clone());
             // Another copy of Jot (the dev build, say) may hold the shortcut already: then this one goes without.
             if let Err(e) = app.global_shortcut().register(capture_shortcut()) {
-                eprintln!("Quick capture shortcut not available: {e}");
+                log_line!("Quick capture shortcut not available: {e}");
             }
             Ok(())
         })
@@ -473,6 +552,8 @@ pub fn run() {
             reveal_folder,
             pick_folder,
             use_folder,
+            list_spaces,
+            forget_space,
             old_todos_folder,
             read_image,
             save_image,

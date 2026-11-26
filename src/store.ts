@@ -59,9 +59,24 @@ export type Note = {
   template?: string;
   /** A recurring note's schedule, as written: "every 2 weeks on wed at 10:00 from 2026-11-25" (see schedule.ts). */
   repeats?: string;
+  /** In Notes (not Meetings): the collection it's in (a Collection's id). Saved under pages/<collection>/. */
+  collection?: string;
   /** Front-matter lines Jot doesn't use, kept as written. */
   meta?: string;
 };
+/** A folder of general notes in Notes ("Engineering", "Personal"): a folder under pages/, maybe inside another one. */
+export type Collection = {
+  id: string;
+  name: string;
+  color: string;
+  createdAt: number;
+  /** The folder it's inside, if it isn't a top-level one (see folders.ts). Its colour is then its top folder's. */
+  parent?: string;
+  /** Front-matter lines Jot doesn't use, kept as written. */
+  meta?: string;
+};
+/** The colours a collection can have, in the order the picker shows them. */
+export const COLLECTION_COLORS = ['#007aff', '#34a853', '#ff9500', '#af52de', '#ff3b30', '#12a594', '#c99a2e', '#8e8e93'];
 /** Something deleted: it waits in the Trash until restored or deleted for good. */
 export type Trashed = { deletedAt: number } & (
   | { kind: 'todo'; item: Todo }
@@ -74,9 +89,37 @@ export type Data = {
   notes: Note[];
   people: Person[];
   trash: Trashed[];
+  /** Notes' collections (see Collection). Missing in data from before Notes had them. */
+  collections?: Collection[];
   /** The old Todos folder already brought in. */
   importedFrom?: string;
+  /** What this folder is as a space (Work, Personal…). Missing until you set it. */
+  space?: Space;
 };
+
+/** The parts of Jot a space can hide. Hiding only hides: the files stay, and come back when turned on. */
+export type Feature = 'meetings' | 'people' | 'done' | 'logbook' | 'templates';
+export const FEATURES: { id: Feature; label: string }[] = [
+  { id: 'meetings', label: 'Meetings and 1:1s' },
+  { id: 'people', label: 'People' },
+  { id: 'done', label: 'What I Did' },
+  { id: 'logbook', label: 'Logbook' },
+  { id: 'templates', label: 'Templates' },
+];
+export const SPACE_ICONS = ['work', 'home', 'star', 'folder'] as const;
+export type SpaceIcon = (typeof SPACE_ICONS)[number];
+/**
+ * A folder as a space: its colour, icon and what it shows, kept in the folder (.jot/space.json) so it looks the same on
+ * any Mac. Its name is the folder's: rename the folder to rename the space (nothing to go stale when one's copied).
+ */
+export type Space = { color?: string; icon?: SpaceIcon; hide?: Feature[] };
+/** The space's name (its folder's), colour and icon. */
+export const spaceLook = (s: Space | undefined, folderPath: string | null) => ({
+  name: folderPath?.split('/').filter(Boolean).pop() || 'Jot',
+  color: s?.color ?? '#5856d6',
+  icon: s?.icon ?? ('folder' as SpaceIcon),
+});
+export const shows = (s: Space | undefined, f: Feature) => !s?.hide?.includes(f);
 
 const KEY = 'jot.v1';
 export const uid = () => crypto.randomUUID().slice(0, 8);
@@ -347,7 +390,12 @@ export function restore(d: Data, id: string): Data {
   // A meeting's actions come back with it (unless one is somehow already there).
   if (t.kind !== 'todo' && t.todos?.length) next = { ...next, todos: [...next.todos, ...t.todos.filter((x) => !next.todos.some((y) => y.id === x.id))] };
   if (t.kind === 'todo') next = { ...next, todos: [...next.todos, t.item] };
-  if (t.kind === 'note') next = { ...next, notes: [...next.notes, t.item] };
+  if (t.kind === 'note') {
+    // A note whose collection has gone since comes back to Meetings.
+    const { collection, ...rest } = t.item;
+    const item = collection && !(next.collections ?? []).some((c) => c.id === collection) ? rest : t.item;
+    next = { ...next, notes: [...next.notes, item] };
+  }
   if (t.kind === 'entry') {
     if (!next.notes.some((n) => n.id === t.noteId)) next = restore(next, t.noteId);
     next = {

@@ -6,6 +6,66 @@
     <title>Jot</title>
   </head>
   <body>
+    <script>
+      // Opening: an empty skeleton of the app (sidebar, heading, rows, softly shimmering), drawn here before anything
+      // else so the window is never blank, and faded away by src/opening.ts once the space has loaded. Not when
+      // switching space (that has its curtain), not in the quick-capture window, not if turned off in the palette.
+      window.jotSkeleton = function () {
+        if (document.getElementById('jot-skeleton')) return;
+        if (!document.getElementById('jot-skeleton-style')) {
+          var css = document.createElement('style');
+          css.id = 'jot-skeleton-style';
+          css.textContent =
+            '#jot-skeleton{position:fixed;inset:0;z-index:9000;display:flex;gap:10px;padding:40px 10px 10px;background:#f2f2f5;transition:opacity .35s ease}' +
+            '#jot-skeleton.out{opacity:0;pointer-events:none}' +
+            '#jot-skeleton .sk-side{width:var(--side-w,248px);flex:none;padding:6px 8px;display:flex;flex-direction:column;gap:9px}' +
+            '#jot-skeleton .sk-main{flex:1;border-radius:12px;background:#fff;box-shadow:0 0 0 .5px rgb(0 0 0/.06);padding:56px 64px;display:flex;flex-direction:column;gap:16px}' +
+            '#jot-skeleton i{display:block;height:12px;border-radius:6px;background:linear-gradient(90deg,#e8e8ed 0%,#f3f3f6 40%,#e8e8ed 80%) 0 0/300% 100%;animation:sk-shine 1.4s ease-in-out infinite}' +
+            '#jot-skeleton .sk-side i{height:22px;border-radius:7px}' +
+            '#jot-skeleton .sk-side .sk-gap{background:none;animation:none;height:10px}' +
+            '#jot-skeleton .sk-title{height:26px;width:180px;border-radius:8px;margin-bottom:6px}' +
+            '#jot-skeleton .sk-field{height:38px;border-radius:9px;margin-bottom:8px}' +
+            '#jot-skeleton .sk-row{display:flex;align-items:center;gap:12px}' +
+            '#jot-skeleton .sk-row b{width:15px;height:15px;border-radius:50%;flex:none;box-shadow:inset 0 0 0 1.5px #e3e3e8}' +
+            '@keyframes sk-shine{from{background-position:100% 0}to{background-position:-50% 0}}' +
+            '@media (prefers-reduced-motion:reduce){#jot-skeleton i{animation:none}#jot-skeleton{transition:none}}';
+          document.head.appendChild(css);
+        }
+        var w = [62, 48, 70, 40, 56, 66, 44, 52];
+        var side = '<i style="width:100%;height:28px"></i><i style="width:82%"></i><i style="width:74%"></i><i style="width:80%"></i><i style="width:66%"></i><i class="sk-gap"></i><i style="width:58%"></i><i style="width:70%"></i><i style="width:62%"></i>';
+        var rows = w.map(function (x) { return '<div class="sk-row"><b></b><i style="width:' + x + '%"></i></div>'; }).join('');
+        var el = document.createElement('div');
+        el.id = 'jot-skeleton';
+        el.setAttribute('aria-hidden', 'true');
+        el.innerHTML = '<div class="sk-side">' + side + '</div><div class="sk-main"><i class="sk-title"></i><i class="sk-field"></i>' + rows + '</div>';
+        document.body.appendChild(el);
+      };
+      try {
+        var t = window.__TAURI_INTERNALS__, label = t && t.metadata && t.metadata.currentWindow && t.metadata.currentWindow.label;
+        var capture = label === 'capture' || new URLSearchParams(location.search).has('capture');
+        if (!capture && !sessionStorage.getItem('jot.switching') && localStorage.getItem('jot.opening') !== 'off') window.jotSkeleton();
+      } catch (e) {}
+    </script>
+    <script>
+      // Switching space reloads the window. Until the app's code has loaded, put the curtain straight back (as it was
+      // drawn just before the reload, saved by SpaceCurtain.tsx), so there's no blank frame between the two.
+      try {
+        var s = JSON.parse(sessionStorage.getItem('jot.switching') || 'null');
+        if (s && s.card && Date.now() - s.at < 8000) {
+          var c = s.color;
+          document.write(
+            '<style>#space-preload{position:fixed;inset:0;z-index:10001;display:grid;place-items:center;' +
+              'background:radial-gradient(120% 90% at 50% 45%,color-mix(in srgb,' + c + ' 10%,#fff) 0%,color-mix(in srgb,' + c + ' 4%,#fbfbfd) 60%,#f6f6f9 100%);' +
+              'font-family:-apple-system,BlinkMacSystemFont,sans-serif;-webkit-font-smoothing:antialiased}' +
+              '#space-preload .space-curtain-card{display:flex;flex-direction:column;align-items:center;gap:12px}' +
+              '#space-preload .space-curtain-badge{width:52px;height:52px;border-radius:15px;display:grid;place-items:center;color:#fff;background:' + c + ';' +
+              'box-shadow:0 8px 24px color-mix(in srgb,' + c + ' 35%,transparent),inset 0 1px 0 rgb(255 255 255 / .25)}' +
+              '#space-preload .space-curtain-name{font-size:17px;font-weight:600;letter-spacing:-.01em;color:#1d1d1f}</style>' +
+              '<div id="space-preload" aria-hidden="true">' + s.card + '</div>',
+          );
+        }
+      } catch (e) {}
+    </script>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

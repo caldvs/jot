@@ -3,11 +3,14 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { UndoProvider } from './Undo';
 import './styles.css';
+import { startOpening } from './opening';
 import { enableWindowDrag } from './windowDrag';
 import { scrollbarsOnScroll } from './scrollbars';
 import { Capture, isCaptureWindow } from './Capture';
+import { SpaceCurtain } from './SpaceCurtain';
 
 const capture = isCaptureWindow();
+startOpening();
 if (!capture) scrollbarsOnScroll();
 
 // In the Mac app the window is transparent with vibrancy, and macOS draws the real traffic lights.
@@ -25,6 +28,7 @@ createRoot(document.getElementById('root')!).render(
     ) : (
       <UndoProvider>
         <App />
+        <SpaceCurtain />
       </UndoProvider>
     )}
   </StrictMode>,

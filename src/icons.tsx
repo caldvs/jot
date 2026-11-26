@@ -89,6 +89,11 @@ export const Folder = (p: SVGProps<SVGSVGElement>) => (
     <path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2.2h7a2 2 0 0 1 2 2v7.8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" />
   </I>
 );
+export const ChevronRight = (p: SVGProps<SVGSVGElement>) => (
+  <I {...p}>
+    <path d="m9.5 6 6 6-6 6" />
+  </I>
+);
 export const People = (p: SVGProps<SVGSVGElement>) => (
   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...p}>
     <circle cx="9" cy="8.5" r="3.2" />
@@ -122,5 +127,40 @@ export const Bell = (p: SVGProps<SVGSVGElement>) => (
   <I {...p}>
     <path d="M6.5 16.5V11a5.5 5.5 0 0 1 11 0v5.5l1.5 2h-14Z" />
     <path d="M10 20.5a2.2 2.2 0 0 0 4 0" />
+  </I>
+);
+/** Meetings: two speech bubbles, one behind the other. */
+export const Meetings = (p: SVGProps<SVGSVGElement>) => (
+  <I {...p}>
+    <path d="M14.5 5.5h-9a2.5 2.5 0 0 0-2.5 2.5v5a2.5 2.5 0 0 0 2.5 2.5H6v3l3.5-3h5a2.5 2.5 0 0 0 2.5-2.5V8a2.5 2.5 0 0 0-2.5-2.5Z" />
+    <path d="M17 9h1.5A2.5 2.5 0 0 1 21 11.5v4a2.5 2.5 0 0 1-2.5 2.5H18v2.5l-3-2.5h-2.5" />
+  </I>
+);
+/** A space's icons (Work, Home, Star; Folder is above). */
+export const Briefcase = (p: SVGProps<SVGSVGElement>) => (
+  <I {...p}>
+    <rect x="3.5" y="7.5" width="17" height="12" rx="2.5" />
+    <path d="M9 7.5V6a1.5 1.5 0 0 1 1.5-1.5h3A1.5 1.5 0 0 1 15 6v1.5M3.5 12.5h17" />
+  </I>
+);
+export const House = (p: SVGProps<SVGSVGElement>) => (
+  <I {...p}>
+    <path d="M3.5 11 12 4l8.5 7M6 9.5v10h12v-10" />
+  </I>
+);
+export const Star = (p: SVGProps<SVGSVGElement>) => (
+  <I {...p}>
+    <path d="m12 4 2.4 5 5.4.6-4 3.7 1.1 5.4L12 16l-4.9 2.7 1.1-5.4-4-3.7 5.4-.6Z" />
+  </I>
+);
+export const Gear = (p: SVGProps<SVGSVGElement>) => (
+  <I {...p}>
+    <circle cx="12" cy="12" r="3" />
+    <path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8" />
+  </I>
+);
+export const UpDown = (p: SVGProps<SVGSVGElement>) => (
+  <I {...p}>
+    <path d="m8 9.5 4-4 4 4M8 14.5l4 4 4-4" />
   </I>
 );

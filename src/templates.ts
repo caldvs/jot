@@ -1,6 +1,6 @@
 /**
- * Templates: ready-made outlines for a note or a meeting entry (a 1:1, a retro, an incident write-up…).
- * Insert one from the bar at the top of a note, by typing / at the start of a line, or from ⌘K.
+ * Templates: ready-made outlines for the meetings you lead (a 1:1, a lead team meeting, a daily sync).
+ * Insert one by typing / at the start of a line, from a note's template menu, or from ⌘K.
  * A recurring note can also start each new entry from one (Note.template).
  *
  * Your own templates are markdown files in the Jot folder's templates/ folder: the file name is the
@@ -29,350 +29,91 @@ export type Template = {
 };
 
 const BUILT_IN: Template[] = [
-  // ---- 1:1s ----
+  // ---- 1:1s: you lead them, and part of the job is coaching ----
   {
     id: '1-1-weekly',
     group: '1:1s',
-    name: '1:1 check-in',
-    body: `## How are things
+    name: '1:1',
+    body: `## Their agenda
 {cursor}
 
-## Wins since last time
--
+## How they're doing
+- Energy / workload:
 
-## Stuck on / worried about
--
-
-## Priorities this week
--
-
-## Feedback (both ways)
--
-
-## Follow-ups
-- [ ] `,
-  },
-  {
-    id: '1-1-career',
-    group: '1:1s',
-    name: '1:1 career & growth',
-    body: `## Where they want to be in a year
-{cursor}
-
-## What's going well
--
-
-## Skills to grow
--
-
-## Opportunities coming up
--
-
-## What I'll do to help
-- [ ] `,
-  },
-  {
-    id: '1-1-first',
-    group: '1:1s',
-    name: 'First 1:1',
-    body: `## About them
-{cursor}
-
-## How they like to work
-- Feedback:
-- Communication:
-- Focus time:
-
-## What they want from these 1:1s
--
-
-## First 30 days
--
-
-## Agreed
-- Cadence:
-- [ ] `,
-  },
-  {
-    id: '1-1-skip',
-    group: '1:1s',
-    name: 'Skip-level',
-    body: `## How's the team
-{cursor}
-
-## What's slowing you down
--
-
-## What would you change
--
-
-## Anything you'd like me to know
--
-
-## Follow-ups
-- [ ] `,
-  },
-  {
-    id: '1-1-review',
-    group: '1:1s',
-    name: 'Performance review prep',
-    body: `## Period
-{cursor}
-
-## Impact
--
-
-## Strengths
--
-
-## Growth areas
--
-
-## Evidence and examples
--
-
-## Goals for next period
-- `,
-  },
-  // ---- Meetings ----
-  {
-    id: 'standup',
-    group: 'Meetings',
-    name: 'Stand-up',
-    body: `## Yesterday
-- {cursor}
-
-## Today
--
-
-## Blockers
-- `,
-  },
-  {
-    id: 'team-sync',
-    group: 'Meetings',
-    name: 'Team sync',
-    body: `## Updates
-- {cursor}
-
-## Discussion
--
-
-## Decisions
--
-
-## Actions
-- [ ] `,
-  },
-  {
-    id: 'sprint-planning',
-    group: 'Meetings',
-    name: 'Sprint planning',
-    body: `## Sprint goal
-{cursor}
-
-## Capacity
-- Away:
-- On call:
-
-## Committed
-- [ ]
-
-## Stretch
-- [ ]
-
-## Risks and dependencies
-- `,
-  },
-  {
-    id: 'retro',
-    group: 'Meetings',
-    name: 'Retro',
-    body: `## Went well
-- {cursor}
-
-## Didn't go well
--
-
-## Puzzles and questions
--
-
-## We'll try
-- [ ] `,
-  },
-  {
-    id: 'design-review',
-    group: 'Meetings',
-    name: 'Design review',
-    body: `## What's being reviewed
-{cursor}
-
-## Context and goals
--
+## Coaching
+- What they want to work on:
+- What's happening now:
+- Options they see:
+- What they'll do:
 
 ## Feedback
+- For them:
+- For me:
+
+## Commitments
+- [ ] Them:
+- [ ] Me: `,
+  },
+  {
+    id: '1-1-growth',
+    group: '1:1s',
+    name: 'Growth 1:1',
+    body: `## Where they want to go
+{cursor}
+
+## Progress since last time
 -
 
-## Open questions
+## Strengths to lean on
 -
 
-## Decisions
+## One thing to stretch
 -
 
-## Next steps
+## Wins worth remembering (for reviews)
+-
+
+## How I'll help
+- [ ] `,
+  },
+  // ---- Team meetings you run ----
+  {
+    id: 'lead-team',
+    group: 'Team meetings',
+    name: 'Lead team meeting',
+    body: `## Round the table (one line each)
+{cursor}
+
+## Numbers that matter
+-
+
+## Decisions needed
+-
+
+## Topics
+- (10 min)
+
+## Risks and escalations
+-
+
+## Actions (owner, date)
 - [ ] `,
   },
   {
-    id: 'interview-debrief',
-    group: 'Meetings',
-    name: 'Interview debrief',
-    body: `## Candidate and role
+    id: 'standup',
+    group: 'Team meetings',
+    name: 'Daily sync',
+    body: `## Blockers
 {cursor}
 
-## Signals
-- Technical:
-- Problem solving:
-- Communication:
-- Collaboration:
-
-## Concerns
+## Needs a decision or help
 -
 
-## Recommendation
-Hire / No hire — `,
-  },
-  // ---- Engineering ----
-  {
-    id: 'tech-spec',
-    group: 'Engineering',
-    name: 'Tech spec / RFC',
-    body: `## Summary
-{cursor}
-
-## Problem
+## Changes to the plan
 -
 
-## Goals
--
-
-## Non-goals
--
-
-## Proposal
--
-
-## Alternatives considered
--
-
-## Risks and open questions
--
-
-## Rollout plan
+## Follow-ups after the sync
 - [ ] `,
-  },
-  {
-    id: 'adr',
-    group: 'Engineering',
-    name: 'Architecture decision (ADR)',
-    body: `## Status
-Proposed — {date}
-
-## Context
-{cursor}
-
-## Decision
--
-
-## Options considered
-1.
-
-## Consequences
-- Good:
-- Bad: `,
-  },
-  {
-    id: 'postmortem',
-    group: 'Engineering',
-    name: 'Incident postmortem',
-    body: `## Summary
-{cursor}
-
-## Impact
-- Who was affected:
-- Duration:
-- Severity:
-
-## Timeline
--
-
-## Root cause
--
-
-## What went well
--
-
-## What went badly
--
-
-## Action items
-- [ ] `,
-  },
-  {
-    id: 'bug',
-    group: 'Engineering',
-    name: 'Bug report',
-    body: `## What happened
-{cursor}
-
-## Steps to reproduce
-1.
-
-## Expected
--
-
-## Actual
--
-
-## Environment
-- Version:
-- Browser / OS: `,
-  },
-  {
-    id: 'release',
-    group: 'Engineering',
-    name: 'Release checklist',
-    body: `## Release
-{cursor}
-
-## Before
-- [ ] Changelog written
-- [ ] Migrations reviewed
-- [ ] Feature flags set
-- [ ] Rollback plan agreed
-
-## After
-- [ ] Smoke test in production
-- [ ] Error rates and dashboards checked
-- [ ] Announced`,
-  },
-  {
-    id: 'oncall-handover',
-    group: 'Engineering',
-    name: 'On-call handover',
-    body: `## Week of {date}
-{cursor}
-
-## Incidents
--
-
-## Ongoing issues to watch
--
-
-## Noisy alerts to fix
-- [ ]
-
-## Notes for next on-call
-- `,
   },
 ];
 
@@ -432,7 +173,7 @@ export const hiddenBuiltIns = () => BUILT_IN.filter((t) => hidden.includes(t.id)
 export const isEdited = (t: Template) => !!t.builtIn && !!t.own;
 export const originalOf = (id: string) => BUILT_IN.find((t) => t.id === id);
 
-/** Groups in menu order: yours first, then 1:1s, Meetings, Engineering. */
+/** Groups in menu order: yours first, then 1:1s, Team meetings. */
 export function groupTemplates(list: Template[]) {
   const groups = new Map<string, Template[]>();
   for (const t of list) groups.set(t.group, [...(groups.get(t.group) ?? []), t]);

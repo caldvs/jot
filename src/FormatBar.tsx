@@ -1,19 +1,15 @@
 /**
- * The formatting bars for note text:
- *   FormatBar     — across the top of a note: lists, template, picture, link and @mention.
- *   SelectionBar  — over selected text: style, bold, italic, underline, strike, highlight, link, #tag, @mention.
- * Both act on the note's editor you were last in (see MarkdownEditor) and only write markdown (formatting.ts).
+ * The bar over selected text: style, bold, italic, underline, strike, highlight, lists, link, #tag, @mention.
+ * It only writes markdown (formatting.ts). There's no row of icons above a note: type / on a line for blocks and
+ * pictures, and templates are in that menu and the palette.
  */
-import { EditorView } from '@codemirror/view';
-import { useEffect, useLayoutEffect, useReducer, useRef, useState, type ReactNode } from 'react';
+import type { EditorView } from '@codemirror/view';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { BLOCK_STYLES, formatState, insertLink, setStyle, toggleList, toggleMark, typeTrigger, type BlockStyle, type FormatState, type ListKind, type Mark } from './formatting';
-import { imagePrefixOf, insertImages, lastEditor, subscribeEditors } from './MarkdownEditor';
-import { IMAGE_EXT } from './NoteImage';
-import { canSaveTemplates, groupTemplates, insertTemplate, saveTemplate, useTemplates } from './templates';
+import { BLOCK_STYLES, formatState, insertLink, setStyle, toggleList, toggleMark, typeTrigger, type BlockStyle, type ListKind, type Mark } from './formatting';
 
 /**
- * The format bar's icons, drawn on a 20-point grid in the manner of SF Symbols: one even stroke, round ends,
+ * The bar's icons, drawn on a 20-point grid in the manner of SF Symbols: one even stroke, round ends,
  * solid dots and real numerals where those read better than lines.
  */
 const dot = (cx: number, cy: number) => <circle cx={cx} cy={cy} r="1.35" fill="currentColor" stroke="none" />;
@@ -47,13 +43,6 @@ const I = {
       <path d="M10.5 5.75h7M10.5 14.25h7" />
     </>
   ),
-  image: (
-    <>
-      <rect x="2.5" y="3.5" width="15" height="13" rx="2.6" />
-      <circle cx="7" cy="8" r="1.4" />
-      <path d="m2.8 14.6 4-3.6 3 2.6 2.5-2 4.9 4" />
-    </>
-  ),
   link: (
     <>
       <path d="m8.6 11.4 2.8-2.8" />
@@ -74,12 +63,6 @@ const I = {
     </>
   ),
   caret: <path d="M2 3.5l3 3 3-3" />,
-  template: (
-    <>
-      <path d="M11.5 2.5H6A2.5 2.5 0 0 0 3.5 5v10A2.5 2.5 0 0 0 6 17.5h8a2.5 2.5 0 0 0 2.5-2.5V7.5Z" />
-      <path d="M11.5 2.5v3.2a1.8 1.8 0 0 0 1.8 1.8h3.2M7 11h6M7 14h4" />
-    </>
-  ),
 };
 
 function Btn({ title, on, onPress, children }: { title: string; on?: boolean; onPress: () => void; children: ReactNode }) {
@@ -105,20 +88,6 @@ const Svg = ({ children }: { children: ReactNode }) => (
 );
 const Sep = () => <span className="fmt-sep" />;
 
-/**
- * Where a menu under a button in the note bar goes. The bar hides what overflows it (so it stays one line),
- * which would clip a menu inside it, so menus are placed against the window instead.
- */
-function useMenuSpot(box: React.RefObject<HTMLElement | null>, open: boolean) {
-  const [spot, setSpot] = useState<{ top: number; left: number } | null>(null);
-  useLayoutEffect(() => {
-    if (!open || !box.current) return setSpot(null);
-    const r = box.current.getBoundingClientRect();
-    setSpot({ top: r.bottom + 6, left: Math.min(r.left, window.innerWidth - 260) });
-  }, [open, box]);
-  return spot ? ({ position: 'fixed', top: spot.top, left: spot.left } as const) : ({ visibility: 'hidden' } as const);
-}
-
 /** "Body ▾": the line's style, with a menu to change it. */
 function StyleMenu({ view, current }: { view: () => EditorView | null; current: BlockStyle }) {
   const [open, setOpen] = useState(false);
@@ -130,7 +99,6 @@ function StyleMenu({ view, current }: { view: () => EditorView | null; current: 
     return () => window.removeEventListener('mousedown', close);
   }, [open]);
   const label = BLOCK_STYLES.find((s) => s.id === current)?.label ?? 'Body';
-  const spot = useMenuSpot(box, open && !box.current?.closest('.fmt-float'));
   return (
     <span className="fmt-style" ref={box}>
       <button type="button" className="fmt-style-btn" title="Text style" aria-haspopup="menu" aria-expanded={open} onMouseDown={(e) => e.preventDefault()} onClick={() => setOpen((o) => !o)}>
@@ -141,7 +109,7 @@ function StyleMenu({ view, current }: { view: () => EditorView | null; current: 
         </svg>
       </button>
       {open && (
-        <span className="fmt-menu" role="menu" style={box.current?.closest('.fmt-float') ? undefined : spot}>
+        <span className="fmt-menu" role="menu">
           {BLOCK_STYLES.map((s) => (
             <button
               key={s.id}
@@ -166,89 +134,6 @@ function StyleMenu({ view, current }: { view: () => EditorView | null; current: 
   );
 }
 
-/** The template button: pick one to put it in the note, or save the note's text as a new one. */
-function TemplateMenu({ view }: { view: () => EditorView | null }) {
-  const [open, setOpen] = useState(false);
-  const [naming, setNaming] = useState<string | null>(null);
-  const box = useRef<HTMLSpanElement>(null);
-  const templates = useTemplates();
-  const spot = useMenuSpot(box, open);
-  useEffect(() => {
-    if (!open) return setNaming(null);
-    const close = (e: MouseEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
-    window.addEventListener('mousedown', close);
-    return () => window.removeEventListener('mousedown', close);
-  }, [open]);
-  const save = async () => {
-    const v = view();
-    const name = naming?.trim();
-    if (!v || !name) return;
-    await saveTemplate(name, v.state.doc.toString());
-    setOpen(false);
-  };
-  return (
-    <span className="fmt-style" ref={box}>
-      <Btn title="Insert a template (or type / on an empty line)" on={open} onPress={() => setOpen((o) => !o)}>
-        <Svg>{I.template}</Svg>
-      </Btn>
-      {open && (
-        <span className="fmt-menu tpl-menu" role="menu" style={spot}>
-          <span className="tpl-scroll">
-            {groupTemplates(templates).map(([group, list]) => (
-              <span key={group} className="tpl-group">
-                <span className="tpl-head">{group}</span>
-                {list.map((t) => (
-                  <button
-                    key={t.id}
-                    type="button"
-                    role="menuitem"
-                    className="fmt-menu-item"
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => {
-                      const v = view();
-                      if (v) insertTemplate(v, t);
-                      setOpen(false);
-                    }}
-                  >
-                    <span>{t.name}</span>
-                  </button>
-                ))}
-              </span>
-            ))}
-          </span>
-          {canSaveTemplates && (
-            <span className="tpl-foot">
-              {naming === null ? (
-                <>
-                  <button type="button" className="fmt-menu-item quiet" onMouseDown={(e) => e.preventDefault()} onClick={() => setNaming('')} disabled={!view()?.state.doc.length}>
-                    <span>Save this text as a template…</span>
-                  </button>
-                  <button type="button" className="fmt-menu-item quiet" onClick={() => (setOpen(false), window.dispatchEvent(new CustomEvent('jot:manage-templates')))}>
-                    <span>Edit templates…</span>
-                  </button>
-                </>
-              ) : (
-                <form
-                  className="tpl-name"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    save();
-                  }}
-                >
-                  <input autoFocus placeholder="Template name" value={naming} onChange={(e) => setNaming(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && setNaming(null)} />
-                  <button type="submit" className="btn sm" disabled={!naming.trim()}>
-                    Save
-                  </button>
-                </form>
-              )}
-            </span>
-          )}
-        </span>
-      )}
-    </span>
-  );
-}
-
 const MARK_BUTTONS: { mark: Mark; title: string; glyph: ReactNode }[] = [
   { mark: 'bold', title: 'Bold (⌘B)', glyph: <b>B</b> },
   { mark: 'italic', title: 'Italic (⌘I)', glyph: <i>I</i> },
@@ -262,67 +147,6 @@ const LIST_BUTTONS: { kind: ListKind; title: string; icon: ReactNode }[] = [
   { kind: 'task', title: 'Checklist (⇧⌘9)', icon: I.task },
 ];
 
-/** Re-renders when the editor you're in changes or moves. */
-function useEditorTick() {
-  const [, tick] = useReducer((x: number) => x + 1, 0);
-  useEffect(() => subscribeEditors(tick), []);
-}
-
-/** The bar across the top of a note. Acts on the note's editor you were last in, else its first one. */
-export function FormatBar() {
-  useEditorTick();
-  const bar = useRef<HTMLDivElement>(null);
-  const file = useRef<HTMLInputElement>(null);
-  const target = (): EditorView | null => {
-    const scope = bar.current?.closest('.editor-inner');
-    if (!scope) return null;
-    const last = lastEditor();
-    if (last && scope.contains(last.dom)) return last;
-    const el = scope.querySelector<HTMLElement>('.cm-editor');
-    return el ? EditorView.findFromDOM(el) : null;
-  };
-  const v = target();
-  const st: FormatState | null = v ? formatState(v.state) : null;
-  const act = (f: (v: EditorView) => void) => () => {
-    const t = target();
-    if (t) f(t);
-  };
-  return (
-    <div className="fmt-bar" ref={bar} role="toolbar" aria-label="Formatting">
-      {/* Text style (⌘⌥1–3, ⌘⌥0) and undo (⌘Z) have shortcuts, and the style is in the bar over a selection. */}
-      {LIST_BUTTONS.map((b) => (
-        <Btn key={b.kind} title={b.title} on={st?.list === b.kind} onPress={act((v) => toggleList(v, b.kind))}>
-          <Svg>{b.icon}</Svg>
-        </Btn>
-      ))}
-      <Sep />
-      <TemplateMenu view={target} />
-      <Btn title="Add a picture" onPress={() => file.current?.click()}>
-        <Svg>{I.image}</Svg>
-      </Btn>
-      <Btn title="Link (select text, then ⌘K)" onPress={act(insertLink)}>
-        <Svg>{I.link}</Svg>
-      </Btn>
-      <Btn title="Mention someone" onPress={act((v) => typeTrigger(v, '@'))}>
-        <Svg>{I.at}</Svg>
-      </Btn>
-      <input
-        ref={file}
-        type="file"
-        accept={Object.keys(IMAGE_EXT).join(',')}
-        multiple
-        hidden
-        onChange={(e) => {
-          const t = target();
-          const files = [...(e.target.files ?? [])];
-          e.target.value = '';
-          if (t && files.length) insertImages(t, files, t.state.doc.lineAt(t.state.selection.main.head).to, imagePrefixOf(t));
-        }}
-      />
-    </div>
-  );
-}
-
 /** The small bar over selected text, placed just above it. */
 export function SelectionBar({ view, at }: { view: EditorView; at: { left: number; top: number } }) {
   const st = formatState(view.state);
@@ -334,6 +158,12 @@ export function SelectionBar({ view, at }: { view: EditorView; at: { left: numbe
       {MARK_BUTTONS.map((b) => (
         <Btn key={b.mark} title={b.title} on={st.marks[b.mark]} onPress={() => toggleMark(view, b.mark)}>
           {b.glyph}
+        </Btn>
+      ))}
+      <Sep />
+      {LIST_BUTTONS.map((b) => (
+        <Btn key={b.kind} title={b.title} on={st.list === b.kind} onPress={() => toggleList(view, b.kind)}>
+          <Svg>{b.icon}</Svg>
         </Btn>
       ))}
       <Sep />

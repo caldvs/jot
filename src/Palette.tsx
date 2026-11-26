@@ -2,13 +2,16 @@
  * ⌘K: jump to anything and do things without the mouse. Type to find a note, meeting, person or tag;
  * or start something: a note, an entry in a meeting, a to-do, a template in the note you're in.
  */
+import { colorOf, pathLabel } from './folders';
+import { openingOn, replayOpening, setOpening } from './opening';
 import { useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { createPortal } from 'react-dom';
 import * as Icon from './icons';
 import { lastEditor } from './MarkdownEditor';
 import { personColor } from './People';
-import { initials, noteText, plainTitle, tagsOf, uid, type Data, type Todo } from './store';
-import { insertTemplate, useTemplates } from './templates';
+import { initials, noteText, plainTitle, shows, tagsOf, uid, type Data, type Todo } from './store';
+import { placeKey, viewable } from './places';
+import { canSaveTemplates, insertTemplate, saveTemplate, useTemplates } from './templates';
 import type { View } from './App';
 
 type Item = { id: string; section: string; label: string; sub?: string; icon: ReactNode; keys?: string; words?: string; run: () => void };
@@ -24,6 +27,8 @@ export type PaletteActions = {
   capture?: () => void;
   /** Reminder notifications: whether they're on, turning them on or off, and a test one. */
   reminders: { on: boolean; toggle: () => void; test: () => void };
+  /** Focus while typing (focusMode.ts): on or off. */
+  focusTyping: { on: boolean; toggle: () => void };
 };
 
 const SECTIONS = ['Go to', 'Notes', 'Meetings', 'People', 'Tags', 'Templates', 'Create', 'More'];
@@ -54,13 +59,18 @@ export function Palette({ data, setData, onClose, actions }: { data: Data; setDa
 
   const all = useMemo<Item[]>(() => {
     const items: Item[] = [];
-    const place = (id: string, label: string, v: View, icon: ReactNode, keys?: string) => items.push({ id, section: 'Go to', label, icon, keys, run: done(() => actions.go(v)) });
-    place('p-today', 'Today', { kind: 'today' }, <Icon.Calendar className="c-red" />, '⌘1');
-    place('p-todos', 'To-Dos', { kind: 'todos', scope: { kind: 'all' } }, <Icon.Todos className="c-blue" />, '⌘2');
-    place('p-log', 'Logbook', { kind: 'todos', scope: { kind: 'logbook' } }, <Icon.Logbook className="c-green" />, '⌘5');
+    // Only the parts of Jot this space shows (see Spaces.tsx), each with its ⌘ key in this space.
+    const sp = data.space;
+    const meetings = shows(sp, 'meetings');
+    const place = (id: string, label: string, v: View, icon: ReactNode) => viewable(v, data) && items.push({ id, section: 'Go to', label, icon, keys: placeKey(sp, v), run: done(() => actions.go(v)) });
+    place('p-today', 'Today', { kind: 'today' }, <Icon.Calendar className="c-red" />);
+    place('p-todos', 'To-Dos', { kind: 'todos', scope: { kind: 'all' } }, <Icon.Todos className="c-blue" />);
+    place('p-log', 'Logbook', { kind: 'todos', scope: { kind: 'logbook' } }, <Icon.Logbook className="c-green" />);
     place('p-done', 'What I Did', { kind: 'done' }, <Icon.Clock className="c-indigo" />);
-    place('p-notes', 'Notes', { kind: 'notes' }, <Icon.Note className="c-orange" />, '⌘3');
-    place('p-people', 'People', { kind: 'people' }, <Icon.People className="c-purple" />, '⌘4');
+    place('p-notes', 'Meetings', { kind: 'notes' }, <Icon.Meetings className="c-indigo" />);
+    for (const c of data.collections ?? []) place(`p-c-${c.id}`, pathLabel(data.collections ?? [], c.id), { kind: 'pages', collection: c.id }, <i className="collection-dot" style={{ background: colorOf(data.collections ?? [], c.id) }} />);
+    const inNotes = new Map((data.collections ?? []).map((c) => [c.id, c]));
+    place('p-people', 'People', { kind: 'people' }, <Icon.People className="c-purple" />);
     place('p-tpl', 'Templates', { kind: 'templates' }, <Icon.Template className="c-quiet" />);
     place('p-trash', 'Trash', { kind: 'trash' }, <Icon.Trash className="c-quiet" />);
 
@@ -68,37 +78,58 @@ export function Palette({ data, setData, onClose, actions }: { data: Data; setDa
     for (const n of byRecent) {
       const title = n.title.trim() || 'Untitled';
       if (n.entries) {
+        if (!meetings) continue;
         const last = n.entries.find((e) => e.body.trim())?.date;
         items.push({ id: `m-${n.id}`, section: 'Meetings', label: title, sub: last ? `last ${new Date(`${last}T12:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : undefined, icon: <Icon.Repeat className="c-purple" />, run: done(() => actions.openNote(n.id)) });
         items.push({ id: `e-${n.id}`, section: 'Create', label: `New entry in ${title}`, words: 'meeting entry today', icon: <Icon.Plus className="c-purple" />, run: done(() => actions.newEntry(n.id)) });
       } else {
-        items.push({ id: `n-${n.id}`, section: 'Notes', label: title, words: noteText(n).slice(0, 400), icon: <Icon.Note className="c-orange" />, run: done(() => actions.openNote(n.id)) });
+        const home = n.collection ? inNotes.get(n.collection) : undefined;
+        if (!home && !meetings) continue;
+        items.push({ id: `n-${n.id}`, section: home ? 'Notes' : 'Meetings', label: title, sub: home ? pathLabel(data.collections ?? [], home.id) : undefined, words: noteText(n).slice(0, 400), icon: <Icon.Note className="c-orange" />, run: done(() => actions.openNote(n.id)) });
       }
     }
-    for (const p of data.people)
-      items.push({
-        id: `pp-${p.id}`,
-        section: 'People',
-        label: p.name,
-        sub: `@${p.handle}`,
-        words: p.handle,
-        icon: (
-          <span className="pal-av" style={{ background: personColor(p.handle) }}>
-            {initials(p.name)}
-          </span>
-        ),
-        run: done(() => actions.openPerson(p.id)),
-      });
+    if (shows(sp, 'people'))
+      for (const p of data.people)
+        items.push({
+          id: `pp-${p.id}`,
+          section: 'People',
+          label: p.name,
+          sub: `@${p.handle}`,
+          words: p.handle,
+          icon: (
+            <span className="pal-av" style={{ background: personColor(p.handle) }}>
+              {initials(p.name)}
+            </span>
+          ),
+          run: done(() => actions.openPerson(p.id)),
+        });
     const tags = [...new Set(data.notes.flatMap(tagsOf))].sort();
     for (const t of tags) items.push({ id: `t-${t}`, section: 'Tags', label: `#${t}`, icon: <Icon.Hash className="c-quiet" />, run: done(() => actions.go({ kind: 'notes', tag: t })) });
-    if (editor)
+    if (editor && shows(sp, 'templates'))
       for (const t of templates)
         items.push({ id: `tp-${t.id}`, section: 'Templates', label: `Insert ${t.name}`, sub: t.group, words: 'template', icon: <Icon.Note className="c-quiet" />, run: done(() => insertTemplate(editor, t)) });
+    // The text you were writing as a new template, named after its note; it opens in Templates to rename or tidy.
+    if (editor && canSaveTemplates && shows(sp, 'templates') && editor.state.doc.length)
+      items.push({
+        id: 'tp-save',
+        section: 'Templates',
+        label: 'Save this text as a template',
+        words: 'template new save',
+        icon: <Icon.Template className="c-quiet" />,
+        run: done(async () => {
+          const title = editor.dom.closest('.editor-inner')?.querySelector<HTMLInputElement>('.note-title')?.value.trim();
+          const id = await saveTemplate(title || 'Untitled', editor.state.doc.toString());
+          window.dispatchEvent(new CustomEvent('jot:manage-templates', { detail: id }));
+        }),
+      });
     items.push({ id: 'c-note', section: 'Create', label: 'New note', icon: <Icon.Compose className="c-orange" />, run: done(() => actions.newNote(false)) });
-    items.push({ id: 'c-recur', section: 'Create', label: 'New regular meeting', words: 'recurring meeting 1:1 weekly', icon: <Icon.Repeat className="c-purple" />, run: done(() => actions.newNote(true)) });
+    if (meetings) items.push({ id: 'c-recur', section: 'Create', label: 'New regular meeting', words: 'recurring meeting 1:1 weekly', icon: <Icon.Repeat className="c-purple" />, run: done(() => actions.newNote(true)) });
     if (actions.capture) items.push({ id: 'x-capture', section: 'More', label: 'Quick capture', sub: 'from any app', keys: '⌃⌥J', icon: <Icon.Bolt className="c-orange" />, run: done(actions.capture) });
     items.push({ id: 'x-notify', section: 'More', label: actions.reminders.on ? 'Turn reminder notifications off' : 'Turn reminder notifications on', icon: <Icon.Bell className="c-red" />, run: done(actions.reminders.toggle) });
     items.push({ id: 'x-notify-test', section: 'More', label: 'Send a test notification', sub: 'to see how reminders look', icon: <Icon.Bell className="c-quiet" />, run: done(actions.reminders.test) });
+    items.push({ id: 'x-opening-play', section: 'More', label: 'Play the opening animation', sub: 'as Jot does when it opens', words: 'opening animation boot start launch replay', icon: <Icon.Bolt className="c-quiet" />, run: done(replayOpening) });
+    items.push({ id: 'x-opening', section: 'More', label: openingOn() ? 'Turn the opening animation off' : 'Turn the opening animation on', sub: 'when Jot opens', words: 'opening animation boot start launch', icon: <Icon.Bolt className="c-quiet" />, run: done(() => setOpening(!openingOn())) });
+    items.push({ id: 'x-focus', section: 'More', label: actions.focusTyping.on ? 'Turn focus while typing off' : 'Turn focus while typing on', sub: 'fades the sidebar and list as you write', words: 'focus fade distraction writing', icon: <Icon.Compose className="c-quiet" />, run: done(actions.focusTyping.toggle) });
     items.push({ id: 'x-side', section: 'More', label: 'Show or hide the sidebar', keys: '⌘\\', icon: <Icon.Sidebar className="c-quiet" />, run: done(actions.toggleSidebar) });
     return items;
   }, [data.notes, data.people, templates, editor]);

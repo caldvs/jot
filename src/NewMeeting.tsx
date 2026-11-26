@@ -33,7 +33,7 @@ export function NewMeeting({ data, setData, onCreate, onClose }: { data: Data; s
   const oneToOne = !!one || /^1:1\b/.test(title.trim());
   // 1:1 templates first for a 1:1, meeting ones first for a group.
   const groups = groupTemplates(templates).sort(([a], [b]) => {
-    const first = oneToOne ? '1:1s' : 'Meetings';
+    const first = oneToOne ? '1:1s' : 'Team meetings';
     return (b === first ? 1 : 0) - (a === first ? 1 : 0);
   });
 

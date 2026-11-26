@@ -3,14 +3,19 @@
  *
  *   <Jot folder>/
  *     todos.md                         every to-do, one task line each
- *     notes/Lisbon ideas.md            a one-time note
+ *     notes/Chat about requirements.md a one-time note (in Meetings)
+ *     pages/Engineering/               a folder in Notes
+ *       _collection.md                   its id, colour and "# Name" (a folder inside one has no colour: it shares it)
+ *       Git shortcuts.md                 a note in it
+ *       Interviews/                      a folder inside it, as deep as you like, each with its own _collection.md
  *     people/Maya Okafor.md            a person: @maya in to-dos and notes
  *     recurring/1-1 with Sam/          a recurring note (meeting, 1:1…)
  *       _recurring.md                    its title and the #tag its actions carry
  *       2026-11-24.md                    one entry per date ("2026-11-24 2.md" for a second one that day)
- *     attachments/                     images, linked from notes as ![](../attachments/photo.png)
+ *     attachments/                     images, linked from notes as ![](../attachments/photo.png) (../../ from pages/X/…)
  *     .jot/trash.json                  the Trash
  *     .jot/app.json                    Jot's own bits (what's been imported)
+ *     .jot/space.json                  this folder as a space: colour, icon, what it hides (its name is the folder's)
  *
  * A to-do line:  - [ ] Reply to @sam #platform ! <!-- id:ab12cd34 created:2026-11-21T08:30:00 due:2026-11-27 -->
  * With a time:  … due:2026-11-27T17:00 remind:1d   (notifies 1 day before; without remind:, 1 hour before)
@@ -18,7 +23,8 @@
  * Files are plain markdown: edit them anywhere (Obsidian, a text editor) and Jot picks the changes up.
  * Front-matter fields Jot doesn't know are kept as they are.
  */
-import { uid, type Data, type Entry, type Note, type Person, type Todo, type Trashed } from './store';
+import { flatTree } from './folders';
+import { COLLECTION_COLORS, FEATURES, SPACE_ICONS, uid, type Collection, type Data, type Entry, type Feature, type Note, type Person, type Space, type SpaceIcon, type Todo, type Trashed } from './store';
 
 export type Files = Map<string, string>;
 
@@ -184,6 +190,23 @@ export function toFiles(d: Data): Files {
 
   const noteName = namer();
   const folderName = namer();
+  // Notes' folders: a folder each, named after it, inside its parent's folder, with a _collection.md saying what it
+  // is (which also keeps an empty folder). Names are made unique among a folder's own folders.
+  const pageDir = new Map<string, { dir: string; name: (base: string) => string }>();
+  const cols = d.collections ?? [];
+  const dirNames = new Map<string, (base: string) => string>();
+  const dirIn = (parent: string) => dirNames.get(parent) ?? (dirNames.set(parent, namer()), dirNames.get(parent)!);
+  const order = flatTree([...cols].sort((a, b) => a.createdAt - b.createdAt));
+  // A folder the tree can't reach (its parents go round in a loop) is still written, at the top.
+  const reached = new Set(order.map((o) => o.c.id));
+  for (const c of cols) if (!reached.has(c.id)) order.push({ c, depth: 0 });
+  for (const { c, depth } of order) {
+    const parentDir = depth > 0 && c.parent ? pageDir.get(c.parent)?.dir : undefined;
+    const base = parentDir ?? 'pages';
+    const dir = `${base}/${dirIn(base)(fileName(c.name, 'Untitled'))}`;
+    pageDir.set(c.id, { dir, name: namer() });
+    files.set(`${dir}/_collection.md`, writeFrontMatter([['id', c.id], ['color', parentDir ? undefined : c.color], ['created', stamp(c.createdAt)]], c.meta) + `# ${c.name.trim()}\n`);
+  }
   for (const n of [...d.notes].sort((a, b) => a.createdAt - b.createdAt)) {
     const head = (extra: [string, string | string[] | undefined][]) =>
       writeFrontMatter([['id', n.id], ['created', stamp(n.createdAt)], ['updated', stamp(n.updatedAt)], ...extra], n.meta);
@@ -200,9 +223,12 @@ export function toFiles(d: Data): Files {
         );
       }
     } else {
-      const body = linksForFile(trimEnd(n.body), 1);
+      const page = !n.entries && n.collection ? pageDir.get(n.collection) : undefined;
+      // Links to pictures are relative to the note's own folder: notes/ is one down, pages/Home/House/ three.
+      const body = linksForFile(trimEnd(n.body), page ? page.dir.split('/').length : 1);
       const text = head([['tag', n.actionTag], ['people', n.people]]) + titleLine + (titleLine && body ? '\n' : '') + (body ? `${body}\n` : '');
-      files.set(`notes/${noteName(fileName(n.title, 'Untitled'))}.md`, text);
+      if (page) files.set(`${page.dir}/${page.name(fileName(n.title, 'Untitled'))}.md`, text);
+      else files.set(`notes/${noteName(fileName(n.title, 'Untitled'))}.md`, text);
     }
   }
   const personName = namer();
@@ -215,6 +241,7 @@ export function toFiles(d: Data): Files {
   }
   files.set('.jot/trash.json', `${JSON.stringify(d.trash, null, 1)}\n`);
   files.set('.jot/app.json', `${JSON.stringify({ importedFrom: d.importedFrom }, null, 1)}\n`);
+  if (d.space) files.set('.jot/space.json', `${JSON.stringify(d.space, null, 1)}\n`);
   return files;
 }
 
@@ -258,6 +285,55 @@ export function fromFiles(files: Files): Data {
       ...(fm.extra ? { meta: fm.extra } : {}),
     });
   }
+
+  // Notes' folders: pages/<folder>/, each note in it a file, and folders inside folders. A folder made by hand,
+  // without a _collection.md, still counts: named after the folder, with an id made from its path so it stays the same.
+  const collections: Collection[] = [];
+  const pageDirs = new Set<string>();
+  for (const p of files.keys()) {
+    const m = /^pages\/(.+)\/[^/]+\.md$/.exec(p);
+    if (!m) continue;
+    // The folder, and every folder it's inside (one may hold only folders).
+    const parts = m[1].split('/');
+    for (let i = 1; i <= parts.length; i++) pageDirs.add(parts.slice(0, i).join('/'));
+  }
+  const idOfDir = new Map<string, string>();
+  const colorOfDir = new Map<string, string>();
+  let tops = 0;
+  // Shallow first, so a folder's parent is known before it.
+  for (const dir of [...pageDirs].sort((a, b) => a.split('/').length - b.split('/').length || a.localeCompare(b))) {
+    const fm = readFrontMatter(files.get(`pages/${dir}/_collection.md`) ?? '', ['id', 'color', 'created']);
+    const { title } = takeHeading(fm.body);
+    const id = String(fm.fields.id || `dir-${dir}`);
+    const up = dir.includes('/') ? dir.slice(0, dir.lastIndexOf('/')) : null;
+    const own = typeof fm.fields.color === 'string' && fm.fields.color ? fm.fields.color : undefined;
+    const color = up ? (colorOfDir.get(up) ?? own ?? COLLECTION_COLORS[0]) : (own ?? COLLECTION_COLORS[tops % COLLECTION_COLORS.length]);
+    if (!up) tops++;
+    idOfDir.set(dir, id);
+    colorOfDir.set(dir, color);
+    const parent = up ? idOfDir.get(up) : undefined;
+    collections.push({ id, name: (title ?? dir.split('/').pop()!).trim(), color, createdAt: unstamp(fm.fields.created) ?? 0, ...(parent ? { parent } : {}), ...(fm.extra ? { meta: fm.extra } : {}) });
+  }
+  for (const [path, text] of files) {
+    const m = /^pages\/(.+)\/([^/]+)\.md$/.exec(path);
+    if (!m || m[2] === '_collection') continue;
+    const nfm = readFrontMatter(text, NOTE_KEYS);
+    const { title: t, rest } = takeHeading(nfm.body);
+    const created = unstamp(nfm.fields.created) ?? now;
+    notes.push({
+      id: String(nfm.fields.id || uid()),
+      title: t ?? untitled(m[2]),
+      body: linksForData(trimEnd(rest)),
+      createdAt: created,
+      updatedAt: unstamp(nfm.fields.updated) ?? created,
+      collection: idOfDir.get(m[1]),
+      ...(typeof nfm.fields.tag === 'string' && nfm.fields.tag ? { actionTag: nfm.fields.tag } : {}),
+      ...peopleField(nfm.fields.people),
+      ...(nfm.extra ? { meta: nfm.extra } : {}),
+    });
+  }
+
+  collections.sort((a, b) => a.createdAt - b.createdAt || a.name.localeCompare(b.name)); // the order they were made in
 
   // Recurring notes: one folder each. A folder made by hand, with only dated files, still counts.
   const dirs = new Set([...files.keys()].map((p) => /^recurring\/([^/]+)\//.exec(p)?.[1]).filter(Boolean) as string[]);
@@ -326,9 +402,33 @@ export function fromFiles(files: Files): Data {
   } catch {
     /* ignore */
   }
-  return { todos, notes, people, trash: Array.isArray(trash) ? trash : [], ...(importedFrom ? { importedFrom } : {}) };
+  const space = readSpace(files.get('.jot/space.json'));
+  return {
+    todos,
+    notes,
+    people,
+    trash: Array.isArray(trash) ? trash : [],
+    ...(collections.length ? { collections } : {}),
+    ...(importedFrom ? { importedFrom } : {}),
+    ...(space ? { space } : {}),
+  };
+}
+
+/** A folder's .jot/space.json, keeping only what Jot understands (a hand-edited or broken file can't break the app). */
+export function readSpace(text: string | null | undefined): Space | undefined {
+  if (!text) return undefined;
+  try {
+    const v = JSON.parse(text) as Record<string, unknown>;
+    const s: Space = {};
+    if (typeof v.color === 'string' && /^#[0-9a-f]{6}$/i.test(v.color)) s.color = v.color;
+    if (typeof v.icon === 'string' && (SPACE_ICONS as readonly string[]).includes(v.icon)) s.icon = v.icon as SpaceIcon;
+    if (Array.isArray(v.hide)) s.hide = v.hide.filter((f): f is Feature => FEATURES.some((x) => x.id === f));
+    return s;
+  } catch {
+    return undefined;
+  }
 }
 
 /** True when the folder has nothing of Jot's in it yet. */
 export const isEmptyFolder = (files: Files) =>
-  ![...files.keys()].some((p) => p === 'todos.md' || p.startsWith('notes/') || p.startsWith('recurring/') || p.startsWith('people/'));
+  ![...files.keys()].some((p) => p === 'todos.md' || p.startsWith('notes/') || p.startsWith('pages/') || p.startsWith('recurring/') || p.startsWith('people/'));

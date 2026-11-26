@@ -6,9 +6,9 @@ import { loadOwnTemplates } from './templates';
 import { syncActions } from './actions';
 import { mergeData } from './merge';
 
-/** Files Jot owns. Anything else in the folder (a README, attachments…) is never touched. */
+/** Files Jot owns (notes in Notes can be folders deep under pages/). Anything else in the folder (a README, attachments…) is never touched. */
 const isJotFile = (p: string) =>
-  p === 'todos.md' || /^(notes|people)\/[^/]+\.md$/.test(p) || /^recurring\/[^/]+\/[^/]+\.md$/.test(p) || /^\.jot\/[^/]+\.json$/.test(p);
+  p === 'todos.md' || /^(notes|people)\/[^/]+\.md$/.test(p) || /^recurring\/[^/]+\/[^/]+\.md$/.test(p) || /^pages\/(?:[^/]+\/)+[^/]+\.md$/.test(p) || /^\.jot\/[^/]+\.json$/.test(p);
 
 /** Saves this long after the last change, so typing doesn't write a file per key. */
 const SAVE_MS = 400;
@@ -132,12 +132,15 @@ export function useData(): [Data | null, Dispatch<SetStateAction<Data>>, SyncSta
     };
     window.addEventListener('blur', onBlur);
     window.addEventListener('focus', onFocus);
+    // Cloud sync changed the files (src/cloud/replica.ts on the phone).
+    window.addEventListener('jot:folder-changed', onFocus);
     window.addEventListener('beforeunload', onBlur);
     const poll = window.setInterval(() => !document.hasFocus() && void onFocus(), 60_000);
     return () => {
       window.clearInterval(poll);
       window.removeEventListener('blur', onBlur);
       window.removeEventListener('focus', onFocus);
+      window.removeEventListener('jot:folder-changed', onFocus);
       window.removeEventListener('beforeunload', onBlur);
     };
   }, [save]);

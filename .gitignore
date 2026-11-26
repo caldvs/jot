@@ -5,3 +5,8 @@ dist
 src-tauri/target
 src-tauri/gen/schemas
 dev-folder
+mockups/
+dist-phone
+dev-dropbox
+notes-personal
+notes-work
