@@ -1,8 +1,0 @@
-# Sent with the phone app by the static host (Cloudflare Pages and Netlify read this file).
-# Only the app's own scripts run, and it talks only to Dropbox; pictures come from Dropbox's links.
-/*
-  Content-Security-Policy: default-src 'self'; img-src 'self' data: blob: https://*.dropboxusercontent.com; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' https://api.dropboxapi.com https://content.dropboxapi.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
-  X-Content-Type-Options: nosniff
-  Referrer-Policy: no-referrer
-/sw.js
-  Cache-Control: no-cache

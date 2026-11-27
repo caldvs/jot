@@ -63,7 +63,8 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
   placesRef.current = PLACES;
   const [query, setQuery] = useState('');
   const searchRef = useRef<HTMLInputElement>(null);
-  const fitted = useLayout();
+  // Only Meetings and People have a list beside what's open; elsewhere the sidebar needn't make room for one.
+  const fitted = useLayout(!query && (view.kind === 'notes' || view.kind === 'people'));
   const fitRef = useRef<Fit>(fitted);
   fitRef.current = fitted;
   // The sidebar folds or unfolds with ⌘\ — unless the window is too narrow for it, when it stays folded.
@@ -319,7 +320,7 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
               {shows(sp, 'meetings') && <Row v={{ kind: 'notes' }} icon={<Icon.Meetings className="c-indigo" />} label="Meetings" count={meetingCount} />}
               {shows(sp, 'done') && <Row v={{ kind: 'done' }} icon={<Icon.Clock className="c-indigo" />} label="What I Did" />}
             </div>
-            <CollectionsNav data={data} setData={setData} current={view.kind === 'pages' && !query ? view.collection : null} onOpen={(c) => go({ kind: 'pages', collection: c })} onGone={() => go(shows(sp, 'meetings') ? { kind: 'notes' } : HOME)} rail={fitted.rail} />
+            <CollectionsNav data={data} setData={setData} current={view.kind === 'pages' && !query ? view.collection : null} onOpen={(c) => go({ kind: 'pages', collection: c })} onOpenNote={openNote} onGone={() => go(shows(sp, 'meetings') ? { kind: 'notes' } : HOME)} rail={fitted.rail} />
             {(shows(sp, 'people') || shows(sp, 'logbook') || shows(sp, 'templates')) && (
               <div className="group">
                 {shows(sp, 'people') && <Row v={{ kind: 'people' }} icon={<Icon.People className="c-purple" />} label="People" count={data.people.length} />}

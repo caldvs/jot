@@ -15,7 +15,7 @@ import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { markdown, markdownKeymap } from '@codemirror/lang-markdown';
 import { setTyping } from './actions';
 import { Compartment, EditorSelection, EditorState, Prec } from '@codemirror/state';
-import { drawSelection, EditorView, keymap, placeholder as placeholderExt } from '@codemirror/view';
+import { Decoration, drawSelection, EditorView, keymap, placeholder as placeholderExt, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from '@codemirror/view';
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { blockHandles, moveBlockKeys } from './blockDrag';
 import { linkHandling } from './linkView';
@@ -192,7 +192,48 @@ export const beenIn = (v: EditorView) => visited.has(v);
 export const imagePrefixOf = (v: EditorView) => prefixes.get(v)?.current ?? '';
 
 /** focus(at): put the cursor at that place in the text (else wherever it was). */
-export type MarkdownEditorHandle = { focus(at?: number): void };
+/** The hint on an empty line, drawn after the cursor like a placeholder; not part of the text. */
+class HintWidget extends WidgetType {
+  constructor(readonly text: string) {
+    super();
+  }
+  eq(o: HintWidget) {
+    return o.text === this.text;
+  }
+  toDOM() {
+    const s = document.createElement('span');
+    s.className = 'md-line-hint';
+    s.setAttribute('aria-hidden', 'true');
+    s.textContent = this.text;
+    return s;
+  }
+  ignoreEvent() {
+    return false;
+  }
+}
+/** Shows `text` on the empty line the cursor is on, while the editor has focus and the note isn't empty. */
+const emptyLineHint = (text: string) =>
+  ViewPlugin.fromClass(
+    class {
+      decorations: DecorationSet;
+      constructor(v: EditorView) {
+        this.decorations = this.build(v);
+      }
+      update(u: ViewUpdate) {
+        if (u.docChanged || u.selectionSet || u.focusChanged) this.decorations = this.build(u.view);
+      }
+      build(v: EditorView): DecorationSet {
+        const sel = v.state.selection.main;
+        if (!v.hasFocus || !sel.empty || v.state.doc.length === 0) return Decoration.none;
+        const line = v.state.doc.lineAt(sel.head);
+        if (line.text.trim() !== '') return Decoration.none;
+        return Decoration.set([Decoration.widget({ widget: new HintWidget(text), side: 1 }).range(line.to)]);
+      }
+    },
+    { decorations: (p) => p.decorations },
+  );
+
+export type MarkdownEditorHandle = { focus(at?: number): void; view(): EditorView | null };
 
 export const MarkdownEditor = forwardRef<
   MarkdownEditorHandle,
@@ -210,8 +251,10 @@ export const MarkdownEditor = forwardRef<
     imagePrefix?: string;
     /** A meeting's to-dos: its checklist lines that are to-dos show as them. */
     todos?: LinkedTodos;
+    /** A quiet hint on the empty line the cursor is on, once there's text ("Type / for…"). */
+    lineHint?: string;
   }
->(function MarkdownEditor({ value, onChange, placeholder, className, label, people = NOBODY, onAddPerson, imagePrefix = '', todos }, ref) {
+>(function MarkdownEditor({ value, onChange, placeholder, className, label, people = NOBODY, onAddPerson, imagePrefix = '', todos, lineHint }, ref) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const changed = useRef(onChange);
@@ -254,6 +297,7 @@ export const MarkdownEditor = forwardRef<
           // Jot draws its own cursor: Safari's (the Mac app's engine) vanishes beside hidden markdown like a heading's "## ".
           drawSelection(),
           placeholderExt(placeholder ?? ''),
+          lineHint ? emptyLineHint(lineHint) : [],
           peopleSlot.current.of(peopleFacet.of(people)),
           todosSlot.current.of(linkedFacet.of(todos ?? null)),
           autocompletion({ override: [mentionSource(adder), slashSource], icons: false, addToOptions: [slashIcon] }),
@@ -343,6 +387,7 @@ export const MarkdownEditor = forwardRef<
       if (at !== undefined && at >= 0 && at <= v.state.doc.length) v.dispatch({ selection: { anchor: at }, scrollIntoView: true });
       v.focus();
     },
+    view: () => view.current,
   }));
 
   return (

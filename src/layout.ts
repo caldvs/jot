@@ -56,20 +56,29 @@ const onResize = (f: () => void) => {
 
 export type Fit = { side: number; list: number; rail: boolean; /** Folded only because the window is too narrow. */ auto: boolean; width: number };
 
-/** What the panes actually get in a window this wide. */
-export function fit(s: Saved, width: number): Fit {
+/**
+ * What the panes actually get in a window this wide. `hasList` says whether the view on screen has a list beside the
+ * note (Meetings, People): without one (a note in Notes, whose notes are in the sidebar's tree) there's nothing to
+ * make room for, and the sidebar only folds once the note itself would get too narrow.
+ */
+export function fit(s: Saved, width: number, hasList = true): Fit {
   const R = railWidth();
   const room = width - CHROME - NOTE_MIN;
+  if (!hasList) {
+    if (s.rail) return { side: R, list: s.list, rail: true, auto: false, width };
+    if (room >= s.side) return { side: s.side, list: s.list, rail: false, auto: false, width };
+    return { side: R, list: s.list, rail: true, auto: true, width };
+  }
   if (s.rail) return { side: R, list: clamp(room - R, LIST.min, s.list), rail: true, auto: false, width };
   if (room >= s.side + s.list) return { side: s.side, list: s.list, rail: false, auto: false, width };
   if (room >= s.side + LIST.min) return { side: s.side, list: room - s.side, rail: false, auto: false, width };
   return { side: R, list: clamp(room - R, LIST.min, s.list), rail: true, auto: true, width };
 }
 
-export function useLayout(): Fit {
+export function useLayout(hasList = true): Fit {
   const s = useSyncExternalStore(layout.subscribe, layout.get);
   const width = useSyncExternalStore(onResize, () => window.innerWidth);
-  return fit(s, width);
+  return fit(s, width, hasList);
 }
 
 /** Widest the list can be dragged with the sidebar as it is. */

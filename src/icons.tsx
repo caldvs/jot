@@ -24,6 +24,13 @@ export const Note = (p: SVGProps<SVGSVGElement>) => (
     <path d="M14.5 3.5v5h5M8.5 13h7M8.5 16.5h4.5" />
   </I>
 );
+export const More = (p: SVGProps<SVGSVGElement>) => (
+  <I {...p}>
+    <circle cx="6" cy="12" r="1.4" fill="currentColor" stroke="none" />
+    <circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none" />
+    <circle cx="18" cy="12" r="1.4" fill="currentColor" stroke="none" />
+  </I>
+);
 export const Hash = (p: SVGProps<SVGSVGElement>) => (
   <I {...p}>
     <path d="M9.5 4 8 20M16 4l-1.5 16M4.5 9h16M3.5 15h16" />

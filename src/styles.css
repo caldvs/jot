@@ -1684,3 +1684,59 @@ button.state:active { transform: scale(0.88); }
 .note-path { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin: 0 0 6px; font-size: 12.5px; color: var(--faint); }
 .note-path button { border-radius: 4px; padding: 0 3px; color: inherit; }
 .note-path button:hover { color: var(--ink); background: var(--hover); }
+
+/* ---- Notes without a list (Collections.tsx, PagesView.tsx, NoteTools.tsx): notes sit in the sidebar's tree ---- */
+.tree-row .tree-acts { display: none; align-items: center; gap: 1px; margin-right: -4px; }
+.tree-row:hover .tree-acts { display: flex; }
+.tree-row:hover .nav-count { display: none; }
+.tree-act { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 5px; color: var(--quiet); }
+.tree-act:hover { background: rgb(0 0 0 / 0.07); color: var(--ink); }
+.nav.tree-note { height: 28px; font-weight: 400; font-size: 13.5px; color: var(--ink-2); }
+.nav.tree-note.on { color: var(--ink); }
+.tree-note-icon { color: var(--faint); }
+.nav.tree-note.on .tree-note-icon { color: var(--quiet); }
+
+/* Where the note lives, in its bar: the folders (press them to move it), then its name. */
+.note-where { display: flex; align-items: center; gap: 4px; min-width: 0; flex: 1; font-size: 13px; color: var(--quiet); }
+.note-where > svg { flex: none; color: var(--faint); }
+.note-where-path { display: inline-flex; align-items: center; gap: 5px; flex: none; max-width: 60%; padding: 3px 7px; margin-left: -7px; border-radius: 6px; color: inherit; white-space: nowrap; overflow: hidden; }
+.note-where-path:hover { background: var(--hover); color: var(--ink); }
+.note-where-path > span { display: contents; }
+.note-where-path svg { flex: none; color: var(--faint); }
+.note-where-path .collection-dot { width: 8px; height: 8px; }
+.note-where-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); font-weight: 500; }
+
+/* The tools at a note's foot. */
+.note-tools { align-self: center; flex: none; display: flex; align-items: center; gap: 1px; max-width: calc(100% - 32px); margin: 0 16px 14px; padding: 4px; border-radius: 12px; background: var(--glass); box-shadow: 0 0 0 0.5px var(--edge), 0 6px 20px rgb(30 40 80 / 0.08); overflow-x: auto; }
+.note-tools .fmt-style-btn { min-width: 0; background: transparent; box-shadow: none; }
+.note-tools .fmt-style-btn:hover { background: var(--hover); }
+.note-tools .fmt-style { position: static; }
+.note-tools { position: relative; overflow: visible; }
+.note-tools .fmt-menu { top: auto; bottom: calc(100% + 6px); }
+.note-tools-words { padding: 0 10px 0 8px; font-size: 12px; color: var(--quiet); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.window .note-tools { transition: opacity 0.2s; }
+.window.focusing .note-tools { opacity: 0; transition: opacity 0.8s ease; }
+
+/* A note in Notes: the title is clearly the biggest thing, and headings in the text step down from it. */
+.pages .editor-scroll { --col: 720px; }
+.pages .note-title { font-size: 30px; font-weight: 700; letter-spacing: -0.025em; }
+.pages .md-h1 { font-size: 1.4em; padding-top: 0.6em; }
+.pages .md-h2 { font-size: 1.2em; padding-top: 0.6em; }
+.pages .md-h3 { font-size: 1.05em; padding-top: 0.5em; }
+
+/* ---- A note in Notes, as in the mockup: a big title, then when + #tags + "+ Tag" on one line, an even rhythm ---- */
+.pages .editor-scroll { --col: 680px; padding-top: 36px; }
+.pages .note-title { font-size: 34px; line-height: 1.18; font-weight: 800; letter-spacing: -0.025em; }
+.pages .page-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; font-size: 13px; }
+.pages .page-meta .tag { height: 22px; }
+.add-tag { height: 22px; padding: 0 8px; border-radius: 6px; border: 1px dashed rgb(0 0 0 / 0.2); color: var(--quiet); font-size: 12.5px; }
+.add-tag:hover { border-style: solid; color: var(--ink); background: var(--hover); }
+.pages .body-sheet.page { margin-top: 26px; }
+.pages .note-body { font-size: 16px; line-height: 1.65; }
+.pages .note-body .md-h { padding-top: 26px; padding-bottom: 4px; font-weight: 700; }
+.pages .note-body .md-h.md-after-blank { padding-top: 18px; }
+.pages .note-body .md-h1 { font-size: 22px; }
+.pages .note-body .md-h2 { font-size: 18px; }
+.pages .note-body .md-h3 { font-size: 16px; }
+.pages .md-check { vertical-align: -2px; }
+.md-line-hint { color: var(--faint); pointer-events: none; }
