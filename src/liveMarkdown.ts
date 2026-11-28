@@ -387,7 +387,8 @@ function decorate(view: EditorView): Drawn {
             return;
           }
           const style = `${width[i]};text-align:${align[i]}`;
-          if (tb > ta) out.push(Decoration.mark({ class: 'md-td', attributes: { style } }).range(l.from + ta, l.from + tb));
+          // inclusive: a pill or link right at the cell's start or end ("Sign-off from @sam") stays inside the cell.
+          if (tb > ta) out.push(Decoration.mark({ class: 'md-td', attributes: { style }, inclusive: true }).range(l.from + ta, l.from + tb));
           inline(l.text.slice(ta, tb), l.from + ta, cursor, out, atomic, pairs, people);
         });
         if (l.to > l.from + prev) replace(l.from + prev, l.to);

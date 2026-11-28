@@ -58,10 +58,55 @@ export default function BoardCanvas({ scene, name, onSave, flushRef }: { scene: 
     api.current.updateScene({ elements: restoreElements(p.elements as never, null), appState: p.appState as never });
   }, [scene]);
 
+  // Excalidraw centres the drawing on the size its box has when it first draws, which in a meeting (the board under a
+  // day's notes) is before the box has its final size: the drawing landed off to one side, partly cut off. So while
+  // the box settles, and until you touch the board, centre it again on the box's real size, zooming out if it doesn't fit.
+  const box = useRef<HTMLDivElement>(null);
+  const touched = useRef(false);
+  const centre = () => {
+    const a = api.current;
+    const el = box.current;
+    if (!a || !el || touched.current) return;
+    a.refresh();
+    const drawn = a.getSceneElements();
+    if (!drawn.length) return;
+    const xs = drawn.flatMap((e) => [e.x, e.x + e.width]);
+    const ys = drawn.flatMap((e) => [e.y, e.y + e.height]);
+    const { width, height } = el.getBoundingClientRect();
+    const zoom = a.getAppState().zoom.value;
+    const tooBig = (Math.max(...xs) - Math.min(...xs)) * zoom > width * 0.9 || (Math.max(...ys) - Math.min(...ys)) * zoom > (height - 140) * 0.9;
+    a.scrollToContent(undefined, tooBig ? { fitToViewport: true, viewportZoomFactor: 0.8 } : {});
+  };
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    let frame = 0;
+    const soon = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(centre);
+    };
+    const watch = new ResizeObserver(soon);
+    watch.observe(el);
+    const stop = window.setTimeout(() => watch.disconnect(), 2000);
+    const touch = () => (touched.current = true);
+    el.addEventListener('pointerdown', touch, true);
+    el.addEventListener('wheel', touch, { capture: true, passive: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      window.clearTimeout(stop);
+      watch.disconnect();
+      el.removeEventListener('pointerdown', touch, true);
+      el.removeEventListener('wheel', touch, true);
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- once per board
+
   return (
-    <div className="board-canvas">
+    <div className="board-canvas" ref={box}>
       <Excalidraw
-        excalidrawAPI={(a) => (api.current = a)}
+        excalidrawAPI={(a) => {
+          api.current = a;
+          requestAnimationFrame(() => requestAnimationFrame(centre));
+        }}
         initialData={{ elements: initial.elements as never, appState: initial.appState as never, files: initial.files, scrollToContent: true }}
         theme="light"
         name={name}
