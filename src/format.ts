@@ -213,7 +213,9 @@ export function toFiles(d: Data): Files {
   for (const n of [...d.notes].sort((a, b) => a.createdAt - b.createdAt)) {
     const head = (extra: [string, string | string[] | undefined][]) =>
       writeFrontMatter([['id', n.id], ['created', stamp(n.createdAt)], ['updated', stamp(n.updatedAt)], ...extra], n.meta);
-    const titleLine = n.title.trim() ? `# ${n.title.trim()}\n` : '';
+    // A note read from a file Jot didn't name keeps that file (and its lack of a "# Title" line) until it's renamed.
+    const kept = n.file && n.file.title === n.title ? n.file : undefined;
+    const titleLine = n.title.trim() && kept?.heading !== false ? `# ${n.title.trim()}\n` : '';
     if (n.entries) {
       const dir = `recurring/${folderName(fileName(n.title, 'Untitled'))}`;
       files.set(`${dir}/_recurring.md`, head([['tag', n.actionTag], ['people', n.people], ['template', n.template], ['repeats', n.repeats]]) + titleLine);
@@ -230,7 +232,7 @@ export function toFiles(d: Data): Files {
       // Links to pictures are relative to the note's own folder: notes/ is one down, pages/Home/House/ three.
       const body = linksForFile(trimEnd(n.body), page ? page.dir.split('/').length : 1);
       const text = head([['tag', n.actionTag], ['people', n.people]]) + titleLine + (titleLine && body ? '\n' : '') + (body ? `${body}\n` : '');
-      if (page) files.set(`${page.dir}/${page.name(fileName(n.title, 'Untitled'))}.md`, text);
+      if (page) files.set(`${page.dir}/${page.name(kept?.name ?? fileName(n.title, 'Untitled'))}.md`, text);
       else files.set(`notes/${noteName(fileName(n.title, 'Untitled'))}.md`, text);
     }
   }
@@ -324,9 +326,13 @@ export function fromFiles(files: Files): Data {
     const nfm = readFrontMatter(text, NOTE_KEYS);
     const { title: t, rest } = takeHeading(nfm.body);
     const created = unstamp(nfm.fields.created) ?? now;
+    const title = t ?? untitled(m[2]);
+    // A file Jot wouldn't have named this way, or without a "# Title" line, keeps both until the note's renamed.
+    const own = fileName(title, 'Untitled') === m[2] && (t !== null || !title);
     notes.push({
+      ...(own ? {} : { file: { name: m[2], title, ...(t === null ? { heading: false as const } : {}) } }),
       id: String(nfm.fields.id || uid()),
-      title: t ?? untitled(m[2]),
+      title,
       body: linksForData(trimEnd(rest)),
       createdAt: created,
       updatedAt: unstamp(nfm.fields.updated) ?? created,

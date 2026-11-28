@@ -75,10 +75,14 @@ export function fit(s: Saved, width: number, hasList = true): Fit {
   return { side: R, list: clamp(room - R, LIST.min, s.list), rail: true, auto: true, width };
 }
 
-export function useLayout(hasList = true): Fit {
+/**
+ * `cap` is the list's own width. The page sizes the list with CSS from it (see `.note-list` in styles.css), the same
+ * sum `fit` does, so the list keeps up with the window as it's resized rather than following a frame behind.
+ */
+export function useLayout(hasList = true): Fit & { cap: number } {
   const s = useSyncExternalStore(layout.subscribe, layout.get);
   const width = useSyncExternalStore(onResize, () => window.innerWidth);
-  return fit(s, width, hasList);
+  return { ...fit(s, width, hasList), cap: s.list };
 }
 
 /** Widest the list can be dragged with the sidebar as it is. */

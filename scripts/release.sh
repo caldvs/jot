@@ -35,7 +35,7 @@ if [[ "${1:-}" == "--publish" ]]; then
 Jot is a light notes and todos app for macOS. Your notes are plain markdown files in \`~/Documents/Jot\`.
 
 **Install:** open the DMG, drag Jot to Applications, then follow the first-launch steps in the
-[README](https://github.com/caldvs/todos#install-on-another-mac). The build isn't notarized, so macOS asks you to approve it once.
+[README](https://github.com/caldvs/jot#install). The build isn't notarized, so macOS asks you to approve it once.
 
 Requires an Apple Silicon Mac.
 NOTES

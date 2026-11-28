@@ -281,7 +281,7 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
     <RemindersProvider value={reminders}>
       <div
         className={`window${fitted.rail ? ' rail' : ''}${tint ? ' tinted' : ''}${focus.focusing ? ' focusing' : ''}`}
-        style={{ ['--side-w' as string]: `${fitted.side}px`, ['--list-w' as string]: `${fitted.list}px`, ...(tint ? { ['--space' as string]: tint } : {}) }}
+        style={{ ['--side-w' as string]: `${fitted.side}px`, ['--list-w' as string]: `${fitted.cap}px`, ...(tint ? { ['--space' as string]: tint } : {}) }}
       >
         {/* The window's title bar, always there: macOS's buttons on the left (drawn here only in a browser), then the sidebar button. */}
         <div className="titlebar">

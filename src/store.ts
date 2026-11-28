@@ -64,6 +64,12 @@ export type Note = {
   collection?: string;
   /** Front-matter lines Jot doesn't use, kept as written. */
   meta?: string;
+  /**
+   * A note in Notes whose file Jot wouldn't have named that way (made in Obsidian, say): the file's name and the title
+   * read from it. While the title stays the same, the file keeps its name, and a file without a "# Title" line
+   * (`heading: false`) isn't given one. Renaming the note renames the file, as usual.
+   */
+  file?: { name: string; title: string; heading?: false };
 };
 /** A folder of general notes in Notes ("Engineering", "Personal"): a folder under pages/, maybe inside another one. */
 export type Collection = {

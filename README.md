@@ -1,21 +1,28 @@
 # Jot
 
-A light notes and todos app for macOS: meeting notes, 1:1s, to-dos, wins and reference notes in one place.
-It's built with React and CodeMirror and runs as a desktop app through Tauri. Notes are plain markdown files in
-`~/Documents/Jot`. See [PRODUCT.md](PRODUCT.md) for the product brief.
+A calm Mac app for to-dos, meeting notes and written notes, kept as plain markdown files you own.
 
-## Install on another Mac
+![To-dos grouped by tag](docs/screenshots/todos.png)
 
-1. Download `Jot-x.y.z.dmg` from the [Releases page](https://github.com/caldvs/todos/releases).
-   While this repo is private, you need to be signed in to GitHub with access to it.
-2. Open the DMG and drag **Jot** onto **Applications**.
-3. Open Jot. Because the build isn't notarized by Apple, macOS blocks it the first time.
-   Go to **System Settings → Privacy & Security**, scroll down to the message about Jot, and click **Open Anyway**.
-   You only need to do this once. Alternatively, run this in Terminal:
-   ```bash
-   xattr -dr com.apple.quarantine /Applications/Jot.app
-   ```
-4. Allow access to your Documents folder when asked. That's where Jot keeps its notes.
+- **To-dos**: one list. Add dates, priorities and `#tags`. The soonest come to the top and ticked ones go to the Logbook.
+- **Meetings and 1:1s**: one running page per meeting, newest first, with recurring schedules and templates.
+- **Notes**: written notes in nested folders, with `#tags`, links, pictures and tables.
+- **Today, People and What I Did** gather what's due, who you meet and what you've finished.
+- **Spaces**: separate folders for work and personal use, each with only the features it needs.
+- **Quick capture**: ⌃⌥J from anywhere, plus a menu bar icon that brings Jot back.
+
+![A recurring meeting](docs/screenshots/meetings.png)
+
+![A note](docs/screenshots/note.png)
+
+Everything lives in `~/Documents/Jot` as markdown (`todos.md`, `notes/`, `pages/`, `people/`), so it syncs with iCloud
+and opens in any editor. See [PRODUCT.md](PRODUCT.md) for the product brief.
+
+## Install
+
+1. Download `Jot-x.y.z.dmg` from [Releases](https://github.com/caldvs/jot/releases) and drag **Jot** to **Applications**.
+2. The build isn't notarized, so the first time you open it, choose **System Settings → Privacy & Security → Open
+   Anyway**. Or run `xattr -dr com.apple.quarantine /Applications/Jot.app`.
 
 Requires an Apple Silicon Mac.
 
@@ -23,26 +30,16 @@ Requires an Apple Silicon Mac.
 
 ```bash
 npm install
-npm run dev:app   # "Jot Dev" desktop window with live reload (uses ./dev-folder for data)
+npm run dev:app   # "Jot Dev" window with live reload, on ./dev-folder
 npm run dev       # the same UI in a browser at localhost:5181
-npm test          # type check + format/behaviour checks
+npm test          # type check + checks
 ```
 
-The Rust toolchain must be on your PATH (`export PATH="$HOME/.cargo/bin:$PATH"`).
-
-## Build and install from source
+Rust must be on your PATH (`export PATH="$HOME/.cargo/bin:$PATH"`). To build and install:
 
 ```bash
 npm run tauri build -- --bundles app
 ditto src-tauri/target/release/bundle/macos/Jot.app /Applications/Jot.app
 ```
 
-## Making a release
-
-```bash
-./scripts/release.sh             # builds dist-release/Jot-<version>.dmg and .zip
-./scripts/release.sh --publish   # also creates a GitHub release with them attached
-```
-
-Bump `version` in `src-tauri/tauri.conf.json` first. Skipping the "Open Anyway" step needs notarization, which
-requires a paid Apple Developer account (a Developer ID certificate plus `notarytool`).
+To release, bump `version` in `src-tauri/tauri.conf.json`, then run `./scripts/release.sh --publish`.

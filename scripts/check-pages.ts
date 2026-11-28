@@ -96,6 +96,16 @@ eq('hand-made folders inside folders', byHand.collections?.map((c) => `${c.id}<$
 const loop = toFiles({ ...nested, collections: [{ id: 'x', name: 'X', color: '#000', createdAt: 1, parent: 'y' }, { id: 'y', name: 'Y', color: '#000', createdAt: 2, parent: 'x' }], notes: [] });
 eq('folders inside each other are still written', [...loop.keys()].filter((p) => p.startsWith('pages/')).length, 2);
 
+// Files made elsewhere (Obsidian): a name that isn't the title, or no "# Title" line, is kept until the note's renamed.
+const obsidian = new Map([
+  ['pages/Career/2025-04-10.md', '---\nid: d1\ncreated: 2025-04-10T09:00:00\nupdated: 2025-04-10T09:00:00\ntags: [ebay]\n---\n# 2025-04-10 - Upgrade by UaaS\n\nShipped it.\n'],
+  ['pages/Career/Tyre pressures.md', '---\nid: d2\ncreated: 2025-04-10T09:00:00\nupdated: 2025-04-10T09:00:00\n---\nFront 33, back 30.\n'],
+]);
+const ob = fromFiles(obsidian);
+eq('a file Jot didn’t name keeps its name and has no heading added', [...toFiles(ob)].filter(([p]) => p.startsWith('pages/Career/') && !p.endsWith('_collection.md')), [...obsidian]);
+const obRenamed = toFiles({ ...ob, notes: ob.notes.map((n) => (n.id === 'd2' ? { ...n, title: 'Tyres' } : n)) });
+eq('…until it’s renamed: then it’s named after its title, with the heading', obRenamed.get('pages/Career/Tyres.md')?.split('---\n')[2], '# Tyres\n\nFront 33, back 30.\n');
+
 if (failed) {
   console.log(`\n${failed} failed`);
   process.exit(1);

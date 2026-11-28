@@ -58,7 +58,7 @@ Product brief: PRODUCT.md. Development commands: README.md.
 ## Toolchain quirks
 - `cargo` isn't on PATH by default: prefix Tauri commands with `PATH="$HOME/.cargo/bin:$PATH"`.
   (`scripts/release.sh` does this itself.)
-- The GitHub repo is **caldvs/todos** (Jot replaced the old Todos app), not caldvs/jot.
+- The GitHub repo is **caldvs/jot** (renamed from caldvs/todos; GitHub redirects the old name).
 - Light theme only; no dark mode.
 
 ## Build and install locally
@@ -77,9 +77,9 @@ The user usually runs these two commands themselves. Only rebuild the installed 
     with `ditto`). `dist-release/` is gitignored.
 - The DMG is deliberately not built with Tauri's `dmg` bundle target: that drives Finder through AppleScript, which
   is unreliable from scripts and agents.
-- `./scripts/release.sh --publish` also runs `gh release create v<version>` on caldvs/todos with both files and
+- `./scripts/release.sh --publish` also runs `gh release create v<version>` on caldvs/jot with both files and
   release notes. Publishing is outward-facing, so get the user's go-ahead first.
-- After publishing, check it: `gh release download v<version> -R caldvs/todos -p "*.dmg"` and compare
+- After publishing, check it: `gh release download v<version> -R caldvs/jot -p "*.dmg"` and compare
   `shasum -a 256` with the local DMG.
 - Not notarized: there's no Developer ID certificate, only Apple Development. Other Macs need System Settings →
   Privacy & Security → **Open Anyway** once (documented in the README). Notarizing would need a paid Apple Developer
