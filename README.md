@@ -2,13 +2,17 @@
 
 A calm Mac app for to-dos, meeting notes and written notes, kept as plain markdown files you own.
 
-![A recurring meeting](docs/screenshots/meetings.png)
+![A team sync with a scratch pad attached](docs/screenshots/meetings.png)
 
 **The best bits**
 
 - **Scratch pad and whiteboards**: press ⌃⌥N in any app, even mid-call, and a big floating pad opens to type into.
-  Save it into a meeting (today's, a 1:1, a recurring one) and it's attached to that day. Sketch on a whiteboard the
-  same way. Attachments show under the meeting's notes, and every one is also kept in Scratches and Whiteboards.
+  Save it into a meeting (today's, a 1:1, a recurring one) and it's attached to that day. Add a whiteboard to any
+  meeting or note to sketch a flow while you talk. Both show under the meeting's notes, and every one is also kept in
+  Scratches and Whiteboards.
+
+![A whiteboard attached to a design crit](docs/screenshots/whiteboard.png)
+
 - **What I Did**: everything you finished over a day, week, month or quarter: ticked to-dos, meetings with what they
   decided, and the notes you wrote. Copy it in one click to paste into a stand-up or weekly update. Any note or meeting
   copies as a tidy summary too, formatted when pasted into Teams.
