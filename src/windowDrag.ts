@@ -11,7 +11,7 @@ const TITLE_BAR_PX = 40;
 const CHROME = '.titlebar, .sidebar, .page-head, .editor-bar, .note-list-head, .note-group';
 /** Things you press to use, never to move the window. */
 const INTERACTIVE =
-  'button, input, textarea, select, a, label, [role="button"], [role="radio"], [contenteditable], .todo, .note-card, .datepicker, .toast, .filters, .suggest, .import-card, .tag, .note-image, .lightbox, .fmt-menu, .fmt-float, .blk-handle, .people-pop, .pane-divider, .tags-pop';
+  'button, input, textarea, select, a, label, [role="button"], [role="radio"], [contenteditable], .todo, .note-card, .datepicker, .toast, .filters, .suggest, .import-card, .tag, .note-image, .lightbox, .fmt-menu, .fmt-float, .blk-handle, .people-pop, .pane-divider, .tags-pop, .board-canvas';
 
 export function enableWindowDrag(t: Internals) {
   const label = t.metadata?.currentWindow?.label ?? 'main';

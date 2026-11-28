@@ -501,6 +501,139 @@ fn capture_window(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
+// ---- Scratch pad: ⌃⌥N from any app opens a big floating pad for typing during a meeting ----
+// What's typed lives only in the pad (never written to disk) until it's saved into a meeting or discarded.
+
+fn scratch_shortcut() -> Shortcut {
+    Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyN)
+}
+
+/// Was Jot the app in front when the pad opened? If not, hiding it goes back to the app you were in.
+static SCRATCH_WAS_ACTIVE: AtomicBool = AtomicBool::new(false);
+
+/// The display the pad opens on (until you move it): the one Jot's window is on (an external display, say), else
+/// the one the pointer is on.
+fn scratch_monitor(app: &AppHandle) -> Option<tauri::Monitor> {
+    let main = app.get_webview_window("main");
+    if let Some(m) = main.as_ref().filter(|w| w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(false)) {
+        if let Ok(Some(mon)) = m.current_monitor() {
+            return Some(mon);
+        }
+    }
+    let at = app.cursor_position().ok()?;
+    app.monitor_from_point(at.x, at.y).ok().flatten()
+}
+
+/// Centres the pad on that display (in points, so it lands right across displays of different scales).
+fn place_scratch(app: &AppHandle, w: &tauri::WebviewWindow) {
+    let Some(mon) = scratch_monitor(app) else { return };
+    let (Ok(size), Ok(own)) = (w.outer_size(), w.scale_factor()) else { return };
+    let ms = mon.scale_factor();
+    let (mx, my) = (mon.position().x as f64 / ms, mon.position().y as f64 / ms);
+    let (mw, mh) = (mon.size().width as f64 / ms, mon.size().height as f64 / ms);
+    let (mut ww, mut wh) = (size.width as f64 / own, size.height as f64 / own);
+    // Never bigger than the display (a laptop's own screen, say): a little smaller, so it all shows.
+    if ww > mw * 0.92 || wh > mh * 0.88 {
+        ww = ww.min(mw * 0.92);
+        wh = wh.min(mh * 0.88);
+        let _ = w.set_size(tauri::LogicalSize::new(ww, wh));
+    }
+    let x = mx + ((mw - ww) / 2.0).max(0.0);
+    let y = my + ((mh - wh) / 2.0).max(0.0);
+    let _ = w.set_position(tauri::LogicalPosition::new(x, y));
+}
+
+/// Where Jot last put the pad. If it's somewhere else when it next opens, you moved it: it stays where you put it.
+static SCRATCH_PLACED: Mutex<Option<(i32, i32)>> = Mutex::new(None);
+
+/// Should the pad go to Jot's display this time? Yes until you've moved it yourself, or if the display you moved
+/// it to isn't connected any more.
+fn scratch_follows_jot(app: &AppHandle, w: &tauri::WebviewWindow) -> bool {
+    let Ok(at) = w.outer_position() else { return true };
+    let placed = *SCRATCH_PLACED.lock().unwrap();
+    let moved = placed.is_some_and(|(x, y)| (x - at.x).abs() > 2 || (y - at.y).abs() > 2);
+    if !moved {
+        return true;
+    }
+    let size = w.outer_size().unwrap_or_default();
+    let (cx, cy) = (at.x as f64 + size.width as f64 / 2.0, at.y as f64 + size.height as f64 / 2.0);
+    !matches!(app.monitor_from_point(cx, cy), Ok(Some(_)))
+}
+
+/// The shortcut: shows the pad; pressed again while you're typing in it, hides it (the text stays).
+fn toggle_scratch(app: &AppHandle) {
+    let Some(w) = app.get_webview_window("scratch") else { return };
+    if w.is_visible().unwrap_or(false) && w.is_focused().unwrap_or(false) {
+        close_scratch(app);
+        return;
+    }
+    if !w.is_visible().unwrap_or(false) {
+        let active = app.webview_windows().values().any(|w| w.is_focused().unwrap_or(false));
+        SCRATCH_WAS_ACTIVE.store(active, Ordering::SeqCst);
+        if scratch_follows_jot(app, &w) {
+            place_scratch(app, &w);
+            *SCRATCH_PLACED.lock().unwrap() = w.outer_position().ok().map(|p| (p.x, p.y));
+        }
+    }
+    let _ = w.show();
+    let _ = w.set_focus();
+    let _ = w.emit("jot:scratch-open", ());
+}
+
+fn close_scratch(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window("scratch") {
+        let _ = w.hide();
+    }
+    #[cfg(target_os = "macos")]
+    if !SCRATCH_WAS_ACTIVE.load(Ordering::SeqCst) {
+        // Opened from another app (your meeting, say): hand the focus back to it.
+        let _ = app.hide();
+    }
+}
+
+#[tauri::command]
+fn show_scratch(app: AppHandle) {
+    toggle_scratch(&app);
+}
+
+#[tauri::command]
+fn hide_scratch(app: AppHandle) {
+    close_scratch(&app);
+}
+
+/// Saved: the pad goes, and Jot's window comes forward showing where the text went.
+#[tauri::command]
+fn scratch_saved(app: AppHandle) {
+    if let Some(w) = app.get_webview_window("scratch") {
+        let _ = w.hide();
+    }
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+    }
+}
+
+fn scratch_window(app: &AppHandle) -> tauri::Result<()> {
+    WebviewWindowBuilder::new(app, "scratch", WebviewUrl::App("index.html".into()))
+        .title("Scratch pad")
+        .inner_size(1140.0, 730.0)
+        .min_inner_size(560.0, 300.0)
+        .resizable(true)
+        .decorations(false)
+        .transparent(true)
+        .shadow(true)
+        .always_on_top(true)
+        .visible_on_all_workspaces(true)
+        .skip_taskbar(true)
+        .visible(false)
+        .theme(Some(tauri::Theme::Light))
+        .effects(EffectsBuilder::new().effect(Effect::Popover).state(EffectState::Active).radius(18.0).build())
+        .center()
+        .build()?;
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let alerts = alerts::Alerts::default();
@@ -513,6 +646,8 @@ pub fn run() {
                 .with_handler(|app, shortcut, event| {
                     if event.state() == ShortcutState::Pressed && shortcut == &capture_shortcut() {
                         open_capture(app);
+                    } else if event.state() == ShortcutState::Pressed && shortcut == &scratch_shortcut() {
+                        toggle_scratch(app);
                     }
                 })
                 .build(),
@@ -522,11 +657,15 @@ pub fn run() {
                 load_settings(dir.join("settings.json"));
             }
             capture_window(app.handle())?;
+            scratch_window(app.handle())?;
             // Reminders are shown from here, so they arrive while the window is hidden.
             alerts.start(app.handle().clone());
             // Another copy of Jot (the dev build, say) may hold the shortcut already: then this one goes without.
             if let Err(e) = app.global_shortcut().register(capture_shortcut()) {
                 log_line!("Quick capture shortcut not available: {e}");
+            }
+            if let Err(e) = app.global_shortcut().register(scratch_shortcut()) {
+                log_line!("Scratch pad shortcut not available: {e}");
             }
             Ok(())
         })
@@ -562,6 +701,9 @@ pub fn run() {
             show_capture,
             hide_capture,
             capture,
+            show_scratch,
+            hide_scratch,
+            scratch_saved,
             alerts::schedule_alerts,
             alerts::test_alert
         ])

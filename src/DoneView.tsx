@@ -9,14 +9,19 @@ import * as Icon from './icons';
 import { useOfferUndo } from './Undo';
 import { copyText } from './summary';
 import { splitOutcome } from './outcome';
+import { showBoard } from './boards';
+import { DocIcon } from './ScratchAttachments';
 import { dayKey, initials, MENTION_RE, noteTag, parseDay, personColor, personFor, plainTitle, todayKey, todoTags, type Data, type Note } from './store';
 
 type Period = { kind: 'week' | 'month' | 'quarter'; offset: number } | { kind: 'custom'; from: string; to: string };
 
+/** A scratch or whiteboard attached to a meeting day or note. */
+type Att = { kind: 'scratch' | 'board'; id: string; label: string };
+
 type Item =
-  | { kind: 'meeting'; key: string; noteId: string; title: string; outcome: string; decisions: string; people: string[] }
+  | { kind: 'meeting'; key: string; noteId: string; title: string; outcome: string; decisions: string; people: string[]; atts: Att[] }
   | { kind: 'todo'; key: string; title: string; from?: Note; at: number }
-  | { kind: 'note'; key: string; noteId: string; title: string; fresh: boolean; outcome: string; people: string[] };
+  | { kind: 'note'; key: string; noteId: string; title: string; fresh: boolean; outcome: string; people: string[]; atts: Att[] };
 
 type Day = { day: string; items: Item[] };
 
@@ -110,12 +115,18 @@ function gather(data: Data, from: string, to: string): Day[] {
     if (day < from || day > to) return;
     days.set(day, [...(days.get(day) ?? []), item]);
   };
+  // What's attached to each meeting day or note, oldest first.
+  const atts = new Map<string, Att[]>();
+  const attach = (owner: string | undefined, a: Att) => owner && atts.set(owner, [...(atts.get(owner) ?? []), a]);
+  for (const sc of [...(data.scratches ?? [])].sort((a, b) => a.createdAt - b.createdAt))
+    attach(sc.for, { kind: 'scratch', id: sc.id, label: sc.text.split('\n').find((l) => l.trim())?.trim() ?? 'Scratch' });
+  for (const b of [...(data.boards ?? [])].sort((a, b) => a.createdAt - b.createdAt)) attach(b.for, { kind: 'board', id: b.id, label: b.title || 'Whiteboard' });
   const byTag = new Map(data.notes.filter((n) => n.title.trim()).map((n) => [noteTag(n), n]));
 
   for (const n of data.notes) {
     if (n.entries) {
       for (const e of n.entries) {
-        if (!hasWriting(e.body)) continue;
+        if (!hasWriting(e.body) && !atts.has(e.id)) continue;
         const { main, outcome } = splitOutcome(withoutMarkers(e.body));
         add(e.date, {
           kind: 'meeting',
@@ -125,6 +136,7 @@ function gather(data: Data, from: string, to: string): Day[] {
           outcome: named(data, oneLine(outcome)),
           decisions: named(data, decisionsIn(main)),
           people: whoWasThere(data, n, e.people),
+          atts: atts.get(e.id) ?? [],
         });
       }
     } else if (n.title.trim() || n.body.trim()) {
@@ -137,6 +149,7 @@ function gather(data: Data, from: string, to: string): Day[] {
         fresh: created >= from,
         outcome: named(data, oneLine(splitOutcome(n.body).outcome)),
         people: n.people ?? [],
+        atts: atts.get(n.id) ?? [],
       });
     }
   }
@@ -214,15 +227,20 @@ export function DoneView({ data, openNote }: { data: Data; openNote: (id: string
 
   const copy = async () => {
     const lines = [`**${title}**`, ''];
+    const attLines = (atts: Att[]) => atts.forEach((a) => lines.push(`  - ${a.kind === 'scratch' ? 'Scratch' : 'Whiteboard'}: ${a.label}`));
     for (const d of days) {
       lines.push(`*${fmt(d.day, { weekday: 'long', day: 'numeric', month: 'short' })}*`);
       for (const it of d.items) {
         if (it.kind === 'meeting') {
           const said = it.outcome ? `: ${it.outcome}` : it.decisions ? ` (decided: ${it.decisions})` : '';
           lines.push(`- Met: ${it.title}${it.people.length ? ` (${names(it.people)})` : ''}${said}`);
+          attLines(it.atts);
         }
         else if (it.kind === 'todo') lines.push(`- Done: ${it.title}`);
-        else lines.push(`- ${it.people.length ? `Met (${names(it.people)})` : it.fresh ? 'Wrote' : 'Updated'}: ${it.title}${it.outcome ? `: ${it.outcome}` : ''}`);
+        else {
+          lines.push(`- ${it.people.length ? `Met (${names(it.people)})` : it.fresh ? 'Wrote' : 'Updated'}: ${it.title}${it.outcome ? `: ${it.outcome}` : ''}`);
+          attLines(it.atts);
+        }
       }
       lines.push('');
     }
@@ -267,6 +285,33 @@ export function DoneView({ data, openNote }: { data: Data; openNote: (id: string
                   <em>Decided</em>{it.decisions}
                 </span>
               )
+            )}
+            {it.atts.length > 0 && (
+              <span className="did-atts">
+                {it.atts.map((a) =>
+                  a.kind === 'scratch' ? (
+                    <span key={a.id} className="did-att" title="Scratch">
+                      <DocIcon size={12} />
+                      <span>{a.label}</span>
+                    </span>
+                  ) : (
+                    <span
+                      key={a.id}
+                      role="link"
+                      tabIndex={-1}
+                      className="did-att board"
+                      title="Open the whiteboard"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        showBoard(a.id);
+                      }}
+                    >
+                      <Icon.Whiteboard width={12} height={12} />
+                      <span>{a.label}</span>
+                    </span>
+                  ),
+                )}
+              </span>
             )}
           </span>
         </button>

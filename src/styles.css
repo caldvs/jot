@@ -1684,3 +1684,144 @@ button.state:active { transform: scale(0.88); }
 .note-path { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin: 0 0 6px; font-size: 12.5px; color: var(--faint); }
 .note-path button { border-radius: 4px; padding: 0 3px; color: inherit; }
 .note-path button:hover { color: var(--ink); background: var(--hover); }
+
+/* ---- Scratch pad (⌃⌥N, its own floating window): big text that shrinks to fit ---- */
+html.scratch-page, html.scratch-page body, html.scratch-page #root { height: 100%; background: transparent; overflow: hidden; }
+html.scratch-page:not(.native) body { background: #dfe4ee; padding: 24px; box-sizing: border-box; }
+.scratch { position: relative; box-sizing: border-box; height: 100%; display: flex; flex-direction: column; border-radius: 18px; background: rgb(255 255 255 / 0.8); box-shadow: inset 0 0 0 0.5px var(--edge); overflow: hidden; }
+html.scratch-page:not(.native) .scratch { background: #fff; box-shadow: 0 0 0 0.5px var(--edge), 0 24px 60px rgb(30 40 80 / 0.22); }
+.scratch-bar { flex: none; display: flex; align-items: baseline; gap: 10px; padding: 14px 22px 0; -webkit-user-select: none; user-select: none; }
+.scratch-name { font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--orange); }
+.scratch-note { font-size: 11.5px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.scratch-text { flex: 1; min-height: 0; margin: 6px 0 0; padding: 4px 26px 8px; resize: none; border: 0; outline: 0; background: none; font: inherit; font-size: 56px; font-weight: 650; line-height: 1.18; letter-spacing: -0.022em; color: var(--ink); caret-color: var(--blue); -webkit-user-select: text; user-select: text; overflow-y: auto; }
+/* The pad's text looks like a meeting's title (.note-title), only bigger. */
+.scratch-text::placeholder { color: var(--faint); }
+.scratch-foot { flex: none; display: flex; align-items: center; gap: 8px; padding: 10px 14px 14px 22px; -webkit-user-select: none; user-select: none; }
+.scratch-keys { margin-right: auto; font-size: 11.5px; color: var(--faint); }
+.scratch-keys kbd { font: inherit; font-weight: 600; color: var(--quiet); }
+.scratch-btn { height: 28px; padding: 0 14px; border-radius: 8px; font-size: 13px; font-weight: 600; color: var(--ink-2); background: rgb(0 0 0 / 0.06); cursor: pointer; }
+.scratch-btn:hover:not(:disabled) { background: rgb(0 0 0 / 0.1); }
+.scratch-btn:disabled { opacity: 0.4; cursor: default; }
+.scratch-btn.primary { color: #fff; background: var(--blue); }
+.scratch-btn.primary:hover:not(:disabled) { background: #0a6fe0; }
+.scratch-btn.danger { color: #fff; background: var(--red); }
+.scratch-save { position: absolute; inset: 0; display: flex; align-items: flex-start; justify-content: center; padding: 40px 24px 24px; background: rgb(255 255 255 / 0.55); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); animation: ctx-in 0.1s ease-out; z-index: 100; }
+.scratch-panel { width: min(460px, 100%); max-height: 100%; display: flex; flex-direction: column; border-radius: 12px; background: var(--glass); box-shadow: var(--pop-shadow); overflow: hidden; }
+.scratch-find { flex: none; height: 44px; padding: 0 16px; border: 0; border-bottom: 0.5px solid var(--hair); outline: 0; background: none; font: inherit; font-size: 15px; color: var(--ink); }
+.scratch-picks { overflow-y: auto; padding: 6px; }
+.scratch-group { padding: 10px 10px 4px; font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--faint); }
+.scratch-pick { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 38px; padding: 4px 10px; border-radius: 8px; text-align: left; color: var(--ink); cursor: pointer; }
+.scratch-pick.on { background: var(--blue); color: #fff; }
+.scratch-face { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; color: #fff; font-size: 10.5px; font-weight: 700; }
+.scratch-face.plus { background: rgb(0 0 0 / 0.07); color: var(--quiet); font-size: 15px; }
+.scratch-pick.on .scratch-face.plus { background: rgb(255 255 255 / 0.25); color: #fff; }
+.scratch-pick-title { flex: 1; min-width: 0; font-size: 13.5px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.scratch-pick-hint { flex: none; font-size: 11.5px; color: var(--faint); }
+.scratch-pick.on .scratch-pick-hint { color: rgb(255 255 255 / 0.8); }
+.scratch-empty { padding: 14px; font-size: 13px; color: var(--faint); }
+/* Where a scratch pad save just landed: a brief highlight */
+.scratch-landed { animation: scratch-landed 1.8s ease-out; border-radius: 10px; }
+@keyframes scratch-landed { 0%, 30% { box-shadow: 0 0 0 4px rgb(0 122 255 / 0.25); background: rgb(0 122 255 / 0.06); } }
+
+/* ---- Scratch pads saved into a meeting: little attachment icons under its notes ---- */
+.scratch-atts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.scratch-att { box-sizing: border-box; display: flex; align-items: center; gap: 10px; max-width: 320px; height: 48px; padding: 0 14px 0 8px; border-radius: 10px; background: #fff; box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.14), 0 1px 2px rgb(0 0 0 / 0.05); text-align: left; cursor: pointer; }
+.scratch-att:hover { box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.2), 0 2px 6px rgb(0 0 0 / 0.08); }
+.scratch-att-icon { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; background: rgb(255 149 0 / 0.13); color: #b25e00; }
+.scratch-att-text { display: grid; gap: 1px; min-width: 0; }
+.scratch-att-title { font-size: 13px; font-weight: 600; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.scratch-att-sub { font-size: 11.5px; color: var(--quiet); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.scratch-att.scratch-landed { animation: scratch-landed 1.8s ease-out; }
+.scratch-view-back { position: fixed; inset: 0; z-index: 400; display: flex; align-items: flex-start; justify-content: center; padding: 12vh 24px 24px; background: rgb(240 242 246 / 0.6); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); animation: ctx-in 0.1s ease-out; }
+.scratch-view { width: min(560px, 100%); max-height: 76vh; display: flex; flex-direction: column; border-radius: 16px; background: #fff; box-shadow: var(--pop-shadow), 0 24px 60px rgb(30 40 80 / 0.18); overflow: hidden; }
+.scratch-view-head { display: flex; align-items: baseline; gap: 10px; padding: 16px 14px 0 22px; }
+.scratch-view-when { font-size: 12px; color: var(--quiet); }
+.scratch-view-x { margin-left: auto; width: 28px; height: 28px; border-radius: 7px; font-size: 18px; line-height: 1; color: var(--quiet); cursor: pointer; }
+.scratch-view-x:hover { background: var(--hover); }
+.scratch-view-text { overflow-y: auto; padding: 10px 22px 18px; font-size: 21px; line-height: 1.5; letter-spacing: -0.003em; color: var(--ink-2); white-space: pre-wrap; -webkit-user-select: text; user-select: text; cursor: text; }
+.scratch-view-foot { display: flex; align-items: center; gap: 8px; padding: 12px 14px 14px 16px; border-top: 0.5px solid var(--hair); }
+.scratch-btn.ghost-danger { background: none; color: #d70015; }
+.scratch-btn.ghost-danger:hover { background: rgb(255 59 48 / 0.08); }
+
+/* ---- Whiteboards (WhiteboardsView.tsx, BoardCanvas.tsx): Excalidraw beside the list ---- */
+.board-row { flex-direction: column; align-items: flex-start; gap: 1px; }
+.board-row-title { width: 100%; font-size: 13.5px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.board-row-sub { width: 100%; font-size: 11.5px; color: var(--quiet); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.boards-none { padding: 8px 12px; font-size: 12.5px; line-height: 1.5; color: var(--faint); }
+.board-editor { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.board-bar { justify-content: flex-start; }
+.board-title { flex: 0 1 auto; min-width: 80px; width: 40%; padding: 3px 6px; margin-left: -6px; border: 0; border-radius: 6px; outline: 0; background: none; font: inherit; font-size: 15px; font-weight: 600; color: var(--ink); }
+.board-title:hover, .board-title:focus { background: var(--hover); }
+.board-owner { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px; border-radius: 999px; background: rgb(88 86 214 / 0.08); color: #5856d6; font-size: 12px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.board-owner:hover { background: rgb(88 86 214 / 0.14); }
+.board-canvas { position: relative; flex: 1; min-height: 0; }
+.board-loading { display: grid; place-items: center; font-size: 13px; color: var(--faint); }
+.board-att .scratch-att-icon { background: rgb(255 149 0 / 0.13); color: #b25e00; }
+
+/* The scratch pad's two sides (Scratch.tsx): Note | Whiteboard, ⌘1 / ⌘2. */
+.scratch-sides { margin-left: auto; flex: none; display: inline-flex; gap: 2px; padding: 2px; border-radius: 8px; background: rgb(0 0 0 / 0.06); align-self: center; }
+.scratch-sides button { position: relative; height: 22px; padding: 0 10px; border-radius: 6px; font-size: 12px; font-weight: 600; color: var(--quiet); cursor: pointer; }
+.scratch-sides button.on { background: #fff; color: var(--ink); box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.1), 0 1px 2px rgb(0 0 0 / 0.08); }
+.scratch-has { position: absolute; top: 3px; right: 3px; width: 5px; height: 5px; border-radius: 50%; background: var(--orange); }
+.scratch-bar { align-items: center; padding-right: 14px; }
+.scratch-board { position: relative; flex: 1; min-height: 0; display: flex; margin: 8px 10px 0; border-radius: 10px; overflow: hidden; box-shadow: inset 0 0 0 0.5px var(--edge); background: #fff; isolation: isolate; }
+.scratch-board .board-canvas { flex: 1; }
+/* Resizing the frameless pad from its edges and corners. */
+.scratch-edge { position: absolute; z-index: 20; }
+.scratch-edge.north, .scratch-edge.south { left: 14px; right: 14px; height: 6px; cursor: ns-resize; }
+.scratch-edge.north { top: 0; }
+.scratch-edge.south { bottom: 0; }
+.scratch-edge.east, .scratch-edge.west { top: 14px; bottom: 14px; width: 6px; cursor: ew-resize; }
+.scratch-edge.east { right: 0; }
+.scratch-edge.west { left: 0; }
+.scratch-edge.northeast, .scratch-edge.northwest, .scratch-edge.southeast, .scratch-edge.southwest { width: 14px; height: 14px; }
+.scratch-edge.northeast { top: 0; right: 0; cursor: nesw-resize; }
+.scratch-edge.southwest { bottom: 0; left: 0; cursor: nesw-resize; }
+.scratch-edge.northwest { top: 0; left: 0; cursor: nwse-resize; }
+.scratch-edge.southeast { bottom: 0; right: 0; cursor: nwse-resize; }
+
+/* What I Did: the scratches and whiteboards a meeting or note has, under it. */
+.did-atts { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 4px; }
+.did-att { display: inline-flex; align-items: center; gap: 5px; max-width: 260px; padding: 2px 8px 2px 6px; border-radius: 6px; background: var(--fill, rgb(0 0 0 / 0.04)); box-shadow: inset 0 0 0 0.5px var(--edge); font-size: 12px; line-height: 1.5; color: var(--ink-2); }
+.did-att > span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.did-att svg { flex: none; color: var(--quiet); }
+.did-att.board svg { color: var(--orange); }
+.did-att.board:hover { background: rgb(0 0 0 / 0.07); color: var(--ink); }
+
+
+/* Scratches: one open to write in; a row's title cut short. */
+.scratches-name { display: inline-flex; align-items: baseline; gap: 8px; font-size: 15px; font-weight: 600; color: var(--ink); }
+.scratches-name span { font-size: 12px; font-weight: 500; color: var(--quiet); }
+.scratches-text { flex: 1; min-height: 0; margin: 0; padding: 18px 28px 28px; border: 0; outline: 0; resize: none; background: none; font: inherit; font-size: 22px; font-weight: 500; line-height: 1.4; letter-spacing: -0.012em; color: var(--ink); }
+.board-row-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+/* A note in the sidebar's folder tree: quieter than a folder. */
+.tree-note .nav-icon { color: var(--faint); }
+.tree-note .nav-label { font-weight: 400; color: var(--ink-2); }
+.tree-note.on .nav-icon, .tree-note.on .nav-label { color: inherit; }
+
+/* Notes in a folder: no list beside the note (it's in the sidebar's tree); New note and New folder lead its bar. */
+.notes.pages.solo .editor { flex: 1; }
+.page-lead { display: inline-flex; align-items: center; gap: 2px; margin-left: -6px; }
+
+/* Notes in the sidebar: New note and New folder by the heading, and on a folder when the pointer's over it. */
+.group-adds { display: inline-flex; align-items: center; gap: 0; }
+.tree-row .tree-adds { display: none; flex: none; align-items: center; gap: 1px; margin-left: auto; margin-right: -4px; }
+.tree-row:hover .tree-adds { display: inline-flex; }
+.tree-row:hover .nav-count { display: none; }
+.tree-add { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 5px; color: var(--faint); }
+.tree-add:hover { color: var(--ink); background: var(--hover); }
+.tree-row.on .tree-add { color: inherit; }
+
+/* A whiteboard drawn in a note or meeting day, under its scratch chips. */
+.board-embed { flex: 1 0 100%; display: flex; flex-direction: column; border-radius: 12px; background: #fff; box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.14), 0 1px 2px rgb(0 0 0 / 0.05); overflow: hidden; }
+.board-embed.live { box-shadow: 0 0 0 1.5px rgb(255 149 0 / 0.55), 0 2px 8px rgb(0 0 0 / 0.06); }
+.board-embed-head { display: flex; align-items: center; gap: 7px; height: 34px; padding: 0 6px 0 12px; border-bottom: 0.5px solid var(--hair); font-size: 12.5px; }
+.board-embed-head > svg { flex: none; color: var(--orange); }
+.board-embed-title { min-width: 0; font-weight: 600; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.board-embed-hint { color: var(--faint); font-size: 11.5px; }
+.board-embed-head .icon-btn { margin-left: auto; color: var(--quiet); }
+.board-embed-canvas { position: relative; height: 420px; display: flex; }
+.board-embed-canvas .board-canvas { flex: 1; min-width: 0; }
+.board-embed-cover { position: absolute; inset: 0; z-index: 5; cursor: pointer; }
+.board-embed-cover:hover { background: rgb(255 149 0 / 0.025); }

@@ -136,6 +136,13 @@ export const Meetings = (p: SVGProps<SVGSVGElement>) => (
     <path d="M17 9h1.5A2.5 2.5 0 0 1 21 11.5v4a2.5 2.5 0 0 1-2.5 2.5H18v2.5l-3-2.5h-2.5" />
   </I>
 );
+/** A whiteboard: a board on a stand, with a squiggle on it. */
+export const Whiteboard = (p: SVGProps<SVGSVGElement>) => (
+  <I {...p}>
+    <rect x="3" y="4" width="18" height="12.5" rx="2.5" />
+    <path d="M7 12.5c1.5-3 3-3 4 0s2.5 3 4 0M9 20.5l3-4 3 4" />
+  </I>
+);
 /** A space's icons (Work, Home, Star; Folder is above). */
 export const Briefcase = (p: SVGProps<SVGSVGElement>) => (
   <I {...p}>

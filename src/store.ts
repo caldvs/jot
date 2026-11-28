@@ -64,6 +64,17 @@ export type Note = {
   /** Front-matter lines Jot doesn't use, kept as written. */
   meta?: string;
 };
+/**
+ * A scratch pad saved into a meeting (⌃⌥N, then ⌘S): kept apart from the notes, shown as a small attachment under
+ * them. `for` is the meeting entry's id, or a one-off note's. Saved as scratch/<meeting> <date> <time>.md.
+ */
+/** `for`: the meeting entry or note it's attached to; none for one kept only in Scratches. `updatedAt`: when it was last edited, if it has been. */
+export type Scratch = { id: string; for?: string; createdAt: number; updatedAt?: number; text: string };
+/**
+ * A whiteboard (Excalidraw): in Whiteboards, and maybe attached to a meeting day or one-off note (`for`, its id).
+ * `scene` is Excalidraw's own JSON, so the file opens on excalidraw.com too. Saved as whiteboards/<title>.excalidraw.md.
+ */
+export type Board = { id: string; title: string; for?: string; createdAt: number; updatedAt: number; scene: string };
 /** A folder of general notes in Notes ("Engineering", "Personal"): a folder under pages/, maybe inside another one. */
 export type Collection = {
   id: string;
@@ -91,6 +102,10 @@ export type Data = {
   trash: Trashed[];
   /** Notes' collections (see Collection). Missing in data from before Notes had them. */
   collections?: Collection[];
+  /** Scratch pads saved into meetings (see Scratch). Missing when there are none. */
+  scratches?: Scratch[];
+  /** Whiteboards (see Board). Missing when there are none. */
+  boards?: Board[];
   /** The old Todos folder already brought in. */
   importedFrom?: string;
   /** What this folder is as a space (Work, Personal…). Missing until you set it. */

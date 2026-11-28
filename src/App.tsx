@@ -19,13 +19,17 @@ import { Palette, type PaletteActions } from './Palette';
 import { TodayView } from './TodayView';
 import { DoneView } from './DoneView';
 import { TemplatesView } from './TemplatesView';
+import { ScratchesView, wantedScratch } from './ScratchesView';
+import { WhiteboardsView } from './WhiteboardsView';
+import { wanted } from './boards';
 import { useTemplates } from './templates';
-import { listen } from '@tauri-apps/api/event';
+import { emitTo, listen } from '@tauri-apps/api/event';
+import { saveScratch, scratchTargets, type ScratchSave } from './scratchSave';
 import { RemindersProvider, useReminders } from './useReminders';
 import './spaces.css';
 import { useFocusMode } from './focusMode';
 
-export type View = { kind: 'today' } | { kind: 'todos'; scope: TodoScope } | { kind: 'notes'; tag?: string } | { kind: 'pages'; collection: string } | { kind: 'people' } | { kind: 'templates' } | { kind: 'trash' } | { kind: 'done' };
+export type View = { kind: 'today' } | { kind: 'todos'; scope: TodoScope } | { kind: 'notes'; tag?: string } | { kind: 'pages'; collection: string } | { kind: 'people' } | { kind: 'templates' } | { kind: 'trash' } | { kind: 'done' } | { kind: 'boards' } | { kind: 'scratches' };
 
 type Invoke = (cmd: string, args?: Record<string, unknown>) => Promise<unknown>;
 /** The Mac app's bridge to Rust, or undefined in a browser. */
@@ -88,6 +92,30 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
     window.addEventListener('jot:manage-templates', onManage);
     return () => window.removeEventListener('jot:manage-templates', onManage);
   }, []);
+  // A whiteboard from anywhere (a meeting day's chip, say): Whiteboards, with it open.
+  useEffect(() => {
+    const onShow = (e: Event) => {
+      const id = (e as CustomEvent<string>).detail;
+      wanted.id = id;
+      setQuery('');
+      setView({ kind: 'boards' });
+      setTimeout(() => window.dispatchEvent(new CustomEvent('jot:open-board', { detail: id })));
+    };
+    window.addEventListener('jot:show-board', onShow);
+    return () => window.removeEventListener('jot:show-board', onShow);
+  }, []);
+  // A scratch from anywhere (one saved from the pad to Scratches only, say): Scratches, with it open.
+  useEffect(() => {
+    const onShow = (e: Event) => {
+      const id = (e as CustomEvent<string>).detail;
+      wantedScratch.id = id;
+      setQuery('');
+      setView({ kind: 'scratches' });
+      setTimeout(() => window.dispatchEvent(new CustomEvent('jot:open-scratch', { detail: id })));
+    };
+    window.addEventListener('jot:show-scratch', onShow);
+    return () => window.removeEventListener('jot:show-scratch', onShow);
+  }, []);
   // Where a note lives: its collection in Notes, else Meetings.
   const dataRef = useRef(data);
   dataRef.current = data;
@@ -134,6 +162,7 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
     },
     toggleSidebar,
     capture: tauriInvoke ? () => void tauriInvoke('show_capture') : undefined,
+    scratch: tauriInvoke ? () => void tauriInvoke('show_scratch') : undefined,
     reminders: { on: reminders.enabled, toggle: () => reminders.setEnabled(!reminders.enabled), test: reminders.test },
     focusTyping: { on: focus.on, toggle: () => focus.setOn(!focus.on) },
   };
@@ -159,6 +188,41 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
       }
     });
     return () => void off.then((f) => f());
+  }, [setData, offerUndo]);
+
+  // The scratch pad (⌃⌥N, its own window) asks where it can save, then hands over its text to save there.
+  useEffect(() => {
+    if (!tauriInvoke) return;
+    const offAsk = listen('jot:scratch-targets-request', () => void emitTo('scratch', 'jot:scratch-targets', scratchTargets(dataRef.current)));
+    const offSave = listen<ScratchSave>('jot:scratch-save', ({ payload }) => {
+      const done = saveScratch(dataRef.current, payload);
+      if (!done) return void emitTo('scratch', 'jot:scratch-saved', ['Couldn’t find that meeting — nothing saved', false]);
+      setData(() => done.data);
+      const { before, noteId, scratchId, boardId } = done;
+      offerUndo(done.said, () =>
+        setData((d) => ({
+          ...d,
+          notes: before ? d.notes.map((n) => (n.id === noteId ? before : n)) : d.notes.filter((n) => n.id !== noteId),
+          scratches: (d.scratches ?? []).filter((s) => s.id !== scratchId),
+          boards: (d.boards ?? []).filter((b) => b.id !== boardId),
+        })),
+      );
+      void emitTo('scratch', 'jot:scratch-saved', [done.said, true]);
+      // Show where it went: the meeting open, with the new attachment in view.
+      if (noteId) openRef.current(noteId);
+      else if (scratchId) window.dispatchEvent(new CustomEvent('jot:show-scratch', { detail: scratchId }));
+      else window.dispatchEvent(new CustomEvent('jot:show-board', { detail: boardId }));
+      setTimeout(() => {
+        const el = document.querySelector(scratchId ? `[data-scratch="${scratchId}"]` : `[data-board="${boardId}"]`);
+        el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        el?.classList.add('scratch-landed');
+        setTimeout(() => el?.classList.remove('scratch-landed'), 1800);
+      }, 250);
+    });
+    return () => {
+      void offAsk.then((f) => f());
+      void offSave.then((f) => f());
+    };
   }, [setData, offerUndo]);
 
   // "Comes up in" on the People page opens a note: go to where it lives first, then open it there.
@@ -318,6 +382,8 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
               <Row v={{ kind: 'todos', scope: { kind: 'all' } }} icon={<Icon.Todos className="c-blue" />} label="To-Dos" count={open.length} badge />
               {shows(sp, 'meetings') && <Row v={{ kind: 'notes' }} icon={<Icon.Meetings className="c-indigo" />} label="Meetings" count={meetingCount} />}
               {shows(sp, 'done') && <Row v={{ kind: 'done' }} icon={<Icon.Clock className="c-indigo" />} label="What I Did" />}
+              <Row v={{ kind: 'scratches' }} icon={<Icon.Note className="c-orange" />} label="Scratches" count={data.scratches?.length} />
+              <Row v={{ kind: 'boards' }} icon={<Icon.Whiteboard className="c-orange" />} label="Whiteboards" count={data.boards?.length} />
             </div>
             <CollectionsNav data={data} setData={setData} current={view.kind === 'pages' && !query ? view.collection : null} onOpen={(c) => go({ kind: 'pages', collection: c })} onGone={() => go(shows(sp, 'meetings') ? { kind: 'notes' } : HOME)} rail={fitted.rail} />
             {(shows(sp, 'people') || shows(sp, 'logbook') || shows(sp, 'templates')) && (
@@ -350,6 +416,10 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
             <TemplatesView data={data} setData={setData} />
           ) : view.kind === 'pages' ? (
             <PagesView key={view.collection} collection={view.collection} data={data} setData={setData} onOpenFolder={(c) => go({ kind: 'pages', collection: c })} />
+          ) : view.kind === 'boards' ? (
+            <WhiteboardsView data={data} setData={setData} openNote={openNote} />
+          ) : view.kind === 'scratches' ? (
+            <ScratchesView data={data} setData={setData} openNote={openNote} />
           ) : view.kind === 'done' ? (
             <DoneView data={data} openNote={openNote} />
           ) : (

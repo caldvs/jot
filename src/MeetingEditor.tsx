@@ -13,6 +13,7 @@ import { meetingDates, parseRepeats, scheduleOf, upcomingDates } from './schedul
 import { joinOutcome, splitOutcome } from './outcome';
 import { newEntry, untouched } from './noteHelpers';
 import { CopyMenu, TemplatePicker, useAddPerson } from './NoteControls';
+import { NewBoardButton, ScratchAttachments } from './ScratchAttachments';
 
 /** How many earlier entries show before "Show earlier". */
 const SHOWN = 4;
@@ -282,6 +283,7 @@ function EntryBlock({
         <header className="entry-head">
           <span className="entry-copy">
             <CopyMenu small make={(style) => entrySummary(data, note, entry, style)} />
+            <NewBoardButton small owner={entry.id} setData={setData} />
           </span>
           <button type="button" className="icon-btn sm entry-delete" title="Delete entry" onClick={onDelete}>
             <Icon.Trash width={14} height={14} />
@@ -303,6 +305,8 @@ function EntryBlock({
         {/* What came of it, in a line: What I Did shows it under this meeting. Not for one that hasn't happened
             yet, unless it already has one. (Actions go in the note's Actions box, not here.) */}
         {(entry.date <= todayKey() || outcome) && <OutcomeLine value={outcome} data={data} onAddPerson={addPersonNamed} onChange={(o) => onChange({ body: joinOutcome(main, o) })} />}
+        {/* Scratch pads saved into this meeting: small attachments, kept out of the notes until moved in. */}
+        <ScratchAttachments owner={entry.id} data={data} setData={setData} onMoveIn={(t) => onChange({ body: joinOutcome(main.trim() ? `${main.trimEnd()}\n\n${t}` : t, outcome) })} />
       </div>
     </section>
   );

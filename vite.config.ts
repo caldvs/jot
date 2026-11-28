@@ -119,4 +119,32 @@ function folderApi(): Plugin {
   };
 }
 
-export default defineConfig({ plugins: [react(), folderApi()], server: { port: 5181, strictPort: true, watch: { ignored: ['**/dev-folder/**', '**/src-tauri/**'] } } });
+/**
+ * Excalidraw's hand-drawn fonts (whiteboards), served from Jot itself at /excalidraw/fonts/… rather than from a CDN.
+ * Not Xiaolai (Chinese/Japanese, 12 MB): Excalidraw fetches that from its CDN only if such text is typed.
+ */
+function excalidrawFonts(): Plugin {
+  const from = join(__dirname, 'node_modules/@excalidraw/excalidraw/dist/prod/fonts');
+  const files = (): string[] =>
+    existsSync(from)
+      ? readdirSync(from)
+          .filter((f) => f !== 'Xiaolai')
+          .flatMap((dir) => readdirSync(join(from, dir)).map((f) => `${dir}/${f}`))
+      : [];
+  return {
+    name: 'excalidraw-fonts',
+    configureServer(server) {
+      server.middlewares.use('/excalidraw/fonts', (req, res, next) => {
+        const rel = decodeURIComponent((req.url ?? '').split('?')[0]).replace(/^\/+/, '');
+        if (!files().includes(rel)) return next();
+        res.setHeader('content-type', 'font/woff2');
+        res.end(readFileSync(join(from, rel)));
+      });
+    },
+    generateBundle() {
+      for (const rel of files()) this.emitFile({ type: 'asset', fileName: `excalidraw/fonts/${rel}`, source: readFileSync(join(from, rel)) });
+    },
+  };
+}
+
+export default defineConfig({ plugins: [react(), folderApi(), excalidrawFonts()], server: { port: 5181, strictPort: true, watch: { ignored: ['**/dev-folder/**', '**/src-tauri/**'] } } });

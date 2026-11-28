@@ -12,6 +12,9 @@
  *     recurring/1-1 with Sam/          a recurring note (meeting, 1:1…)
  *       _recurring.md                    its title and the #tag its actions carry
  *       2026-11-24.md                    one entry per date ("2026-11-24 2.md" for a second one that day)
+ *     scratch/Squad huddle 2026-11-27 10-14.md   a scratch pad saved into a meeting ("for:" its entry's or note's id)
+ *     whiteboards/Release plan.excalidraw.md     a whiteboard: "# Title", then Excalidraw's JSON in a ```json block
+ *                                                 ("for:" the meeting entry or note it's attached to, if it is)
  *     attachments/                     images, linked from notes as ![](../attachments/photo.png) (../../ from pages/X/…)
  *     .jot/trash.json                  the Trash
  *     .jot/app.json                    Jot's own bits (what's been imported)
@@ -24,7 +27,7 @@
  * Front-matter fields Jot doesn't know are kept as they are.
  */
 import { flatTree } from './folders';
-import { COLLECTION_COLORS, FEATURES, SPACE_ICONS, uid, type Collection, type Data, type Entry, type Feature, type Note, type Person, type Space, type SpaceIcon, type Todo, type Trashed } from './store';
+import { COLLECTION_COLORS, FEATURES, SPACE_ICONS, dayKey, uid, type Collection, type Data, type Entry, type Feature, type Note, type Board, type Person, type Scratch, type Space, type SpaceIcon, type Todo, type Trashed } from './store';
 
 export type Files = Map<string, string>;
 
@@ -231,6 +234,31 @@ export function toFiles(d: Data): Files {
       else files.set(`notes/${noteName(fileName(n.title, 'Untitled'))}.md`, text);
     }
   }
+  // Scratch pads: scratch/<meeting> <date> <time>.md, so they're easy to find by hand; what they belong to is "for:".
+  const owners = new Map<string, string>();
+  for (const n of d.notes) {
+    owners.set(n.id, n.title.trim() || 'Untitled');
+    for (const e of n.entries ?? []) owners.set(e.id, n.title.trim() || 'Untitled');
+  }
+  const scratchName = namer();
+  for (const s of [...(d.scratches ?? [])].sort((a, b) => a.createdAt - b.createdAt)) {
+    const at = new Date(s.createdAt);
+    const when = `${dayKey(at)} ${String(at.getHours()).padStart(2, '0')}-${String(at.getMinutes()).padStart(2, '0')}`;
+    const text = trimEnd(s.text);
+    files.set(
+      `scratch/${scratchName(fileName(`${(s.for && owners.get(s.for)) || 'Scratch'} ${when}`, 'Scratch'))}.md`,
+      writeFrontMatter([['id', s.id], ['for', s.for], ['created', stamp(s.createdAt)], ['updated', s.updatedAt ? stamp(s.updatedAt) : undefined]]) + (text ? `${text}\n` : ''),
+    );
+  }
+  // Whiteboards: whiteboards/<title>.excalidraw.md, Excalidraw's own JSON in a code block (as Obsidian's plugin keeps them).
+  const boardName = namer();
+  for (const b of [...(d.boards ?? [])].sort((x, y) => x.createdAt - y.createdAt)) {
+    files.set(
+      `whiteboards/${boardName(fileName(b.title, 'Whiteboard'))}.excalidraw.md`,
+      writeFrontMatter([['id', b.id], ['for', b.for], ['created', stamp(b.createdAt)], ['updated', stamp(b.updatedAt)]]) +
+        `# ${b.title.trim() || 'Whiteboard'}\n\n\`\`\`json\n${b.scene.trim()}\n\`\`\`\n`,
+    );
+  }
   const personName = namer();
   for (const p of [...d.people].sort((a, b) => a.createdAt - b.createdAt)) {
     const details = trimEnd(p.details ?? '');
@@ -402,6 +430,30 @@ export function fromFiles(files: Files): Data {
   } catch {
     /* ignore */
   }
+  const scratches: Scratch[] = [];
+  for (const [path, text] of files) {
+    if (!/^scratch\/[^/]+\.md$/i.test(path)) continue;
+    const fm = readFrontMatter(text, ['id', 'for', 'created', 'updated']);
+    const updated = unstamp(fm.fields.updated);
+    scratches.push({
+      id: String(fm.fields.id || uid()),
+      ...(fm.fields.for ? { for: String(fm.fields.for) } : {}),
+      createdAt: unstamp(fm.fields.created) ?? now,
+      ...(updated ? { updatedAt: updated } : {}),
+      text: trimEnd(fm.body),
+    });
+  }
+  scratches.sort((a, b) => a.createdAt - b.createdAt);
+  const boards: Board[] = [];
+  for (const [path, text] of files) {
+    if (!/^whiteboards\/[^/]+\.md$/i.test(path)) continue;
+    const fm = readFrontMatter(text, ['id', 'for', 'created', 'updated']);
+    const title = /^# (.*)$/m.exec(fm.body)?.[1].trim() ?? path.replace(/^whiteboards\/|(\.excalidraw)?\.md$/gi, '');
+    const scene = /```json\r?\n([\s\S]*?)\r?\n```/.exec(fm.body)?.[1] ?? '';
+    const createdAt = unstamp(fm.fields.created) ?? now;
+    boards.push({ id: String(fm.fields.id || uid()), title, createdAt, updatedAt: unstamp(fm.fields.updated) ?? createdAt, scene, ...(fm.fields.for ? { for: String(fm.fields.for) } : {}) });
+  }
+  boards.sort((a, b) => a.createdAt - b.createdAt);
   const space = readSpace(files.get('.jot/space.json'));
   return {
     todos,
@@ -409,6 +461,8 @@ export function fromFiles(files: Files): Data {
     people,
     trash: Array.isArray(trash) ? trash : [],
     ...(collections.length ? { collections } : {}),
+    ...(scratches.length ? { scratches } : {}),
+    ...(boards.length ? { boards } : {}),
     ...(importedFrom ? { importedFrom } : {}),
     ...(space ? { space } : {}),
   };

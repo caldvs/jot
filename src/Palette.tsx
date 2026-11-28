@@ -25,6 +25,7 @@ export type PaletteActions = {
   search: (q: string) => void;
   toggleSidebar: () => void;
   capture?: () => void;
+  scratch?: () => void;
   /** Reminder notifications: whether they're on, turning them on or off, and a test one. */
   reminders: { on: boolean; toggle: () => void; test: () => void };
   /** Focus while typing (focusMode.ts): on or off. */
@@ -67,6 +68,8 @@ export function Palette({ data, setData, onClose, actions }: { data: Data; setDa
     place('p-todos', 'To-Dos', { kind: 'todos', scope: { kind: 'all' } }, <Icon.Todos className="c-blue" />);
     place('p-log', 'Logbook', { kind: 'todos', scope: { kind: 'logbook' } }, <Icon.Logbook className="c-green" />);
     place('p-done', 'What I Did', { kind: 'done' }, <Icon.Clock className="c-indigo" />);
+    place('p-scratches', 'Scratches', { kind: 'scratches' }, <Icon.Note className="c-orange" />);
+    place('p-boards', 'Whiteboards', { kind: 'boards' }, <Icon.Whiteboard className="c-orange" />);
     place('p-notes', 'Meetings', { kind: 'notes' }, <Icon.Meetings className="c-indigo" />);
     for (const c of data.collections ?? []) place(`p-c-${c.id}`, pathLabel(data.collections ?? [], c.id), { kind: 'pages', collection: c.id }, <i className="collection-dot" style={{ background: colorOf(data.collections ?? [], c.id) }} />);
     const inNotes = new Map((data.collections ?? []).map((c) => [c.id, c]));
@@ -125,6 +128,7 @@ export function Palette({ data, setData, onClose, actions }: { data: Data; setDa
     items.push({ id: 'c-note', section: 'Create', label: 'New note', icon: <Icon.Compose className="c-orange" />, run: done(() => actions.newNote(false)) });
     if (meetings) items.push({ id: 'c-recur', section: 'Create', label: 'New regular meeting', words: 'recurring meeting 1:1 weekly', icon: <Icon.Repeat className="c-purple" />, run: done(() => actions.newNote(true)) });
     if (actions.capture) items.push({ id: 'x-capture', section: 'More', label: 'Quick capture', sub: 'from any app', keys: '⌃⌥J', icon: <Icon.Bolt className="c-orange" />, run: done(actions.capture) });
+    if (actions.scratch) items.push({ id: 'x-scratch', section: 'More', label: 'Scratch pad', sub: 'big text, save into a meeting', keys: '⌃⌥N', icon: <Icon.Note className="c-orange" />, run: done(actions.scratch) });
     items.push({ id: 'x-notify', section: 'More', label: actions.reminders.on ? 'Turn reminder notifications off' : 'Turn reminder notifications on', icon: <Icon.Bell className="c-red" />, run: done(actions.reminders.toggle) });
     items.push({ id: 'x-notify-test', section: 'More', label: 'Send a test notification', sub: 'to see how reminders look', icon: <Icon.Bell className="c-quiet" />, run: done(actions.reminders.test) });
     items.push({ id: 'x-opening-play', section: 'More', label: 'Play the opening animation', sub: 'as Jot does when it opens', words: 'opening animation boot start launch replay', icon: <Icon.Bolt className="c-quiet" />, run: done(replayOpening) });

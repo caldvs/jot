@@ -12,6 +12,7 @@ import { noteSummary } from './summary';
 import { joinOutcome, splitOutcome } from './outcome';
 import { CopyMenu, useAddPerson } from './NoteControls';
 import { OutcomeLine } from './MeetingEditor';
+import { NewBoardButton, ScratchAttachments } from './ScratchAttachments';
 import { ContextMenu, type MenuItem } from './ContextMenu';
 import { colorOf, flatTree, pathOf } from './folders';
 
@@ -39,6 +40,7 @@ export function NoteEditor({
   page,
   onOpenFolder,
   actions,
+  lead,
 }: {
   note: Note;
   data: Data;
@@ -54,6 +56,8 @@ export function NoteEditor({
   /** In Notes: open one of the folders on the path above the title. */
   onOpenFolder?: (id: string) => void;
   actions: ReactNode;
+  /** At the start of the bar: in Notes, New note and New folder (there's no list of notes beside it). */
+  lead?: ReactNode;
 }) {
   const [moveAt, setMoveAt] = useState<{ x: number; y: number } | null>(null);
   const collections = data.collections ?? [];
@@ -82,12 +86,14 @@ export function NoteEditor({
   return (
     <div className={autoFocus ? 'editor-inner single fresh' : 'editor-inner single'}>
       <div className="editor-bar">
+        {lead}
         <span className="editor-bar-gap" />
         <span className="editor-actions">
           <span className="editor-meta" title={`Edited ${ago(note.updatedAt).toLowerCase()}`}>
             {words} {words === 1 ? 'word' : 'words'}
           </span>
           <CopyMenu make={(style) => noteSummary(data, note, style)} />
+          <NewBoardButton owner={note.id} setData={setData} />
           <button
             type="button"
             className="text-btn"
@@ -180,6 +186,7 @@ export function NoteEditor({
           />
           {/* What came of it: shows under the note in What I Did, like a recurring meeting's. */}
           {!page && <OutcomeLine value={outcome} data={data} onAddPerson={addPersonNamed} onChange={(o) => onChange({ body: joinOutcome(main, o) })} />}
+          <ScratchAttachments owner={note.id} data={data} setData={setData} onMoveIn={(t) => onChange({ body: joinOutcome(main.trim() ? `${main.trimEnd()}\n\n${t}` : t, outcome) })} />
           </div>
         </section>
       </div>

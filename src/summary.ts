@@ -4,7 +4,7 @@
  */
 import { actionsIn, withoutMarkers } from './actions';
 import { IMAGE_MD } from './NoteImage';
-import { dayKey, dayLabel, MENTION_RE, noteTag, personFor, plainTitle, todoTags, type Data, type Entry, type Note, type Todo } from './store';
+import { dayKey, dayLabel, MENTION_RE, noteTag, personFor, plainTitle, todoTags, type Data, type Entry, type Note, type Scratch, type Todo } from './store';
 
 export type SummaryStyle = 'markdown' | 'plain';
 
@@ -48,12 +48,20 @@ function actionLine(d: Data, t: Todo, style: SummaryStyle) {
 /** "With Priya Nair, Tom Hughes": who was there, by name. */
 const withLine = (d: Data, handles: string[] | undefined) => (handles?.length ? `With ${handles.map((h) => personFor(d.people, h)?.name ?? `@${h}`).join(', ')}` : '');
 
-function assemble(d: Data, style: SummaryStyle, title: string, text: string, actions: Todo[], people?: string[]) {
+/** The scratch pads saved into a meeting entry or note (`owner` is its id), oldest first. */
+const scratchesFor = (d: Data, owner: string) => (d.scratches ?? []).filter((s) => s.for === owner && s.text.trim()).sort((a, b) => a.createdAt - b.createdAt);
+const clock = (t: number) => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+
+function assemble(d: Data, style: SummaryStyle, title: string, text: string, actions: Todo[], people?: string[], scratches: Scratch[] = []) {
   const out = [style === 'plain' ? title : `## ${title}`];
   const who = withLine(d, people);
   if (who) out.push(style === 'plain' ? who : `*${who}*`);
   const written = body(d, text, style);
   if (written) out.push('', written);
+  for (const s of scratches) {
+    const head = `Scratch pad · ${clock(s.createdAt)}`;
+    out.push('', style === 'plain' ? head : `### ${head}`, body(d, s.text, style));
+  }
   if (actions.length) out.push('', style === 'plain' ? 'Actions' : '### Actions', ...actions.map((t) => actionLine(d, t, style)));
   return out.join('\n');
 }
@@ -74,12 +82,12 @@ export function entrySummary(d: Data, note: Note, entry: Entry, style: SummarySt
   const actions = openActions(d, note).filter((t) => !written.has(t.id) && dayKey(new Date(t.createdAt)) >= entry.date && (!later || dayKey(new Date(t.createdAt)) < later));
   const date = new Date(`${entry.date}T12:00`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
   // A 1:1's entries don't ask who was there: it's the note's one person.
-  return assemble(d, style, `${note.title.trim() || 'Meeting'} — ${date}`, withoutMarkers(entry.body), actions, entryPeople(note, entry));
+  return assemble(d, style, `${note.title.trim() || 'Meeting'} — ${date}`, withoutMarkers(entry.body), actions, entryPeople(note, entry), scratchesFor(d, entry.id));
 }
 
 /** A one-time note, with all its open actions. */
 export function noteSummary(d: Data, note: Note, style: SummaryStyle) {
-  return assemble(d, style, note.title.trim() || 'Note', note.body.replace(/(^|\n)#[\p{L}\d/_-]+\s*$/u, ''), openActions(d, note), note.people);
+  return assemble(d, style, note.title.trim() || 'Note', note.body.replace(/(^|\n)#[\p{L}\d/_-]+\s*$/u, ''), openActions(d, note), note.people, scratchesFor(d, note.id));
 }
 
 /** Puts text on the clipboard. */
