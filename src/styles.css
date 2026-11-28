@@ -1778,9 +1778,15 @@ button:focus-visible, [role='menuitem']:focus-visible, [role='radio']:focus-visi
 .note-where-path { gap: 6px; }
 .pages .editor-bar .text-btn { font-size: 13px; font-weight: 500; color: var(--quiet); }
 .pages .editor-bar .text-btn:hover { color: var(--ink); }
-/* A wider column and slightly larger text. */
-.pages .editor-scroll { --col: 820px; }
-.pages .note-body { font-size: 17px; line-height: 1.6; }
+/* Reading size: the same 15px as meetings, a column that keeps lines a comfortable length at that size, and tables a
+   step smaller than the text around them (code is already 0.88em). */
+.pages .editor-scroll { --col: 660px; }
+.pages .note-title { font-size: 28px; }
+.pages .note-body { font-size: 15px; line-height: 1.6; }
+.pages .note-body .md-h1 { font-size: 20px; }
+.pages .note-body .md-h2 { font-size: 17px; }
+.pages .note-body .md-h3 { font-size: 15px; }
+.pages .note-body .cm-line.md-tr { font-size: 14px; }
 /* Find in the note: the field takes the tools bar's place. */
 .note-find { display: flex; align-items: center; gap: 6px; padding: 0 4px 0 8px; color: var(--quiet); }
 .note-find input { width: 220px; height: 28px; font-size: 14px; color: var(--ink); }
