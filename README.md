@@ -2,20 +2,33 @@
 
 A calm Mac app for to-dos, meeting notes and written notes, kept as plain markdown files you own.
 
-![To-dos grouped by tag](docs/screenshots/todos.png)
+![A recurring meeting](docs/screenshots/meetings.png)
+
+**The best bits**
+
+- **Scratch pad and whiteboards**: press ⌃⌥N in any app, even mid-call, and a big floating pad opens to type into.
+  Save it into a meeting (today's, a 1:1, a recurring one) and it's attached to that day. Sketch on a whiteboard the
+  same way. Attachments show under the meeting's notes, and every one is also kept in Scratches and Whiteboards.
+- **What I Did**: everything you finished over a day, week, month or quarter: ticked to-dos, meetings with what they
+  decided, and the notes you wrote. Copy it in one click to paste into a stand-up or weekly update. Any note or meeting
+  copies as a tidy summary too, formatted when pasted into Teams.
+
+![What I Did this week](docs/screenshots/done.png)
+
+**And the rest**
 
 - **To-dos**: one list. Add dates, priorities and `#tags`. The soonest come to the top and ticked ones go to the Logbook.
 - **Meetings and 1:1s**: one running page per meeting, newest first, with recurring schedules and templates.
 - **Notes**: written notes in nested folders, with `#tags`, links, pictures and tables.
-- **Today, People and What I Did** gather what's due, who you meet and what you've finished.
+- **Today and People** gather what's due today and who you meet.
 - **Spaces**: separate folders for work and personal use, each with only the features it needs.
 - **Quick capture**: ⌃⌥J from anywhere, plus a menu bar icon that brings Jot back.
 
-![A recurring meeting](docs/screenshots/meetings.png)
+![To-dos grouped by tag](docs/screenshots/todos.png)
 
 ![A note](docs/screenshots/note.png)
 
-Everything lives in `~/Documents/Jot` as markdown (`todos.md`, `notes/`, `pages/`, `people/`), so it syncs with iCloud
+Everything lives in `~/Documents/Jot` as markdown (`todos.md`, `notes/`, `pages/`, `people/`, `scratch/`, `whiteboards/`), so it syncs with iCloud
 and opens in any editor. See [PRODUCT.md](PRODUCT.md) for the product brief.
 
 ## Install
