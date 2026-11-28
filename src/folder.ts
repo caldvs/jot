@@ -1,5 +1,3 @@
-import { cloudFolder } from './cloud/phone';
-import { tidied } from './cloud/conflicts';
 
 /** Where Jot's files live: the Rust side in the Mac app, the dev server in a browser (npm run dev). */
 export type Folder = {
@@ -67,9 +65,8 @@ const viaDevServer: Folder = {
   copyIn: (fromRoot, files) => post('/__jot/copy-in', { fromRoot, files }),
 };
 
-/** null in a plain built page with no server behind it: Jot then keeps data in local storage. */
 /**
- * The phone app (vite.phone.config.ts) keeps a copy of a space from Dropbox instead: see src/cloud/phone.ts.
- * On the Mac, Dropbox's conflicted copies and the Shortcut's inbox are tidied away as the folder's read (src/cloud/conflicts.ts).
+ * null in a plain built page with no server behind it: Jot then keeps data in local storage. Jot is local only:
+ * the folder is on this computer, and nothing syncs it anywhere.
  */
-export const folder: Folder | null = tauri ? tidied(viaTauri(tauri)) : import.meta.env.VITE_JOT_CLOUD ? cloudFolder() : import.meta.env.DEV ? tidied(viaDevServer) : null;
+export const folder: Folder | null = tauri ? viaTauri(tauri) : import.meta.env.DEV ? viaDevServer : null;

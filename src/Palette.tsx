@@ -2,7 +2,7 @@
  * ⌘K: jump to anything and do things without the mouse. Type to find a note, meeting, person or tag;
  * or start something: a note, an entry in a meeting, a to-do, a template in the note you're in.
  */
-import { colorOf, pathLabel } from './folders';
+import { pathLabel } from './folders';
 import { openingOn, replayOpening, setOpening } from './opening';
 import { useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { createPortal } from 'react-dom';
@@ -71,7 +71,7 @@ export function Palette({ data, setData, onClose, actions }: { data: Data; setDa
     place('p-scratches', 'Scratches', { kind: 'scratches' }, <Icon.Note className="c-orange" />);
     place('p-boards', 'Whiteboards', { kind: 'boards' }, <Icon.Whiteboard className="c-orange" />);
     place('p-notes', 'Meetings', { kind: 'notes' }, <Icon.Meetings className="c-indigo" />);
-    for (const c of data.collections ?? []) place(`p-c-${c.id}`, pathLabel(data.collections ?? [], c.id), { kind: 'pages', collection: c.id }, <i className="collection-dot" style={{ background: colorOf(data.collections ?? [], c.id) }} />);
+    for (const c of data.collections ?? []) place(`p-c-${c.id}`, pathLabel(data.collections ?? [], c.id), { kind: 'pages', collection: c.id }, <Icon.Folder width={15} height={15} className="tree-folder" />);
     const inNotes = new Map((data.collections ?? []).map((c) => [c.id, c]));
     place('p-people', 'People', { kind: 'people' }, <Icon.People className="c-purple" />);
     place('p-tpl', 'Templates', { kind: 'templates' }, <Icon.Template className="c-quiet" />);

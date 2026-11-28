@@ -100,6 +100,27 @@ export function slashSource(ctx: CompletionContext) {
   return { from, filter: false, options };
 }
 
+/**
+ * The note tools bar's blocks (a table, a picture): on the cursor's line if it's empty, else on a new line after it,
+ * just as picking it from "/" would.
+ */
+export function insertBlock(view: EditorView, id: 'table' | 'picture') {
+  const b = BLOCKS.find((x) => x.id === id)!;
+  const line = view.state.doc.lineAt(view.state.selection.main.head);
+  let at = line.from;
+  if (line.text.trim()) {
+    view.dispatch({ changes: { from: line.to, insert: '\n' } });
+    at = line.to + 1;
+  }
+  if (id === 'picture') {
+    view.dispatch({ selection: { anchor: at } });
+    view.focus();
+    return pickPictures(view, at, at);
+  }
+  view.dispatch({ changes: { from: at, to: view.state.doc.lineAt(at).to, insert: b.insert }, selection: { anchor: at + (b.caret ?? b.insert.length) }, scrollIntoView: true });
+  view.focus();
+}
+
 /** Takes the typed "/…" away, then asks for pictures to put there. */
 function pickPictures(view: EditorView, from: number, to: number) {
   view.dispatch({ changes: { from, to }, selection: { anchor: from } });

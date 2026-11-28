@@ -1,9 +1,11 @@
 /**
- * Notes' folders in the sidebar, as a tree (mockups/folders.html): a top-level folder has a coloured dot, the folders
- * inside it a folder shape in that colour, and ▸ opens one in place. The count is every note inside, all the way down.
- * + makes a top-level folder; right-click one to make a folder inside, rename it (and recolour a top-level one),
- * move it to the top, or delete it. Drag a note or a folder onto a folder to move it there; hold it over a closed
- * folder and it opens. An open folder shows the notes in it too, by name, after its folders: click one to open it. Making or editing one is a small sheet: a name, and for a top-level one a colour.
+ * Notes in the sidebar, as a tree (mockups/folders.html): every folder is a folder shape in its top folder's colour,
+ * and ▸ opens one in place, showing its folders and then its notes, A–Z. There's no list of notes beside the open
+ * one: this is it. The count on a closed folder is every note inside, all the way down.
+ * + makes a top-level folder; hovering a folder offers a new note in it and its menu; right-click one to make a folder
+ * inside, rename it (and recolour a top-level one), move it to the top, or delete it. Drag a note or a folder onto a
+ * folder to move it there; hold it over a closed folder and it opens. Making or editing one is a small sheet: a name,
+ * and for a top-level one a colour.
  */
 import { useEffect, useLayoutEffect, useRef, useState, type Dispatch, type DragEvent, type SetStateAction } from 'react';
 import { createPortal } from 'react-dom';
@@ -11,7 +13,7 @@ import * as Icon from './icons';
 import { ContextMenu } from './ContextMenu';
 import { useOfferUndo } from './Undo';
 import { COLLECTION_COLORS, restore, trashNote, uid, type Collection, type Data } from './store';
-import { moveNote, newNoteWanted } from './PagesView';
+import { moveNote } from './PagesView';
 import { canNest, childrenOf, colorOf, noteCount, pathOf, within } from './folders';
 
 type Sheet = { at: { x: number; y: number }; editing?: Collection; moving?: string; inside?: string };
@@ -47,6 +49,7 @@ export function CollectionsNav({
   setData,
   current,
   onOpen,
+  onOpenNote,
   onGone,
   rail,
 }: {
@@ -55,6 +58,8 @@ export function CollectionsNav({
   /** The folder on screen, if any. */
   current: string | null;
   onOpen: (id: string) => void;
+  /** Open one of the notes in the tree. */
+  onOpenNote: (id: string) => void;
   /** The folder on screen was deleted: go somewhere that still exists. */
   onGone: () => void;
   rail: boolean;
@@ -67,13 +72,19 @@ export function CollectionsNav({
   const hoverOpen = useRef<{ id: string; timer: number } | null>(null);
   const addBtn = useRef<HTMLButtonElement>(null);
   const offerUndo = useOfferUndo();
-  /** The note open in the folder on screen (PagesView says), to mark it in the tree. */
+  // The note open beside the tree (PagesView says), to mark it.
   const [shown, setShown] = useState<string | null>(null);
   useEffect(() => {
     const on = (e: Event) => setShown((e as CustomEvent<string | null>).detail);
     window.addEventListener('jot:page-shown', on);
     return () => window.removeEventListener('jot:page-shown', on);
   }, []);
+  // A new note in this folder: show the folder, then start one there.
+  const newNoteIn = (id: string) => {
+    if (current !== id) onOpen(id);
+    setOpen(id, true);
+    setTimeout(() => window.dispatchEvent(new CustomEvent('jot:new-note', { detail: false })));
+  };
 
   const setOpen = (id: string, on: boolean) =>
     setOpenSet((s) => {
@@ -84,9 +95,9 @@ export function CollectionsNav({
       localStorage.setItem(OPEN, JSON.stringify([...next]));
       return next;
     });
-  // The folder on screen is always visible, open to show what's in it: it and the folders it's inside open.
+  // The folder on screen is always visible: the folders it's inside open.
   useEffect(() => {
-    if (current) for (const c of pathOf(collections, current)) setOpen(c.id, true);
+    if (current) for (const c of pathOf(collections, current).slice(0, -1)) setOpen(c.id, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [current, collections.length]);
 
@@ -140,18 +151,6 @@ export function CollectionsNav({
     );
   };
 
-  /** A new note in a folder, open to write in. */
-  const newNote = (id: string) => {
-    if (current === id) return void window.dispatchEvent(new CustomEvent('jot:new-note'));
-    newNoteWanted.in = id;
-    onOpen(id);
-  };
-  const newFolder = (inside: string | undefined, at: { x: number; y: number }) => setSheet({ at, ...(inside ? { inside } : {}) });
-  const beside = (el: Element) => {
-    const r = el.getBoundingClientRect();
-    return { x: r.right + 8, y: r.top };
-  };
-
   // Dropping a note or a folder onto a folder.
   const dragKind = (e: DragEvent) => (e.dataTransfer.types.includes(NOTE_DRAG) ? 'note' : e.dataTransfer.types.includes(FOLDER_DRAG) ? 'folder' : null);
   const over = (e: DragEvent, c: Collection) => {
@@ -182,21 +181,39 @@ export function CollectionsNav({
     }
   };
 
+  const noteRow = (id: string, title: string, depth: number) => (
+    <button
+      key={id}
+      type="button"
+      className={`nav tree-row tree-note${shown === id ? ' on' : ''}`}
+      style={{ paddingLeft: 8 + depth * 16 }}
+      draggable
+      onDragStart={(e) => {
+        e.dataTransfer.setData(NOTE_DRAG, id);
+        e.dataTransfer.effectAllowed = 'move';
+      }}
+      onClick={() => onOpenNote(id)}
+    >
+      <span className="tree-twisty none" />
+      <span className="nav-icon">
+        <Icon.Note width={15} height={15} className="tree-note-icon" />
+      </span>
+      <span className="nav-label">{title.trim() || 'New note'}</span>
+    </button>
+  );
+
   const row = (c: Collection, depth: number) => {
     const kids = childrenOf(collections, c.id);
     const notes = rail
       ? []
-      : data.notes
-          .filter((n) => n.collection === c.id && !n.entries)
-          .sort((a, b) => (!a.title.trim() ? 1 : 0) - (!b.title.trim() ? 1 : 0) || a.title.localeCompare(b.title, undefined, { sensitivity: 'base', numeric: true }));
+      : data.notes.filter((n) => n.collection === c.id && !n.entries).sort((a, b) => (a.title.trim() || 'New note').localeCompare(b.title.trim() || 'New note', undefined, { sensitivity: 'base' }));
     const isOpen = open.has(c.id) && !rail;
     const count = noteCount(data, c.id);
-    const color = colorOf(collections, c.id);
     return (
       <div key={c.id} className="tree-node">
         <button
           type="button"
-          className={`nav tree-row${current === c.id ? ' on' : ''}${dropOn === c.id ? ' drop' : ''}`}
+          className={`nav tree-row${current === c.id && !shown ? ' on' : ''}${dropOn === c.id ? ' drop' : ''}`}
           style={depth ? { paddingLeft: 8 + depth * 16 } : undefined}
           title={rail ? `${c.name} · ${count}` : undefined}
           draggable
@@ -208,7 +225,14 @@ export function CollectionsNav({
           onDragLeave={() => dropOn === c.id && setDropOn(null)}
           onDragEnd={endDrag}
           onDrop={(e) => drop(e, c)}
-          onClick={() => onOpen(c.id)}
+          onClick={() => {
+            // A folder opens in place as it opens on screen; pressing the one on screen again closes it.
+            if (current === c.id) setOpen(c.id, !isOpen);
+            else {
+              onOpen(c.id);
+              setOpen(c.id, true);
+            }
+          }}
           onContextMenu={(e) => {
             e.preventDefault();
             setMenu({ at: { x: e.clientX, y: e.clientY }, c });
@@ -227,85 +251,64 @@ export function CollectionsNav({
               <Icon.ChevronRight width={11} height={11} />
             </span>
           )}
-          <span className="nav-icon">{depth ? <Icon.Folder width={16} height={16} style={{ color }} className="tree-folder" /> : <i className="collection-dot" style={{ background: color }} />}</span>
+          <span className="nav-icon">
+            <Icon.Folder width={16} height={16} className="tree-folder" />
+          </span>
           <span className="nav-label">{c.name}</span>
-          {count > 0 && <span className="nav-count">{count}</span>}
+          {count > 0 && !isOpen && <span className="nav-count">{count}</span>}
           {!rail && (
-            <span className="tree-adds">
+            <span className="tree-acts">
               <span
+                className="tree-act"
                 role="button"
-                className="tree-add"
+                aria-label={`New note in ${c.name}`}
                 title={`New note in ${c.name}`}
                 onClick={(e) => {
                   e.stopPropagation();
-                  newNote(c.id);
+                  newNoteIn(c.id);
                 }}
               >
-                <Icon.Compose width={13} height={13} />
+                <Icon.Plus width={12} height={12} />
               </span>
               <span
+                className="tree-act"
                 role="button"
-                className="tree-add"
-                title={`New folder in ${c.name}`}
+                aria-label={`More for ${c.name}`}
+                title="More"
                 onClick={(e) => {
                   e.stopPropagation();
-                  newFolder(c.id, beside(e.currentTarget));
+                  const r = e.currentTarget.getBoundingClientRect();
+                  setMenu({ at: { x: r.left, y: r.bottom + 4 }, c });
                 }}
               >
-                <Icon.Folder width={13} height={13} />
+                <Icon.More width={13} height={13} />
               </span>
             </span>
           )}
         </button>
         {isOpen && kids.map((k) => row(k, depth + 1))}
-        {isOpen &&
-          notes.map((n) => (
-            <button
-              key={n.id}
-              type="button"
-              className={`nav tree-row tree-note${current === c.id && shown === n.id ? ' on' : ''}`}
-              style={{ paddingLeft: 8 + (depth + 1) * 16 }}
-              title={n.title.trim() || 'New note'}
-              draggable
-              onDragStart={(e) => {
-                e.dataTransfer.setData(NOTE_DRAG, n.id);
-                e.dataTransfer.effectAllowed = 'move';
-              }}
-              onClick={() => window.dispatchEvent(new CustomEvent('jot:goto-page', { detail: { collection: c.id, id: n.id } }))}
-            >
-              <span className="tree-twisty none" />
-              <span className="nav-icon">
-                <Icon.Note width={14} height={14} />
-              </span>
-              <span className="nav-label">{n.title.trim() || 'New note'}</span>
-            </button>
-          ))}
+        {isOpen && notes.map((n) => noteRow(n.id, n.title, depth + 1))}
       </div>
     );
   };
 
   const tops = childrenOf(collections, undefined);
-  /** Where the header's New note goes: the folder on screen, else the first one. */
-  const notesHome = collections.find((c) => c.id === current) ?? tops[0];
   return (
     <div className="group collections">
       <div className="group-label with-add">
         <span>Notes</span>
-        <span className="group-adds">
-          {!rail && (
-            <button
-              type="button"
-              className="icon-btn sm"
-              title={notesHome ? `New note in ${notesHome.name}` : 'New note (make a folder for it first)'}
-              onClick={(e) => (notesHome ? newNote(notesHome.id) : newFolder(undefined, beside(e.currentTarget)))}
-            >
-              <Icon.Compose width={13} height={13} />
-            </button>
-          )}
-          <button ref={addBtn} type="button" className="icon-btn sm" title="New folder" onClick={(e) => newFolder(undefined, beside(e.currentTarget))}>
-            <Icon.Folder width={13} height={13} />
-          </button>
-        </span>
+        <button
+          ref={addBtn}
+          type="button"
+          className="icon-btn sm"
+          title="New folder"
+          onClick={(e) => {
+            const r = e.currentTarget.getBoundingClientRect();
+            setSheet({ at: { x: r.right + 8, y: r.top } });
+          }}
+        >
+          <Icon.Plus width={13} height={13} />
+        </button>
       </div>
       <div className="tree">{tops.map((c) => row(c, 0))}</div>
       {!collections.length && !rail && (
@@ -321,6 +324,7 @@ export function CollectionsNav({
           at={menu.at}
           onClose={() => setMenu(null)}
           items={[
+            { label: 'New note', run: () => newNoteIn(menu.c.id) },
             { label: 'New folder inside', run: () => setSheet({ at: menu.at, inside: menu.c.id }) },
             { kind: 'sep' },
             { label: menu.c.parent ? 'Rename…' : 'Rename or recolour…', run: () => setSheet({ at: menu.at, editing: menu.c }) },
@@ -363,7 +367,8 @@ function CollectionSheet({
   onClose: () => void;
 }) {
   const [name, setName] = useState(editing?.name ?? '');
-  const [color, setColor] = useState(editing?.color ?? COLLECTION_COLORS[taken % COLLECTION_COLORS.length]);
+  // Folders all look the same now; the colour is kept in the file only so older folders round-trip unchanged.
+  const color = editing?.color ?? COLLECTION_COLORS[taken % COLLECTION_COLORS.length];
   const box = useRef<HTMLFormElement>(null);
   const [pos, setPos] = useState(at);
   useLayoutEffect(() => {
@@ -390,13 +395,6 @@ function CollectionSheet({
         {editing ? 'Folder' : inside ? `New folder in ${inside.name}` : 'New folder'}
       </label>
       <input id="collection-name" autoFocus onFocus={(e) => e.currentTarget.select()} value={name} placeholder={inside ? 'Name, like Interviews' : 'Name, like Engineering'} onChange={(e) => setName(e.target.value)} />
-      {!inside && (
-        <div className="collection-swatches" role="radiogroup" aria-label="Colour">
-          {COLLECTION_COLORS.map((c) => (
-            <button key={c} type="button" role="radio" aria-checked={c === color} className={c === color ? 'on' : ''} style={{ background: c }} onClick={() => setColor(c)} />
-          ))}
-        </div>
-      )}
       <div className="collection-sheet-btns">
         <button type="button" className="btn secondary" onClick={onClose}>
           Cancel

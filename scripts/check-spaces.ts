@@ -19,7 +19,7 @@ eq('kept in .jot/space.json', fromFiles(toFiles(personal)).space, personal.space
 eq('junk is dropped', readSpace('{"name":"X","color":"red","icon":"rocket","hide":["people","nonsense"],"extra":1}'), { hide: ['people'] });
 eq('broken file ignored', readSpace('{not json'), undefined);
 eq('shows what is not hidden', [shows(personal.space, 'logbook'), shows(personal.space, 'people'), shows(undefined, 'meetings')], [true, false, true]);
-eq('a space is named after its folder', [spaceLook(undefined, '/Users/me/Documents/Jot Work').name, spaceLook(personal.space, '/Users/me/Dropbox/notes-personal').name], ['Jot Work', 'notes-personal']);
+eq('a space is named after its folder', [spaceLook(undefined, '/Users/me/Documents/Jot Work').name, spaceLook(personal.space, '/Users/me/Documents/notes-personal').name], ['Jot Work', 'notes-personal']);
 eq('an old name in the file is ignored', readSpace('{"name":"dev-folder","icon":"home"}'), { icon: 'home' });
 const reiconed = { ...personal, space: { ...personal.space, icon: 'star' as const } };
 const recoloured = { ...personal, space: { ...personal.space, color: '#34a853' } };

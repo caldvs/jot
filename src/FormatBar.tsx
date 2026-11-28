@@ -1,7 +1,7 @@
 /**
  * The bar over selected text: style, bold, italic, underline, strike, highlight, lists, link, #tag, @mention.
- * It only writes markdown (formatting.ts). There's no row of icons above a note: type / on a line for blocks and
- * pictures, and templates are in that menu and the palette.
+ * It only writes markdown (formatting.ts). A note in Notes also has a bar of the same tools at its foot (NoteTools.tsx);
+ * / on a line still has every block, and templates.
  */
 import type { EditorView } from '@codemirror/view';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -18,7 +18,7 @@ const numeral = (n: string, y: number) => (
     {n}
   </text>
 );
-const I = {
+export const I = {
   bullets: (
     <>
       {dot(4, 5)}
@@ -65,7 +65,7 @@ const I = {
   caret: <path d="M2 3.5l3 3 3-3" />,
 };
 
-function Btn({ title, on, onPress, children }: { title: string; on?: boolean; onPress: () => void; children: ReactNode }) {
+export function Btn({ title, on, onPress, children }: { title: string; on?: boolean; onPress: () => void; children: ReactNode }) {
   return (
     <button
       type="button"
@@ -81,15 +81,15 @@ function Btn({ title, on, onPress, children }: { title: string; on?: boolean; on
     </button>
   );
 }
-const Svg = ({ children }: { children: ReactNode }) => (
+export const Svg = ({ children }: { children: ReactNode }) => (
   <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
     {children}
   </svg>
 );
-const Sep = () => <span className="fmt-sep" />;
+export const Sep = () => <span className="fmt-sep" />;
 
 /** "Body ▾": the line's style, with a menu to change it. */
-function StyleMenu({ view, current }: { view: () => EditorView | null; current: BlockStyle }) {
+export function StyleMenu({ view, current }: { view: () => EditorView | null; current: BlockStyle }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLSpanElement>(null);
   useEffect(() => {
@@ -134,14 +134,14 @@ function StyleMenu({ view, current }: { view: () => EditorView | null; current: 
   );
 }
 
-const MARK_BUTTONS: { mark: Mark; title: string; glyph: ReactNode }[] = [
+export const MARK_BUTTONS: { mark: Mark; title: string; glyph: ReactNode }[] = [
   { mark: 'bold', title: 'Bold (⌘B)', glyph: <b>B</b> },
   { mark: 'italic', title: 'Italic (⌘I)', glyph: <i>I</i> },
   { mark: 'underline', title: 'Underline (⌘U)', glyph: <u>U</u> },
   { mark: 'strike', title: 'Strikethrough (⇧⌘X)', glyph: <s>S</s> },
   { mark: 'highlight', title: 'Highlight (⇧⌘H)', glyph: <Svg>{I.highlight}</Svg> },
 ];
-const LIST_BUTTONS: { kind: ListKind; title: string; icon: ReactNode }[] = [
+export const LIST_BUTTONS: { kind: ListKind; title: string; icon: ReactNode }[] = [
   { kind: 'bullet', title: 'Bulleted list (⇧⌘8)', icon: I.bullets },
   { kind: 'number', title: 'Numbered list (⇧⌘7)', icon: I.numbers },
   { kind: 'task', title: 'Checklist (⇧⌘9)', icon: I.task },

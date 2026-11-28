@@ -5,6 +5,7 @@
   --ink-2: #3a3a3c;
   --quiet: #6e6e73;
   --faint: #a1a1a6;
+  --hint: #76767b; /* placeholder and hint text you read: 4.5:1 on white */
   --hair: rgb(0 0 0 / 0.08);
   --fill: rgb(0 0 0 / 0.045);
   --hover: rgb(0 0 0 / 0.045);
@@ -367,7 +368,7 @@ html.native body {
 
 .editor-actions { display: flex; align-items: center; gap: 4px; }
 .text-btn { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px; border-radius: 8px; font-size: 12.5px; font-weight: 600; color: var(--quiet); }
-.text-btn:hover { background: var(--hover); color: var(--purple-ink); }
+.text-btn:hover { background: var(--hover); color: var(--ink); }
 .btn { display: inline-flex; align-items: center; gap: 5px; }
 .btn.secondary { background: var(--fill); color: var(--ink); }
 .btn.secondary:hover { background: var(--hair); }
@@ -409,7 +410,7 @@ html.native body {
   border: 0.5px solid rgb(255 255 255 / 0.9);
   box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.1), 0 14px 36px rgb(30 40 80 / 0.2);
   font-size: 13.5px;
-  animation: toast-in 0.2s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+  animation: toast-in 0.24s cubic-bezier(0.16, 1, 0.3, 1);
 }
 @keyframes toast-in { from { opacity: 0; transform: translate(-50%, 12px) scale(0.97); } }
 .toast-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-right: 8px; font-weight: 500; }
@@ -1659,7 +1660,7 @@ button.state:active { transform: scale(0.88); }
 .tree-twisty.open { transform: rotate(90deg); }
 .tree-twisty.none { visibility: hidden; }
 .tree-twisty svg { stroke-width: 2.4; }
-.tree-folder { fill: currentColor; fill-opacity: 0.16; }
+.tree-folder { color: var(--quiet); fill: currentColor; fill-opacity: 0.12; flex: none; }
 .nav.tree-row.drop { background: rgb(0 122 255 / 0.12); box-shadow: inset 0 0 0 1.5px var(--blue); }
 .collection-sheet input + .collection-sheet-btns { margin-top: 14px; }
 /* The list's head: the path back up, then this folder. */
@@ -1795,23 +1796,8 @@ html.scratch-page:not(.native) .scratch { background: #fff; box-shadow: 0 0 0 0.
 .scratches-text { flex: 1; min-height: 0; margin: 0; padding: 18px 28px 28px; border: 0; outline: 0; resize: none; background: none; font: inherit; font-size: 22px; font-weight: 500; line-height: 1.4; letter-spacing: -0.012em; color: var(--ink); }
 .board-row-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
-/* A note in the sidebar's folder tree: quieter than a folder. */
-.tree-note .nav-icon { color: var(--faint); }
-.tree-note .nav-label { font-weight: 400; color: var(--ink-2); }
-.tree-note.on .nav-icon, .tree-note.on .nav-label { color: inherit; }
 
-/* Notes in a folder: no list beside the note (it's in the sidebar's tree); New note and New folder lead its bar. */
-.notes.pages.solo .editor { flex: 1; }
-.page-lead { display: inline-flex; align-items: center; gap: 2px; margin-left: -6px; }
 
-/* Notes in the sidebar: New note and New folder by the heading, and on a folder when the pointer's over it. */
-.group-adds { display: inline-flex; align-items: center; gap: 0; }
-.tree-row .tree-adds { display: none; flex: none; align-items: center; gap: 1px; margin-left: auto; margin-right: -4px; }
-.tree-row:hover .tree-adds { display: inline-flex; }
-.tree-row:hover .nav-count { display: none; }
-.tree-add { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 5px; color: var(--faint); }
-.tree-add:hover { color: var(--ink); background: var(--hover); }
-.tree-row.on .tree-add { color: inherit; }
 
 /* A whiteboard drawn in a note or meeting day, under its scratch chips. */
 .board-embed { flex: 1 0 100%; display: flex; flex-direction: column; border-radius: 12px; background: #fff; box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.14), 0 1px 2px rgb(0 0 0 / 0.05); overflow: hidden; }
@@ -1825,3 +1811,74 @@ html.scratch-page:not(.native) .scratch { background: #fff; box-shadow: 0 0 0 0.
 .board-embed-canvas .board-canvas { flex: 1; min-width: 0; }
 .board-embed-cover { position: absolute; inset: 0; z-index: 5; cursor: pointer; }
 .board-embed-cover:hover { background: rgb(255 149 0 / 0.025); }
+
+/* ---- Notes without a list (Collections.tsx, PagesView.tsx, NoteTools.tsx): notes sit in the sidebar's tree ---- */
+.tree-row .tree-acts { display: none; align-items: center; gap: 1px; margin-right: -4px; }
+.tree-row:hover .tree-acts { display: flex; }
+.tree-row:hover .nav-count { display: none; }
+.tree-act { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 5px; color: var(--quiet); }
+.tree-act:hover { background: rgb(0 0 0 / 0.07); color: var(--ink); }
+.nav.tree-note { height: 28px; font-weight: 400; font-size: 13.5px; color: var(--ink-2); }
+.nav.tree-note.on { color: var(--ink); }
+.tree-note-icon { color: var(--faint); }
+.nav.tree-note.on .tree-note-icon { color: var(--quiet); }
+
+/* Where the note lives, in its bar: the folders (press them to move it), then its name. */
+.note-where { display: flex; align-items: center; gap: 4px; min-width: 0; flex: 1; font-size: 13px; color: var(--quiet); }
+.note-where > svg { flex: none; color: var(--faint); }
+.note-where-path { display: inline-flex; align-items: center; gap: 5px; flex: none; max-width: 60%; padding: 3px 7px; margin-left: -7px; border-radius: 6px; color: inherit; white-space: nowrap; overflow: hidden; }
+.note-where-path:hover { background: var(--hover); color: var(--ink); }
+.note-where-path > span { display: contents; }
+.note-where-path svg { flex: none; color: var(--faint); }
+.note-where-path .collection-dot { width: 8px; height: 8px; }
+.note-where-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); font-weight: 500; }
+
+/* The tools at a note's foot. */
+.note-tools { align-self: center; flex: none; display: flex; align-items: center; gap: 1px; max-width: calc(100% - 32px); margin: 0 16px 14px; padding: 4px; border-radius: 12px; background: var(--glass); box-shadow: 0 0 0 0.5px var(--edge), 0 6px 20px rgb(30 40 80 / 0.08); overflow-x: auto; }
+.note-tools .fmt-style-btn { min-width: 0; background: transparent; box-shadow: none; }
+.note-tools .fmt-style-btn:hover { background: var(--hover); }
+.note-tools .fmt-style { position: static; }
+.note-tools { position: relative; overflow: visible; }
+.note-tools .fmt-menu { top: auto; bottom: calc(100% + 6px); }
+.note-tools-words { padding: 0 10px 0 8px; font-size: 12px; color: var(--quiet); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.window .note-tools { transition: opacity 0.2s; }
+.window.focusing .note-tools { opacity: 0; transition: opacity 0.8s ease; }
+
+/* A note in Notes: the title is clearly the biggest thing, and headings in the text step down from it. */
+.pages .editor-scroll { --col: 720px; }
+.pages .note-title { font-size: 30px; font-weight: 700; letter-spacing: -0.025em; }
+.pages .md-h1 { font-size: 1.4em; padding-top: 0.6em; }
+.pages .md-h2 { font-size: 1.2em; padding-top: 0.6em; }
+.pages .md-h3 { font-size: 1.05em; padding-top: 0.5em; }
+
+/* ---- A note in Notes, as in the mockup: a big title, then when + #tags + "+ Tag" on one line, an even rhythm ---- */
+.pages .editor-scroll { --col: 680px; padding-top: 36px; }
+.pages .note-title { font-size: 34px; line-height: 1.18; font-weight: 800; letter-spacing: -0.025em; }
+.pages .page-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; font-size: 13px; }
+.pages .page-meta .tag { height: 22px; }
+.add-tag { height: 22px; padding: 0 8px; border-radius: 6px; border: 1px dashed rgb(0 0 0 / 0.2); color: var(--quiet); font-size: 12.5px; }
+.add-tag:hover { border-style: solid; color: var(--ink); background: var(--hover); }
+.pages .body-sheet.page { margin-top: 26px; }
+.pages .note-body { font-size: 16px; line-height: 1.65; }
+.pages .note-body .md-h { padding-top: 26px; padding-bottom: 4px; font-weight: 700; }
+.pages .note-body .md-h.md-after-blank { padding-top: 18px; }
+.pages .note-body .md-h1 { font-size: 22px; }
+.pages .note-body .md-h2 { font-size: 18px; }
+.pages .note-body .md-h3 { font-size: 16px; }
+.pages .md-check { vertical-align: -2px; }
+.md-line-hint { color: var(--faint); pointer-events: none; }
+
+/* One quiet answer to the pointer for every control in the notes chrome: hover lightens, a press steps in. */
+.nav, .tree-act, .icon-btn, .text-btn, .fmt-btn, .add-tag, .note-where-path { transition: background 0.12s ease, color 0.12s ease, transform 0.08s ease; }
+.tree-act:active, .icon-btn:active, .text-btn:active, .fmt-btn:active, .add-tag:active, .note-where-path:active { transform: scale(0.94); }
+.nav:active { background: rgb(0 0 0 / 0.08); }
+@media (prefers-reduced-motion: reduce) {
+  .nav, .tree-act, .icon-btn, .text-btn, .fmt-btn, .add-tag, .note-where-path { transition: none; }
+  .tree-act:active, .icon-btn:active, .text-btn:active, .fmt-btn:active, .add-tag:active, .note-where-path:active { transform: none; }
+}
+
+/* Text that tells you what to type has to be readable: placeholders and the empty-line hint in a note. */
+.pages .note-title::placeholder, .pages .md-editor .cm-placeholder, .md-line-hint { color: var(--hint); }
+/* Keyboard focus draws in the app's blue, not the browser's default ring. */
+button:focus-visible, [role='menuitem']:focus-visible, [role='radio']:focus-visible { outline: 2px solid rgb(0 122 255 / 0.6); outline-offset: 1px; }
+.nav:focus-visible { outline-offset: -2px; }

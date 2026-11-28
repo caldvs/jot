@@ -14,7 +14,9 @@ import { CopyMenu, useAddPerson } from './NoteControls';
 import { OutcomeLine } from './MeetingEditor';
 import { NewBoardButton, ScratchAttachments } from './ScratchAttachments';
 import { ContextMenu, type MenuItem } from './ContextMenu';
-import { colorOf, flatTree, pathOf } from './folders';
+import { flatTree, pathOf } from './folders';
+import { NoteTools } from './NoteTools';
+import { typeTrigger } from './formatting';
 
 /** The day a note was written, in the parts a recurring note's entries show: Wed, 25, Nov (the year when it isn't this one). */
 export const writtenOn = (t: number) => {
@@ -40,7 +42,6 @@ export function NoteEditor({
   page,
   onOpenFolder,
   actions,
-  lead,
 }: {
   note: Note;
   data: Data;
@@ -56,8 +57,6 @@ export function NoteEditor({
   /** In Notes: open one of the folders on the path above the title. */
   onOpenFolder?: (id: string) => void;
   actions: ReactNode;
-  /** At the start of the bar: in Notes, New note and New folder (there's no list of notes beside it). */
-  lead?: ReactNode;
 }) {
   const [moveAt, setMoveAt] = useState<{ x: number; y: number } | null>(null);
   const collections = data.collections ?? [];
@@ -69,7 +68,7 @@ export function NoteEditor({
       .filter(({ c }) => c.id !== note.collection)
       .map(({ c, depth }) => ({
         label: `${'\u2003'.repeat(depth)}${c.name}`,
-        icon: depth ? <Icon.Folder width={14} height={14} style={{ color: colorOf(collections, c.id) }} /> : <i className="collection-dot" style={{ background: c.color }} />,
+        icon: <Icon.Folder width={14} height={14} className="tree-folder" />,
         run: () => onMove(c.id),
       })),
     ...(collections.length ? [{ kind: 'sep' as const }] : []),
@@ -86,25 +85,54 @@ export function NoteEditor({
   return (
     <div className={autoFocus ? 'editor-inner single fresh' : 'editor-inner single'}>
       <div className="editor-bar">
-        {lead}
-        <span className="editor-bar-gap" />
-        <span className="editor-actions">
-          <span className="editor-meta" title={`Edited ${ago(note.updatedAt).toLowerCase()}`}>
-            {words} {words === 1 ? 'word' : 'words'}
+        {page ? (
+          // Where it lives: its folders, then its name. Pressing the folders moves it somewhere else.
+          <span className="note-where">
+            <button
+              type="button"
+              className="note-where-path"
+              title="Move to another folder, or to Meetings"
+              aria-haspopup="menu"
+              onClick={(e) => {
+                const r = e.currentTarget.getBoundingClientRect();
+                setMoveAt({ x: r.left, y: r.bottom + 4 });
+              }}
+            >
+              <Icon.Folder width={14} height={14} className="tree-folder" />
+              {pathOf(collections, note.collection).map((c, i) => (
+                <span key={c.id} style={{ display: 'contents' }}>
+                  {i > 0 && <Icon.ChevronRight width={10} height={10} />}
+                  <span>{c.name}</span>
+                </span>
+              ))}
+            </button>
+            <Icon.ChevronRight width={10} height={10} />
+            <span className="note-where-name">{note.title.trim() || 'New note'}</span>
           </span>
+        ) : (
+          <span className="editor-bar-gap" />
+        )}
+        <span className="editor-actions">
+          {!page && (
+            <span className="editor-meta" title={`Edited ${ago(note.updatedAt).toLowerCase()}`}>
+              {words} {words === 1 ? 'word' : 'words'}
+            </span>
+          )}
           <CopyMenu make={(style) => noteSummary(data, note, style)} />
           <NewBoardButton owner={note.id} setData={setData} />
-          <button
-            type="button"
-            className="text-btn"
-            title={page ? 'Move to another folder, or to Meetings' : 'Move to a folder in Notes'}
-            onClick={(e) => {
-              const r = e.currentTarget.getBoundingClientRect();
-              setMoveAt({ x: r.left, y: r.bottom + 4 });
-            }}
-          >
-            <Icon.Folder width={14} height={14} /> Move
-          </button>
+          {!page && (
+            <button
+              type="button"
+              className="text-btn"
+              title="Move to a folder in Notes"
+              onClick={(e) => {
+                const r = e.currentTarget.getBoundingClientRect();
+                setMoveAt({ x: r.left, y: r.bottom + 4 });
+              }}
+            >
+              <Icon.Folder width={14} height={14} /> Move
+            </button>
+          )}
           {!page && onMakeRecurring && (
             <button type="button" className="text-btn" title="Turn into a recurring note: this text becomes its first entry" onClick={onMakeRecurring}>
               <Icon.Repeat width={14} height={14} /> Make recurring
@@ -116,18 +144,6 @@ export function NoteEditor({
         </span>
       </div>
       <div className="editor-scroll">
-        {page && pathOf(collections, note.collection).length > 1 && (
-          <nav className="note-path" aria-label="Folder">
-            {pathOf(collections, note.collection).map((c, i, all) => (
-              <span key={c.id} style={{ display: 'contents' }}>
-                <button type="button" onClick={() => onOpenFolder?.(c.id)}>
-                  {c.name}
-                </button>
-                {i < all.length - 1 && <Icon.ChevronRight width={10} height={10} />}
-              </span>
-            ))}
-          </nav>
-        )}
         <input
           className="note-title"
           value={note.title}
@@ -142,11 +158,32 @@ export function NoteEditor({
           }}
         />
         {page && (
-          <div className="page-meta" title={written.full}>
-            Edited {ago(note.updatedAt).toLowerCase()} · Written {written.day} {written.month}
+          // When it was written, then its #tags as chips, and + Tag to add one (typed at the end of the text).
+          <div className="page-meta">
+            <span title={written.full}>
+              Edited {ago(note.updatedAt).toLowerCase()} · Written {written.day} {written.month}
+            </span>
+            {tags.map((t) => (
+              <span key={t} className="tag" style={tagStyle(t)}>
+                #{t}
+              </span>
+            ))}
+            <button
+              type="button"
+              className="add-tag"
+              title="Add a #tag"
+              onClick={() => {
+                const v = body.current?.view();
+                if (!v) return;
+                v.dispatch({ selection: { anchor: v.state.doc.length }, scrollIntoView: true });
+                typeTrigger(v, '#');
+              }}
+            >
+              + Tag
+            </button>
           </div>
         )}
-        {tags.length > 0 && (
+        {!page && tags.length > 0 && (
           <div className="tags">
             {tags.map((t) => (
               <span key={t} className="tag" style={tagStyle(t)}>
@@ -179,6 +216,7 @@ export function NoteEditor({
             label="Note"
             value={main}
             placeholder="Start writing… @ to mention someone"
+            lineHint={page ? 'Type / for to-dos, headings, tables and more' : undefined}
             onChange={(b) => onChange({ body: joinOutcome(b, outcome) })}
             imagePrefix={note.title}
             people={data.people}
@@ -190,6 +228,7 @@ export function NoteEditor({
           </div>
         </section>
       </div>
+      {page && <NoteTools view={() => body.current?.view() ?? null} words={words} />}
       {moveAt && <ContextMenu at={moveAt} items={moveItems} onClose={() => setMoveAt(null)} />}
     </div>
   );

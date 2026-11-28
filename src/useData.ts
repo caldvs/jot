@@ -132,15 +132,12 @@ export function useData(): [Data | null, Dispatch<SetStateAction<Data>>, SyncSta
     };
     window.addEventListener('blur', onBlur);
     window.addEventListener('focus', onFocus);
-    // Cloud sync changed the files (src/cloud/replica.ts on the phone).
-    window.addEventListener('jot:folder-changed', onFocus);
     window.addEventListener('beforeunload', onBlur);
     const poll = window.setInterval(() => !document.hasFocus() && void onFocus(), 60_000);
     return () => {
       window.clearInterval(poll);
       window.removeEventListener('blur', onBlur);
       window.removeEventListener('focus', onFocus);
-      window.removeEventListener('jot:folder-changed', onFocus);
       window.removeEventListener('beforeunload', onBlur);
     };
   }, [save]);

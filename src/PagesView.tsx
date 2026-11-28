@@ -1,11 +1,10 @@
 /**
- * Notes: one folder's general notes (Engineering, Personal…), as opposed to Meetings. The folder's notes are in the
- * sidebar's tree (Collections.tsx); this is just the open one: a title and the text, no day, people or outcome, with
- * New note and New folder at the start of its bar. See mockups/folders.html.
+ * Notes: one folder's general notes (Engineering, Personal…), as opposed to Meetings. Just the note: a title and the
+ * text, no day, people or outcome. The folder's notes are listed in the sidebar's tree, under the folder
+ * (Collections.tsx), so there's no list beside it. Opening a folder shows its latest note.
  */
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
-import { askNewFolder } from './Collections';
-import { pathOf } from './folders';
+import { childrenOf, pathOf } from './folders';
 import { useOfferUndo } from './Undo';
 import * as Icon from './icons';
 import { restore, trashNote, uid, type Data, type Note } from './store';
@@ -20,21 +19,20 @@ export function moveNote(setData: Dispatch<SetStateAction<Data>>, id: string, co
   setTimeout(() => window.dispatchEvent(new CustomEvent('jot:goto-page', { detail: { collection, id } })));
 }
 
-/** A folder to start a new note in when it opens (the sidebar's New note, for a folder not on screen yet). */
-export const newNoteWanted = { in: null as string | null };
-
 export function PagesView({ collection, data, setData, onOpenFolder }: Props) {
   const cols = data.collections ?? [];
   const home = cols.find((c) => c.id === collection);
   const path = pathOf(cols, collection);
+  const folders = childrenOf(cols, collection);
   const all = data.notes.filter((n) => n.collection === collection && !n.entries).sort((a, b) => b.updatedAt - a.updatedAt);
-  const [openId, setOpenId] = useState<string | null>(all[0]?.id ?? null);
+  const pages = all;
+  const [openId, setOpenId] = useState<string | null>(pages[0]?.id ?? null);
   const [fresh, setFresh] = useState<string | null>(null);
-  const open = all.find((n) => n.id === openId) ?? null;
+  const open = pages.find((n) => n.id === openId) ?? null;
   // The sidebar's tree marks the note that's open.
   useEffect(() => {
-    window.dispatchEvent(new CustomEvent('jot:page-shown', { detail: openId }));
-  }, [openId]);
+    window.dispatchEvent(new CustomEvent('jot:page-shown', { detail: open?.id ?? null }));
+  }, [open?.id]);
   useEffect(() => () => void window.dispatchEvent(new CustomEvent('jot:page-shown', { detail: null })), []);
 
   useEffect(() => {
@@ -42,15 +40,8 @@ export function PagesView({ collection, data, setData, onOpenFolder }: Props) {
     window.addEventListener('jot:open-note', onOpen);
     return () => window.removeEventListener('jot:open-note', onOpen);
   }, []);
-  // The palette's New note starts a note in this collection; so does the sidebar's.
+  // The palette's New note starts a note in this collection.
   const createRef = useRef<() => void>(() => {});
-  useEffect(() => {
-    if (newNoteWanted.in === collection) {
-      newNoteWanted.in = null;
-      createRef.current();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as the folder opens
-  }, []);
   useEffect(() => {
     const onNew = () => createRef.current();
     window.addEventListener('jot:new-note', onNew);
@@ -92,7 +83,7 @@ export function PagesView({ collection, data, setData, onOpenFolder }: Props) {
     const gone = open;
     if (!gone) return;
     setData((d) => trashNote(d, gone.id));
-    setOpenId(all.find((n) => n.id !== gone.id)?.id ?? null);
+    setOpenId(pages.find((n) => n.id !== gone.id)?.id ?? null);
     offerUndo(`Moved “${gone.title || 'Untitled'}” to Trash`, () => {
       setData((d) => restore(d, gone.id));
       setOpenId(gone.id);
@@ -100,19 +91,9 @@ export function PagesView({ collection, data, setData, onOpenFolder }: Props) {
   };
 
   if (!home) return <div className="editor-empty">This folder has gone.</div>;
-  const lead = (
-    <span className="page-lead">
-      <button type="button" className="icon-btn" title="New note" onClick={create}>
-        <Icon.Compose />
-      </button>
-      <button type="button" className="icon-btn" title={`New folder in ${home.name}`} onClick={() => askNewFolder(collection)}>
-        <Icon.Folder />
-      </button>
-    </span>
-  );
-
+  // No list beside the note: the notes are in the sidebar's tree (Collections.tsx).
   return (
-    <div className="notes pages solo">
+    <div className="notes pages">
       <div className="editor">
         {open ? (
           <NoteEditor
@@ -127,12 +108,11 @@ export function PagesView({ collection, data, setData, onOpenFolder }: Props) {
             onMove={(to) => moveNote(setData, open.id, to)}
             onOpenFolder={onOpenFolder}
             actions={null}
-            lead={lead}
           />
         ) : (
           <div className="editor-empty">
             <Icon.Note className="c-orange" width={40} height={40} />
-            <p>{all.length ? 'Pick a note in the sidebar, or start a new one.' : `No notes in ${home.name} yet.`}</p>
+            <p>{folders.length ? `Pick a note in ${home.name}, or start a new one.` : `No notes in ${home.name} yet.`}</p>
             <div className="editor-empty-actions">
               <button type="button" className="btn" onClick={create}>
                 New Note
