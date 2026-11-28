@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
+import { inNotes } from './folders';
 import { flushSync } from 'react-dom';
 import * as Icon from './icons';
 import { NotesView } from './NotesView';
@@ -123,7 +124,7 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
   const placeOf = (id: string): View => {
     const d = dataRef.current;
     const c = d.notes.find((n) => n.id === id)?.collection;
-    return c && (d.collections ?? []).some((x) => x.id === c) ? { kind: 'pages', collection: c } : { kind: 'notes' };
+    return c && inNotes(d.collections ?? [], c) ? { kind: 'pages', collection: c } : { kind: 'notes' };
   };
   const openNote = (id: string) => {
     setQuery('');
@@ -324,8 +325,7 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
 
 
   const templateCount = useTemplates().length;
-  const inNotes = new Set((data.collections ?? []).map((c) => c.id));
-  const meetingCount = data.notes.filter((n) => !(n.collection && inNotes.has(n.collection))).length;
+  const meetingCount = data.notes.filter((n) => !inNotes(data.collections ?? [], n.collection)).length;
   const Row = ({ v, icon, label, count, badge }: { v: View; icon: ReactNode; label: string; count?: number; badge?: boolean }) => {
     const key = PLACES.findIndex((p) => JSON.stringify(p) === JSON.stringify(v)) + 1;
     const tip = `${label}${fitted.rail && count ? ` · ${count}` : ''}${key ? `  ⌘${key}` : ''}`;
@@ -345,7 +345,7 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
     <RemindersProvider value={reminders}>
       <div
         className={`window${fitted.rail ? ' rail' : ''}${tint ? ' tinted' : ''}${focus.focusing ? ' focusing' : ''}`}
-        style={{ ['--side-w' as string]: `${fitted.side}px`, ['--list-w' as string]: `${fitted.list}px`, ...(tint ? { ['--space' as string]: tint } : {}) }}
+        style={{ ['--side-w' as string]: `${fitted.side}px`, ['--list-w' as string]: `${fitted.cap}px`, ...(tint ? { ['--space' as string]: tint } : {}) }}
       >
         {/* The window's title bar, always there: macOS's buttons on the left (drawn here only in a browser), then the sidebar button. */}
         <div className="titlebar">
@@ -363,6 +363,12 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
           >
             <Icon.Sidebar width={17} height={17} />
           </button>
+          {/* The dev build says so, so it's never mistaken for the installed Jot. */}
+          {import.meta.env.DEV && (
+            <span className="dev-badge" title="Jot Dev: built from source with npm run dev:app">
+              DEV
+            </span>
+          )}
         </div>
         <aside className="sidebar">
           <label className={`search${query ? ' has-query' : ''}`} title={fitted.rail ? 'Search  ⌘F' : undefined}>
@@ -374,6 +380,7 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={(e) => e.key === 'Escape' && setQuery('')}
             />
+            {!query && <kbd className="search-key">⌘F</kbd>}
           </label>
 
           <nav className="nav-scroll">
@@ -382,22 +389,23 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
               <Row v={{ kind: 'today' }} icon={<Icon.Calendar className="c-red" />} label="Today" count={dueToday} badge />
               <Row v={{ kind: 'todos', scope: { kind: 'all' } }} icon={<Icon.Todos className="c-blue" />} label="To-Dos" count={open.length} badge />
               {shows(sp, 'meetings') && <Row v={{ kind: 'notes' }} icon={<Icon.Meetings className="c-indigo" />} label="Meetings" count={meetingCount} />}
+              {shows(sp, 'people') && <Row v={{ kind: 'people' }} icon={<Icon.People className="c-purple" />} label="People" count={data.people.length} />}
               {shows(sp, 'done') && <Row v={{ kind: 'done' }} icon={<Icon.Clock className="c-indigo" />} label="What I Did" />}
               <Row v={{ kind: 'scratches' }} icon={<Icon.Note className="c-orange" />} label="Scratches" count={data.scratches?.length} />
               <Row v={{ kind: 'boards' }} icon={<Icon.Whiteboard className="c-orange" />} label="Whiteboards" count={data.boards?.length} />
             </div>
             <CollectionsNav data={data} setData={setData} current={view.kind === 'pages' && !query ? view.collection : null} onOpen={(c) => go({ kind: 'pages', collection: c })} onOpenNote={openNote} onGone={() => go(shows(sp, 'meetings') ? { kind: 'notes' } : HOME)} rail={fitted.rail} />
-            {(shows(sp, 'people') || shows(sp, 'logbook') || shows(sp, 'templates')) && (
+            {(shows(sp, 'logbook') || shows(sp, 'templates')) && (
               <div className="group">
-                {shows(sp, 'people') && <Row v={{ kind: 'people' }} icon={<Icon.People className="c-purple" />} label="People" count={data.people.length} />}
                 {shows(sp, 'logbook') && <Row v={{ kind: 'todos', scope: { kind: 'logbook' } }} icon={<Icon.Logbook className="c-green" />} label="Logbook" />}
                 {shows(sp, 'templates') && <Row v={{ kind: 'templates' }} icon={<Icon.Template className="c-quiet" />} label="Templates" count={templateCount} />}
               </div>
             )}
-            <div className="group">
-              <Row v={{ kind: 'trash' }} icon={<Icon.Trash className="c-quiet" />} label="Trash" count={data.trash.length} />
-            </div>
           </nav>
+          {/* Trash keeps to the foot of the sidebar, under a rule, whatever's open above. */}
+          <div className="sidebar-trash">
+            <Row v={{ kind: 'trash' }} icon={<Icon.Trash className="c-quiet" />} label="Trash" count={data.trash.length} />
+          </div>
           <SpaceFooter data={data} setData={setData} sync={sync} />
         </aside>
         <PaneDivider kind="side" />

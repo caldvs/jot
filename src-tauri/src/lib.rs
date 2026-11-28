@@ -17,6 +17,9 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
+use tauri::image::Image;
+use tauri::menu::{Menu, MenuItem, MenuItemKind, PredefinedMenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::window::{Effect, EffectState, EffectsBuilder};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
@@ -614,6 +617,20 @@ fn scratch_saved(app: AppHandle) {
     }
 }
 
+/// Brings the main window back (from the Dock icon or the menu bar item), even if Jot was closed.
+fn show_main(app: &AppHandle) {
+    #[cfg(target_os = "macos")]
+    {
+        let _ = app.set_activation_policy(tauri::ActivationPolicy::Regular);
+        let _ = app.show();
+    }
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.show();
+        let _ = w.unminimize();
+        let _ = w.set_focus();
+    }
+}
+
 fn scratch_window(app: &AppHandle) -> tauri::Result<()> {
     WebviewWindowBuilder::new(app, "scratch", WebviewUrl::App("index.html".into()))
         .title("Scratch pad")
@@ -631,6 +648,70 @@ fn scratch_window(app: &AppHandle) -> tauri::Result<()> {
         .effects(EffectsBuilder::new().effect(Effect::Popover).state(EffectState::Active).radius(18.0).build())
         .center()
         .build()?;
+    Ok(())
+}
+
+/// Closing Jot (⌘Q, or the window's close button) puts its window away and takes it out of the Dock and ⌘Tab, but
+/// leaves it running: its menu bar item, quick capture and reminders keep working. Quit Jot (⌥⌘Q, or the menu bar
+/// item's right-click menu) really quits.
+fn close_main(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.hide();
+    }
+    #[cfg(target_os = "macos")]
+    let _ = app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+}
+
+/// The usual Mac menus, with ⌘Q closing Jot rather than quitting it, and ⌥⌘Q to quit.
+fn app_menu(app: &AppHandle) -> tauri::Result<()> {
+    let name = app.package_info().name.clone();
+    let menu = Menu::default(app)?;
+    if let Some(MenuItemKind::Submenu(sub)) = menu.items()?.first() {
+        for item in sub.items()? {
+            if let MenuItemKind::Predefined(p) = &item {
+                if p.text()?.starts_with("Quit") {
+                    sub.remove(p)?;
+                }
+            }
+        }
+        sub.append(&MenuItem::with_id(app, "close", format!("Close {name}"), true, Some("CmdOrCtrl+Q"))?)?;
+        sub.append(&MenuItem::with_id(app, "quit", format!("Quit {name}"), true, Some("Alt+CmdOrCtrl+Q"))?)?;
+    }
+    app.set_menu(menu)?;
+    Ok(())
+}
+
+fn on_menu(app: &AppHandle, id: &str) {
+    match id {
+        "close" => close_main(app),
+        "open" => show_main(app),
+        "quit" => app.exit(0),
+        _ => {}
+    }
+}
+
+// ---- The menu bar item: Jot's note card up by the clock. Clicking it brings Jot's window up, closed or not;
+// right-clicking it offers Quit ----
+
+fn menu_bar_item(app: &AppHandle) -> tauri::Result<()> {
+    let name = app.package_info().name.clone();
+    let open = MenuItem::with_id(app, "open", format!("Open {name}"), true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", format!("Quit {name}"), true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&open, &PredefinedMenuItem::separator(app)?, &quit])?;
+    TrayIconBuilder::with_id("jot")
+        .menu(&menu)
+        .show_menu_on_left_click(false)
+        .icon(Image::from_bytes(include_bytes!("../icons/tray.png"))?)
+        // A template image: macOS draws it in the menu bar's own colour, light or dark.
+        .icon_as_template(true)
+        // "Jot", or "Jot Dev" for the dev build, so the two can be told apart when both are running.
+        .tooltip(&app.package_info().name)
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
+                show_main(tray.app_handle());
+            }
+        })
+        .build(app)?;
     Ok(())
 }
 
@@ -658,6 +739,8 @@ pub fn run() {
             }
             capture_window(app.handle())?;
             scratch_window(app.handle())?;
+            app_menu(app.handle())?;
+            menu_bar_item(app.handle())?;
             // Reminders are shown from here, so they arrive while the window is hidden.
             alerts.start(app.handle().clone());
             // Another copy of Jot (the dev build, say) may hold the shortcut already: then this one goes without.
@@ -669,6 +752,7 @@ pub fn run() {
             }
             Ok(())
         })
+        .on_menu_event(|app, event| on_menu(app, event.id().as_ref()))
         .on_window_event(|window, event| match event {
             // Clicking away from the box closes it.
             WindowEvent::Focused(false) if window.label() == "capture" => {
@@ -676,11 +760,10 @@ pub fn run() {
                     close_capture(window.app_handle(), true);
                 }
             }
-            // Closing the main window hides it, as Mac apps do: Jot keeps running for quick capture,
-            // and clicking its Dock icon brings the window back.
+            // Closing the main window closes Jot but keeps it running in the menu bar (see close_main).
             WindowEvent::CloseRequested { api, .. } if window.label() == "main" => {
                 api.prevent_close();
-                let _ = window.hide();
+                close_main(window.app_handle());
             }
             _ => {}
         })
@@ -712,10 +795,7 @@ pub fn run() {
         .run(|app, event| {
             #[cfg(target_os = "macos")]
             if let RunEvent::Reopen { .. } = event {
-                if let Some(w) = app.get_webview_window("main") {
-                    let _ = w.show();
-                    let _ = w.set_focus();
-                }
+                show_main(app);
             }
             let _ = (app, event);
         });

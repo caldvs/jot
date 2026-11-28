@@ -1,10 +1,10 @@
 /**
- * Notes: one folder's general notes (Engineering, Personal…), as opposed to Meetings. Just the note: a title and the
+ * Notes: one folder's general notes (or the ones in no folder, at Notes' top level) (Engineering, Personal…), as opposed to Meetings. Just the note: a title and the
  * text, no day, people or outcome. The folder's notes are listed in the sidebar's tree, under the folder
  * (Collections.tsx), so there's no list beside it. Opening a folder shows its latest note.
  */
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
-import { childrenOf, pathOf } from './folders';
+import { childrenOf, pathOf, TOP } from './folders';
 import { useOfferUndo } from './Undo';
 import * as Icon from './icons';
 import { restore, trashNote, uid, type Data, type Note } from './store';
@@ -21,7 +21,8 @@ export function moveNote(setData: Dispatch<SetStateAction<Data>>, id: string, co
 
 export function PagesView({ collection, data, setData, onOpenFolder }: Props) {
   const cols = data.collections ?? [];
-  const home = cols.find((c) => c.id === collection);
+  // Notes' own top level (notes in no folder) shows like a folder called Notes.
+  const home = collection === TOP ? { name: 'Notes' } : cols.find((c) => c.id === collection);
   const path = pathOf(cols, collection);
   const folders = childrenOf(cols, collection);
   const all = data.notes.filter((n) => n.collection === collection && !n.entries).sort((a, b) => b.updatedAt - a.updatedAt);
@@ -63,7 +64,16 @@ export function PagesView({ collection, data, setData, onOpenFolder }: Props) {
     return () => window.removeEventListener('keydown', onKey);
   }, [onOpenFolder]);
 
-  // Leaving a note nobody wrote anything in throws it away.
+  // Leaving a note nobody wrote anything in throws it away: for another note here, or for anywhere else.
+  const openRef = useRef(open);
+  openRef.current = open;
+  useEffect(
+    () => () => {
+      const left = openRef.current;
+      if (left && isBlank(left)) setData((d) => ({ ...d, notes: d.notes.filter((n) => n.id !== left.id || !isBlank(n)) }));
+    },
+    [setData],
+  );
   const select = (id: string | null) => {
     if (open && open.id !== id && isBlank(open)) setData((d) => ({ ...d, notes: d.notes.filter((n) => n.id !== open.id) }));
     setOpenId(id);
@@ -112,7 +122,7 @@ export function PagesView({ collection, data, setData, onOpenFolder }: Props) {
         ) : (
           <div className="editor-empty">
             <Icon.Note className="c-orange" width={40} height={40} />
-            <p>{folders.length ? `Pick a note in ${home.name}, or start a new one.` : `No notes in ${home.name} yet.`}</p>
+            <p>{pages.length || folders.length ? `Pick a note in ${home.name}, or start a new one.` : `No notes in ${home.name} yet.`}</p>
             <div className="editor-empty-actions">
               <button type="button" className="btn" onClick={create}>
                 New Note

@@ -4,6 +4,7 @@
  *   <Jot folder>/
  *     todos.md                         every to-do, one task line each
  *     notes/Chat about requirements.md a one-time note (in Meetings)
+ *     pages/Ideas.md                   a note in Notes, in no folder
  *     pages/Engineering/               a folder in Notes
  *       _collection.md                   its id, colour and "# Name" (a folder inside one has no colour: it shares it)
  *       Git shortcuts.md                 a note in it
@@ -26,7 +27,7 @@
  * Files are plain markdown: edit them anywhere (Obsidian, a text editor) and Jot picks the changes up.
  * Front-matter fields Jot doesn't know are kept as they are.
  */
-import { flatTree } from './folders';
+import { flatTree, TOP } from './folders';
 import { COLLECTION_COLORS, FEATURES, SPACE_ICONS, dayKey, uid, type Collection, type Data, type Entry, type Feature, type Note, type Board, type Person, type Scratch, type Space, type SpaceIcon, type Todo, type Trashed } from './store';
 
 export type Files = Map<string, string>;
@@ -210,10 +211,14 @@ export function toFiles(d: Data): Files {
     pageDir.set(c.id, { dir, name: namer() });
     files.set(`${dir}/_collection.md`, writeFrontMatter([['id', c.id], ['color', parentDir ? undefined : c.color], ['created', stamp(c.createdAt)]], c.meta) + `# ${c.name.trim()}\n`);
   }
+  // Notes in no folder sit straight in pages/.
+  const topPage = { dir: 'pages', name: namer() };
   for (const n of [...d.notes].sort((a, b) => a.createdAt - b.createdAt)) {
     const head = (extra: [string, string | string[] | undefined][]) =>
       writeFrontMatter([['id', n.id], ['created', stamp(n.createdAt)], ['updated', stamp(n.updatedAt)], ...extra], n.meta);
-    const titleLine = n.title.trim() ? `# ${n.title.trim()}\n` : '';
+    // A note read from a file Jot didn't name keeps that file (and its lack of a "# Title" line) until it's renamed.
+    const kept = n.file && n.file.title === n.title ? n.file : undefined;
+    const titleLine = n.title.trim() && kept?.heading !== false ? `# ${n.title.trim()}\n` : '';
     if (n.entries) {
       const dir = `recurring/${folderName(fileName(n.title, 'Untitled'))}`;
       files.set(`${dir}/_recurring.md`, head([['tag', n.actionTag], ['people', n.people], ['template', n.template], ['repeats', n.repeats]]) + titleLine);
@@ -226,11 +231,11 @@ export function toFiles(d: Data): Files {
         );
       }
     } else {
-      const page = !n.entries && n.collection ? pageDir.get(n.collection) : undefined;
+      const page = !n.entries && n.collection ? (n.collection === TOP ? topPage : pageDir.get(n.collection)) : undefined;
       // Links to pictures are relative to the note's own folder: notes/ is one down, pages/Home/House/ three.
       const body = linksForFile(trimEnd(n.body), page ? page.dir.split('/').length : 1);
       const text = head([['tag', n.actionTag], ['people', n.people]]) + titleLine + (titleLine && body ? '\n' : '') + (body ? `${body}\n` : '');
-      if (page) files.set(`${page.dir}/${page.name(fileName(n.title, 'Untitled'))}.md`, text);
+      if (page) files.set(`${page.dir}/${page.name(kept?.name ?? fileName(n.title, 'Untitled'))}.md`, text);
       else files.set(`notes/${noteName(fileName(n.title, 'Untitled'))}.md`, text);
     }
   }
@@ -343,18 +348,23 @@ export function fromFiles(files: Files): Data {
     collections.push({ id, name: (title ?? dir.split('/').pop()!).trim(), color, createdAt: unstamp(fm.fields.created) ?? 0, ...(parent ? { parent } : {}), ...(fm.extra ? { meta: fm.extra } : {}) });
   }
   for (const [path, text] of files) {
-    const m = /^pages\/(.+)\/([^/]+)\.md$/.exec(path);
+    // pages/<folders…>/<note>.md, or pages/<note>.md for a note in no folder.
+    const m = /^pages\/(?:(.+)\/)?([^/]+)\.md$/.exec(path);
     if (!m || m[2] === '_collection') continue;
     const nfm = readFrontMatter(text, NOTE_KEYS);
     const { title: t, rest } = takeHeading(nfm.body);
     const created = unstamp(nfm.fields.created) ?? now;
+    const title = t ?? untitled(m[2]);
+    // A file Jot wouldn't have named this way, or without a "# Title" line, keeps both until the note's renamed.
+    const own = fileName(title, 'Untitled') === m[2] && (t !== null || !title);
     notes.push({
+      ...(own ? {} : { file: { name: m[2], title, ...(t === null ? { heading: false as const } : {}) } }),
       id: String(nfm.fields.id || uid()),
-      title: t ?? untitled(m[2]),
+      title,
       body: linksForData(trimEnd(rest)),
       createdAt: created,
       updatedAt: unstamp(nfm.fields.updated) ?? created,
-      collection: idOfDir.get(m[1]),
+      collection: m[1] === undefined ? TOP : idOfDir.get(m[1]),
       ...(typeof nfm.fields.tag === 'string' && nfm.fields.tag ? { actionTag: nfm.fields.tag } : {}),
       ...peopleField(nfm.fields.people),
       ...(nfm.extra ? { meta: nfm.extra } : {}),

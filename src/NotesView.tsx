@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import { inNotes } from './folders';
 import { PaneDivider } from './PaneDivider';
 import { useOfferUndo } from './Undo';
 import * as Icon from './icons';
@@ -25,9 +26,9 @@ const weeksSince = (key: string) => {
 
 export function NotesView({ tag, data, setData }: Props) {
   // Meetings: everything but the notes in Notes' collections (one whose collection has gone counts as a meeting).
-  const inNotes = new Set((data.collections ?? []).map((c) => c.id));
+  const cols = data.collections ?? [];
   // A #tag's view shows both: what's tagged, wherever it lives.
-  const matching = data.notes.filter((n) => (tag ? tagsOf(n).includes(tag) : !(n.collection && inNotes.has(n.collection))));
+  const matching = data.notes.filter((n) => (tag ? tagsOf(n).includes(tag) : !inNotes(cols, n.collection)));
   // Recurring notes: the one you last wrote an entry for first. One-time notes: newest first.
   const lastEntry = (n: Note) => n.entries?.find((e) => e.body.trim())?.date ?? '';
   const recurring = matching.filter(isRecurring).sort((a, b) => lastEntry(b).localeCompare(lastEntry(a)) || b.updatedAt - a.updatedAt);
@@ -289,7 +290,7 @@ export function NotesView({ tag, data, setData }: Props) {
             onChange={update}
             onDelete={remove}
             actions={actions}
-            page={!!open.collection && inNotes.has(open.collection)}
+            page={inNotes(cols, open.collection)}
             onMove={(to) => moveNote(setData, open.id, to)}
             onMakeRecurring={() =>
               update({

@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react';
+import { TOP } from './folders';
 
 export type Todo = {
   id: string;
@@ -63,6 +64,12 @@ export type Note = {
   collection?: string;
   /** Front-matter lines Jot doesn't use, kept as written. */
   meta?: string;
+  /**
+   * A note in Notes whose file Jot wouldn't have named that way (made in Obsidian, say): the file's name and the title
+   * read from it. While the title stays the same, the file keeps its name, and a file without a "# Title" line
+   * (`heading: false`) isn't given one. Renaming the note renames the file, as usual.
+   */
+  file?: { name: string; title: string; heading?: false };
 };
 /**
  * A scratch pad saved into a meeting (⌃⌥N, then ⌘S): kept apart from the notes, shown as a small attachment under
@@ -408,7 +415,7 @@ export function restore(d: Data, id: string): Data {
   if (t.kind === 'note') {
     // A note whose collection has gone since comes back to Meetings.
     const { collection, ...rest } = t.item;
-    const item = collection && !(next.collections ?? []).some((c) => c.id === collection) ? rest : t.item;
+    const item = collection && collection !== TOP && !(next.collections ?? []).some((c) => c.id === collection) ? rest : t.item;
     next = { ...next, notes: [...next.notes, item] };
   }
   if (t.kind === 'entry') {

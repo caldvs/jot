@@ -10,7 +10,8 @@ import { actionsIn } from './actions';
 import { isRecurring } from './noteHelpers';
 
 /** A copy button: the note or meeting written up for Teams (formatted when pasted there). */
-export function CopyMenu({ make, small }: { make: (style: SummaryStyle) => string; small?: boolean }) {
+/** `label`: a word button ("Copy") instead of the icon, as a note in Notes has. */
+export function CopyMenu({ make, small, label }: { make: (style: SummaryStyle) => string; small?: boolean; label?: boolean }) {
   const notice = useOfferUndo();
   const copy = async () => {
     const ok = await copyForTeams(make('markdown'), make('plain'));
@@ -18,9 +19,15 @@ export function CopyMenu({ make, small }: { make: (style: SummaryStyle) => strin
   };
   return (
     <span className="copy-menu">
-      <button type="button" className={small ? 'icon-btn sm' : 'icon-btn'} title="Copy for Teams" onClick={copy}>
-        <Icon.Copy width={small ? 14 : 17} height={small ? 14 : 17} />
-      </button>
+      {label ? (
+        <button type="button" className="text-btn" title="Copy for Teams" onClick={copy}>
+          Copy
+        </button>
+      ) : (
+        <button type="button" className={small ? 'icon-btn sm' : 'icon-btn'} title="Copy for Teams" onClick={copy}>
+          <Icon.Copy width={small ? 14 : 17} height={small ? 14 : 17} />
+        </button>
+      )}
     </span>
   );
 }

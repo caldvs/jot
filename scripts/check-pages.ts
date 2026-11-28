@@ -20,13 +20,14 @@ const data: Data = {
     { id: 'per', name: 'Personal', color: '#34a853', createdAt: 1_700_000_001_000 },
     { id: 'empty', name: 'Design', color: '#af52de', createdAt: 1_700_000_002_000 },
   ],
-  notes: [note('a', 'Git shortcuts', { collection: 'eng' }), note('b', 'Lisbon ideas', { collection: 'per' }), note('c', 'Chat about requirements')],
+  notes: [note('a', 'Git shortcuts', { collection: 'eng' }), note('b', 'Lisbon ideas', { collection: 'per' }), note('c', 'Chat about requirements'), note('d', 'Book notes', { collection: '_top' })],
 };
 
 const files = toFiles(data);
 const paths = [...files.keys()].filter((p) => /^(notes|pages)\//.test(p)).sort();
 eq('where the files go', paths, [
   'notes/Chat about requirements.md',
+  'pages/Book notes.md',
   'pages/Design/_collection.md',
   'pages/Engineering/Git shortcuts.md',
   'pages/Engineering/_collection.md',
@@ -35,7 +36,8 @@ eq('where the files go', paths, [
 ]);
 const back = fromFiles(files);
 eq('collections read back', back.collections?.map((c) => `${c.id}:${c.name}:${c.color}`), ['eng:Engineering:#007aff', 'per:Personal:#34a853', 'empty:Design:#af52de']);
-eq('notes keep their collection', back.notes.map((n) => `${n.title}:${n.collection ?? '-'}`).sort(), ['Chat about requirements:-', 'Git shortcuts:eng', 'Lisbon ideas:per']);
+eq('notes keep their collection', back.notes.map((n) => `${n.title}:${n.collection ?? '-'}`).sort(), ['Book notes:_top', 'Chat about requirements:-', 'Git shortcuts:eng', 'Lisbon ideas:per']);
+eq('a note in no folder stays in Notes', back.notes.find((n) => n.id === 'd')?.collection, '_top');
 eq('round trip is stable', [...toFiles(back)].sort().join('\n'), [...files].sort().join('\n'));
 
 // A folder made by hand, with no _collection.md.
@@ -93,6 +95,16 @@ const byHand = fromFiles(new Map([['pages/Work/Interviews/Questions.md', '# Ques
 eq('hand-made folders inside folders', byHand.collections?.map((c) => `${c.id}<${c.parent ?? '-'}`).sort(), ['dir-Work/Interviews<dir-Work', 'dir-Work<-']);
 const loop = toFiles({ ...nested, collections: [{ id: 'x', name: 'X', color: '#000', createdAt: 1, parent: 'y' }, { id: 'y', name: 'Y', color: '#000', createdAt: 2, parent: 'x' }], notes: [] });
 eq('folders inside each other are still written', [...loop.keys()].filter((p) => p.startsWith('pages/')).length, 2);
+
+// Files made elsewhere (Obsidian): a name that isn't the title, or no "# Title" line, is kept until the note's renamed.
+const obsidian = new Map([
+  ['pages/Career/2025-04-10.md', '---\nid: d1\ncreated: 2025-04-10T09:00:00\nupdated: 2025-04-10T09:00:00\ntags: [ebay]\n---\n# 2025-04-10 - Upgrade by UaaS\n\nShipped it.\n'],
+  ['pages/Career/Tyre pressures.md', '---\nid: d2\ncreated: 2025-04-10T09:00:00\nupdated: 2025-04-10T09:00:00\n---\nFront 33, back 30.\n'],
+]);
+const ob = fromFiles(obsidian);
+eq('a file Jot didn’t name keeps its name and has no heading added', [...toFiles(ob)].filter(([p]) => p.startsWith('pages/Career/') && !p.endsWith('_collection.md')), [...obsidian]);
+const obRenamed = toFiles({ ...ob, notes: ob.notes.map((n) => (n.id === 'd2' ? { ...n, title: 'Tyres' } : n)) });
+eq('…until it’s renamed: then it’s named after its title, with the heading', obRenamed.get('pages/Career/Tyres.md')?.split('---\n')[2], '# Tyres\n\nFront 33, back 30.\n');
 
 if (failed) {
   console.log(`\n${failed} failed`);

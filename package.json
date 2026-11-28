@@ -8,6 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "tauri": "tauri",
+    "dev:app": "tauri dev --config src-tauri/tauri.dev.conf.json",
     "test": "tsc --noEmit -p . && node scripts/check.mjs",
     "check": "node scripts/check.mjs",
     "check:actions": "node scripts/check.mjs actions",

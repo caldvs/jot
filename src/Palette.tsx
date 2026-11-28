@@ -2,7 +2,7 @@
  * ⌘K: jump to anything and do things without the mouse. Type to find a note, meeting, person or tag;
  * or start something: a note, an entry in a meeting, a to-do, a template in the note you're in.
  */
-import { pathLabel } from './folders';
+import { pathLabel, TOP } from './folders';
 import { openingOn, replayOpening, setOpening } from './opening';
 import { useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { createPortal } from 'react-dom';
@@ -87,8 +87,9 @@ export function Palette({ data, setData, onClose, actions }: { data: Data; setDa
         items.push({ id: `e-${n.id}`, section: 'Create', label: `New entry in ${title}`, words: 'meeting entry today', icon: <Icon.Plus className="c-purple" />, run: done(() => actions.newEntry(n.id)) });
       } else {
         const home = n.collection ? inNotes.get(n.collection) : undefined;
-        if (!home && !meetings) continue;
-        items.push({ id: `n-${n.id}`, section: home ? 'Notes' : 'Meetings', label: title, sub: home ? pathLabel(data.collections ?? [], home.id) : undefined, words: noteText(n).slice(0, 400), icon: <Icon.Note className="c-orange" />, run: done(() => actions.openNote(n.id)) });
+        const top = n.collection === TOP;
+        if (!home && !top && !meetings) continue;
+        items.push({ id: `n-${n.id}`, section: home || top ? 'Notes' : 'Meetings', label: title, sub: home ? pathLabel(data.collections ?? [], home.id) : undefined, words: noteText(n).slice(0, 400), icon: <Icon.Note className="c-orange" />, run: done(() => actions.openNote(n.id)) });
       }
     }
     if (shows(sp, 'people'))

@@ -1,4 +1,5 @@
 /** Where you can go in a space: the ⌘1–5 places, and whether a view is one the space shows. */
+import { inNotes } from './folders';
 import type { View } from './App';
 import { shows, type Data, type Space } from './store';
 
@@ -18,7 +19,7 @@ export const viewable = (v: View, d: Data): boolean =>
   : v.kind === 'people' ? shows(d.space, 'people')
   : v.kind === 'templates' ? shows(d.space, 'templates')
   : v.kind === 'todos' && v.scope.kind === 'logbook' ? shows(d.space, 'logbook')
-  : v.kind === 'pages' ? (d.collections ?? []).some((c) => c.id === v.collection)
+  : v.kind === 'pages' ? inNotes(d.collections ?? [], v.collection)
   : true;
 export const HOME: View = { kind: 'todos', scope: { kind: 'all' } };
 /** A place's ⌘ key in this space ("⌘3"), if it has one. */

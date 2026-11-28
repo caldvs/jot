@@ -8,7 +8,7 @@ import { mergeData } from './merge';
 
 /** Files Jot owns (notes in Notes can be folders deep under pages/). Anything else in the folder (a README, attachments…) is never touched. */
 const isJotFile = (p: string) =>
-  p === 'todos.md' || /^(notes|people)\/[^/]+\.md$/.test(p) || /^recurring\/[^/]+\/[^/]+\.md$/.test(p) || /^pages\/(?:[^/]+\/)+[^/]+\.md$/.test(p) || /^scratch\/[^/]+\.md$/.test(p) || /^whiteboards\/[^/]+\.md$/.test(p) || /^\.jot\/[^/]+\.json$/.test(p);
+  p === 'todos.md' || /^(notes|people)\/[^/]+\.md$/.test(p) || /^recurring\/[^/]+\/[^/]+\.md$/.test(p) || /^pages\/(?:[^/]+\/)*[^/]+\.md$/.test(p) || /^scratch\/[^/]+\.md$/.test(p) || /^whiteboards\/[^/]+\.md$/.test(p) || /^\.jot\/[^/]+\.json$/.test(p);
 
 /** Saves this long after the last change, so typing doesn't write a file per key. */
 const SAVE_MS = 400;
