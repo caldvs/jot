@@ -1,17 +1,18 @@
 /**
  * Focus while typing: after a few seconds of steady typing in a note, the sidebar, the notes list and the bar above
  * the note fade, leaving the writing. Moving the pointer, clicking, Esc or leaving the text brings them back.
- * On unless turned off from the palette (kept per Mac, in localStorage).
+ * Off unless turned on from the palette (kept per Mac, in localStorage): fading while you write was distracting.
  */
 import { useEffect, useState } from 'react';
 
-const KEY = 'jot.focusTyping';
+// A new key: the old one could hold "on" from when it was on by default.
+const KEY = 'jot.focusWhileTyping';
 /** How long you type before things fade, and how long a pause starts the count again. */
 const AFTER_MS = 2500;
 const PAUSE_MS = 2000;
 
 export function useFocusMode() {
-  const [on, setOnState] = useState(() => localStorage.getItem(KEY) !== 'off');
+  const [on, setOnState] = useState(() => localStorage.getItem(KEY) === 'on');
   const [focusing, setFocusing] = useState(false);
   const setOn = (v: boolean) => {
     localStorage.setItem(KEY, v ? 'on' : 'off');
