@@ -96,6 +96,31 @@ export const Folder = (p: SVGProps<SVGSVGElement>) => (
     <path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2.2h7a2 2 0 0 1 2 2v7.8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" />
   </I>
 );
+export const FolderPlus = (p: SVGProps<SVGSVGElement>) => (
+  <I {...p}>
+    <path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2.2h7a2 2 0 0 1 2 2v7.8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" />
+    <path d="M12 11v5M9.5 13.5h5" />
+  </I>
+);
+/** Someone: a head and shoulders (mention a person). */
+export const Person = (p: SVGProps<SVGSVGElement>) => (
+  <I {...p}>
+    <circle cx="12" cy="8.5" r="3.5" />
+    <path d="M5 20c.8-3.8 3.6-5.8 7-5.8s6.2 2 7 5.8" />
+  </I>
+);
+/** A paperclip: attach a file or picture. */
+export const Paperclip = (p: SVGProps<SVGSVGElement>) => (
+  <I {...p}>
+    <path d="m19 11.5-7.1 7.1a4.5 4.5 0 0 1-6.4-6.4l7.6-7.6a3 3 0 0 1 4.2 4.2l-7.5 7.5a1.5 1.5 0 0 1-2.1-2.1l6.8-6.8" />
+  </I>
+);
+/** An outline: the note's headings, indented. */
+export const Outline = (p: SVGProps<SVGSVGElement>) => (
+  <I {...p}>
+    <path d="M4.5 6.5h15M8 11.5h11.5M11.5 16.5h8" />
+  </I>
+);
 export const ChevronRight = (p: SVGProps<SVGSVGElement>) => (
   <I {...p}>
     <path d="m9.5 6 6 6-6 6" />

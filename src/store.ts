@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react';
+import { TOP } from './folders';
 
 export type Todo = {
   id: string;
@@ -393,7 +394,7 @@ export function restore(d: Data, id: string): Data {
   if (t.kind === 'note') {
     // A note whose collection has gone since comes back to Meetings.
     const { collection, ...rest } = t.item;
-    const item = collection && !(next.collections ?? []).some((c) => c.id === collection) ? rest : t.item;
+    const item = collection && collection !== TOP && !(next.collections ?? []).some((c) => c.id === collection) ? rest : t.item;
     next = { ...next, notes: [...next.notes, item] };
   }
   if (t.kind === 'entry') {

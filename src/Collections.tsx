@@ -14,7 +14,7 @@ import { ContextMenu } from './ContextMenu';
 import { useOfferUndo } from './Undo';
 import { COLLECTION_COLORS, restore, trashNote, uid, type Collection, type Data } from './store';
 import { moveNote } from './PagesView';
-import { canNest, childrenOf, colorOf, noteCount, pathOf, within } from './folders';
+import { canNest, childrenOf, colorOf, noteCount, pathOf, TOP, within } from './folders';
 
 type Sheet = { at: { x: number; y: number }; editing?: Collection; moving?: string; inside?: string };
 
@@ -293,24 +293,62 @@ export function CollectionsNav({
   };
 
   const tops = childrenOf(collections, undefined);
+  // Notes in no folder, A–Z after the folders.
+  const loose = rail ? [] : data.notes.filter((n) => n.collection === TOP && !n.entries).sort((a, b) => (a.title.trim() || 'New note').localeCompare(b.title.trim() || 'New note', undefined, { sensitivity: 'base' }));
+  // Fold all: closes every open folder, or opens them all when none is.
+  const anyOpen = collections.some((c) => open.has(c.id));
+  const foldAll = () => {
+    const next = anyOpen ? new Set<string>() : new Set(collections.map((c) => c.id));
+    localStorage.setItem(OPEN, JSON.stringify([...next]));
+    setOpenSet(next);
+  };
   return (
     <div className="group collections">
-      <div className="group-label with-add">
+      {/* Dropping a note on the heading takes it out of its folder, into Notes itself. */}
+      <div
+        className={`group-label with-add${dropOn === TOP ? ' drop' : ''}`}
+        onDragOver={(e) => {
+          if (!e.dataTransfer.types.includes(NOTE_DRAG)) return;
+          e.preventDefault();
+          if (dropOn !== TOP) setDropOn(TOP);
+        }}
+        onDragLeave={() => dropOn === TOP && setDropOn(null)}
+        onDrop={(e) => {
+          e.preventDefault();
+          endDrag();
+          const note = e.dataTransfer.getData(NOTE_DRAG);
+          if (note) moveNote(setData, note, TOP);
+        }}
+      >
         <span>Notes</span>
-        <button
-          ref={addBtn}
-          type="button"
-          className="icon-btn sm"
-          title="New folder"
-          onClick={(e) => {
-            const r = e.currentTarget.getBoundingClientRect();
-            setSheet({ at: { x: r.right + 8, y: r.top } });
-          }}
-        >
-          <Icon.Plus width={13} height={13} />
-        </button>
+        {!rail && (
+          <span className="group-acts">
+            <button type="button" className="icon-btn sm" title="New note" aria-label="New note" onClick={() => newNoteIn(TOP)}>
+              <Icon.Compose width={14} height={14} />
+            </button>
+            <button
+              ref={addBtn}
+              type="button"
+              className="icon-btn sm"
+              title="New folder"
+              aria-label="New folder"
+              onClick={(e) => {
+                const r = e.currentTarget.getBoundingClientRect();
+                setSheet({ at: { x: r.right + 8, y: r.top } });
+              }}
+            >
+              <Icon.FolderPlus width={14} height={14} />
+            </button>
+            <button type="button" className="icon-btn sm" title={anyOpen ? 'Close all folders' : 'Open all folders'} aria-label={anyOpen ? 'Close all folders' : 'Open all folders'} disabled={!collections.length} onClick={foldAll}>
+              <Icon.UpDown width={14} height={14} />
+            </button>
+          </span>
+        )}
       </div>
-      <div className="tree">{tops.map((c) => row(c, 0))}</div>
+      <div className="tree">
+        {tops.map((c) => row(c, 0))}
+        {loose.map((n) => noteRow(n.id, n.title, 0))}
+      </div>
       {!collections.length && !rail && (
         <button type="button" className="nav quiet" onClick={() => addBtn.current?.click()}>
           <span className="nav-icon">
@@ -327,7 +365,7 @@ export function CollectionsNav({
             { label: 'New note', run: () => newNoteIn(menu.c.id) },
             { label: 'New folder inside', run: () => setSheet({ at: menu.at, inside: menu.c.id }) },
             { kind: 'sep' },
-            { label: menu.c.parent ? 'Rename…' : 'Rename or recolour…', run: () => setSheet({ at: menu.at, editing: menu.c }) },
+            { label: 'Rename…', run: () => setSheet({ at: menu.at, editing: menu.c }) },
             ...(menu.c.parent ? [{ label: 'Move to the top level', run: () => moveFolder(setData, menu.c.id, undefined) }] : []),
             { kind: 'sep' },
             { label: noteCount(data, menu.c.id) || childrenOf(collections, menu.c.id).length ? 'Delete, notes to Trash' : 'Delete', danger: true, run: () => remove(menu.c) },

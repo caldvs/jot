@@ -1756,3 +1756,37 @@ button.state:active { transform: scale(0.88); }
 /* Keyboard focus draws in the app's blue, not the browser's default ring. */
 button:focus-visible, [role='menuitem']:focus-visible, [role='radio']:focus-visible { outline: 2px solid rgb(0 122 255 / 0.6); outline-offset: 1px; }
 .nav:focus-visible { outline-offset: -2px; }
+
+/* The dev build's mark in the title bar, by the sidebar button. */
+.dev-badge { height: 20px; padding: 0 7px; border-radius: 6px; background: var(--orange, #ff9500); color: #fff; font-size: 10.5px; font-weight: 700; letter-spacing: 0.06em; display: inline-grid; place-items: center; }
+
+/* ── Matching the folders mockup (mockups/folders.html) ── */
+/* Search shows its shortcut. */
+.search-key { margin-left: auto; font: 500 11px/1 -apple-system, BlinkMacSystemFont, sans-serif; color: var(--faint); }
+.window.rail .search-key { display: none; }
+/* Notes' heading: new note, new folder and fold all on the right; a note dropped on it leaves its folder. */
+.group-label.with-add .group-acts { display: flex; align-items: center; gap: 2px; }
+.group-label.with-add .icon-btn.sm:disabled { opacity: 0.4; }
+.group-label.drop { border-radius: 6px; background: rgb(0 122 255 / 0.12); box-shadow: inset 0 0 0 1.5px var(--blue); }
+/* A roomier tree: taller rows, larger names. */
+.collections .nav.tree-row { height: 34px; font-size: 14.5px; }
+.collections .nav.tree-note { height: 34px; font-size: 14.5px; font-weight: 400; color: var(--ink); }
+/* The open note: a white row ringed in blue, as Finder marks the selection in a sidebar. */
+.collections .nav.tree-note.on { background: #fff; box-shadow: inset 0 0 0 1.5px var(--blue); font-weight: 600; }
+.collections .nav.tree-note.on .tree-note-icon { color: var(--ink-2); }
+/* Trash at the sidebar's foot, under a rule. */
+.sidebar-trash { flex: none; margin: 6px -2px 0; padding-top: 6px; border-top: 0.5px solid var(--edge); }
+/* The note's path is plain words; the actions are words too. */
+.note-where-path { gap: 6px; }
+.pages .editor-bar .text-btn { font-size: 13px; font-weight: 500; color: var(--quiet); }
+.pages .editor-bar .text-btn:hover { color: var(--ink); }
+/* A wider column and slightly larger text. */
+.pages .editor-scroll { --col: 820px; }
+.pages .note-body { font-size: 17px; line-height: 1.6; }
+/* Find in the note: the field takes the tools bar's place. */
+.note-find { display: flex; align-items: center; gap: 6px; padding: 0 4px 0 8px; color: var(--quiet); }
+.note-find input { width: 220px; height: 28px; font-size: 14px; color: var(--ink); }
+.note-find-count { min-width: 56px; font-size: 12px; color: var(--quiet); font-variant-numeric: tabular-nums; text-align: right; }
+.note-tools .fmt-btn svg { stroke-width: 1.7; }
+/* The body fills the note's column (not .page's own 720px, centred), so it lines up with the title. */
+.pages .body-sheet.page > * { max-width: none; margin-left: 0; margin-right: 0; }

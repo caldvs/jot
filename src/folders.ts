@@ -7,6 +7,12 @@ import type { Collection, Data } from './store';
 
 const all = (d: Data) => d.collections ?? [];
 
+/** Notes' own top level: a note here sits in Notes in no folder, saved straight in pages/ (format.ts). */
+export const TOP = '_top';
+
+/** Is this a place in Notes: Notes' top level, or a folder that's still there? (Otherwise a note is a meeting.) */
+export const inNotes = (cols: Collection[], id: string | undefined) => !!id && (id === TOP || cols.some((c) => c.id === id));
+
 /** The folders directly inside `parent` (or the top-level ones), in the order they were made. */
 export function childrenOf(cols: Collection[], parent: string | undefined) {
   // A folder whose parent has gone counts as top-level, so it never disappears.

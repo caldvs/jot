@@ -20,13 +20,14 @@ const data: Data = {
     { id: 'per', name: 'Personal', color: '#34a853', createdAt: 1_700_000_001_000 },
     { id: 'empty', name: 'Design', color: '#af52de', createdAt: 1_700_000_002_000 },
   ],
-  notes: [note('a', 'Git shortcuts', { collection: 'eng' }), note('b', 'Lisbon ideas', { collection: 'per' }), note('c', 'Chat about requirements')],
+  notes: [note('a', 'Git shortcuts', { collection: 'eng' }), note('b', 'Lisbon ideas', { collection: 'per' }), note('c', 'Chat about requirements'), note('d', 'Book notes', { collection: '_top' })],
 };
 
 const files = toFiles(data);
 const paths = [...files.keys()].filter((p) => /^(notes|pages)\//.test(p)).sort();
 eq('where the files go', paths, [
   'notes/Chat about requirements.md',
+  'pages/Book notes.md',
   'pages/Design/_collection.md',
   'pages/Engineering/Git shortcuts.md',
   'pages/Engineering/_collection.md',
@@ -35,7 +36,8 @@ eq('where the files go', paths, [
 ]);
 const back = fromFiles(files);
 eq('collections read back', back.collections?.map((c) => `${c.id}:${c.name}:${c.color}`), ['eng:Engineering:#007aff', 'per:Personal:#34a853', 'empty:Design:#af52de']);
-eq('notes keep their collection', back.notes.map((n) => `${n.title}:${n.collection ?? '-'}`).sort(), ['Chat about requirements:-', 'Git shortcuts:eng', 'Lisbon ideas:per']);
+eq('notes keep their collection', back.notes.map((n) => `${n.title}:${n.collection ?? '-'}`).sort(), ['Book notes:_top', 'Chat about requirements:-', 'Git shortcuts:eng', 'Lisbon ideas:per']);
+eq('a note in no folder stays in Notes', back.notes.find((n) => n.id === 'd')?.collection, '_top');
 eq('round trip is stable', [...toFiles(back)].sort().join('\n'), [...files].sort().join('\n'));
 
 // A folder made by hand, with no _collection.md.

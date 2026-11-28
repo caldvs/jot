@@ -13,9 +13,8 @@ import { joinOutcome, splitOutcome } from './outcome';
 import { CopyMenu, useAddPerson } from './NoteControls';
 import { OutcomeLine } from './MeetingEditor';
 import { ContextMenu, type MenuItem } from './ContextMenu';
-import { flatTree, pathOf } from './folders';
+import { flatTree, pathOf, TOP } from './folders';
 import { NoteTools } from './NoteTools';
-import { typeTrigger } from './formatting';
 
 /** The day a note was written, in the parts a recurring note's entries show: Wed, 25, Nov (the year when it isn't this one). */
 export const writtenOn = (t: number) => {
@@ -62,6 +61,8 @@ export function NoteEditor({
   const moveItems: MenuItem[] = [
     { kind: 'head', label: 'Move to' },
     ...(page ? [{ label: 'Meetings', icon: <Icon.Meetings width={14} height={14} className="c-indigo" />, run: () => onMove(undefined) }] : []),
+    // Notes itself, in no folder.
+    ...(note.collection !== TOP ? [{ label: 'Notes (no folder)', icon: <Icon.Note width={14} height={14} className="tree-folder" />, run: () => onMove(TOP) }] : []),
     // Every folder, inner ones indented under their parents.
     ...flatTree(collections)
       .filter(({ c }) => c.id !== note.collection)
@@ -97,7 +98,7 @@ export function NoteEditor({
                 setMoveAt({ x: r.left, y: r.bottom + 4 });
               }}
             >
-              <Icon.Folder width={14} height={14} className="tree-folder" />
+              {note.collection === TOP && <span>Notes</span>}
               {pathOf(collections, note.collection).map((c, i) => (
                 <span key={c.id} style={{ display: 'contents' }}>
                   {i > 0 && <Icon.ChevronRight width={10} height={10} />}
@@ -117,7 +118,7 @@ export function NoteEditor({
               {words} {words === 1 ? 'word' : 'words'}
             </span>
           )}
-          <CopyMenu make={(style) => noteSummary(data, note, style)} />
+          <CopyMenu label={page} make={(style) => noteSummary(data, note, style)} />
           {!page && (
             <button
               type="button"
@@ -136,9 +137,15 @@ export function NoteEditor({
               <Icon.Repeat width={14} height={14} /> Make recurring
             </button>
           )}
-          <button type="button" className="icon-btn" title="Delete note" onClick={onDelete}>
-            <Icon.Trash />
-          </button>
+          {page ? (
+            <button type="button" className="text-btn" title="Move to Trash" onClick={onDelete}>
+              Delete
+            </button>
+          ) : (
+            <button type="button" className="icon-btn" title="Delete note" onClick={onDelete}>
+              <Icon.Trash />
+            </button>
+          )}
         </span>
       </div>
       <div className="editor-scroll">
@@ -156,7 +163,7 @@ export function NoteEditor({
           }}
         />
         {page && (
-          // When it was written, then its #tags as chips, and + Tag to add one (typed at the end of the text).
+          // When it was edited and written, then its #tags as chips, if it has any.
           <div className="page-meta">
             <span title={written.full}>
               Edited {ago(note.updatedAt).toLowerCase()} · Written {written.day} {written.month}
@@ -166,19 +173,6 @@ export function NoteEditor({
                 #{t}
               </span>
             ))}
-            <button
-              type="button"
-              className="add-tag"
-              title="Add a #tag"
-              onClick={() => {
-                const v = body.current?.view();
-                if (!v) return;
-                v.dispatch({ selection: { anchor: v.state.doc.length }, scrollIntoView: true });
-                typeTrigger(v, '#');
-              }}
-            >
-              + Tag
-            </button>
           </div>
         )}
         {!page && tags.length > 0 && (
