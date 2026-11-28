@@ -13,7 +13,7 @@ import { joinOutcome, splitOutcome } from './outcome';
 import { CopyMenu, useAddPerson } from './NoteControls';
 import { OutcomeLine } from './MeetingEditor';
 import { ContextMenu, type MenuItem } from './ContextMenu';
-import { colorOf, flatTree, pathOf } from './folders';
+import { flatTree, pathOf } from './folders';
 import { NoteTools } from './NoteTools';
 import { typeTrigger } from './formatting';
 
@@ -67,7 +67,7 @@ export function NoteEditor({
       .filter(({ c }) => c.id !== note.collection)
       .map(({ c, depth }) => ({
         label: `${'\u2003'.repeat(depth)}${c.name}`,
-        icon: depth ? <Icon.Folder width={14} height={14} style={{ color: colorOf(collections, c.id) }} /> : <i className="collection-dot" style={{ background: c.color }} />,
+        icon: <Icon.Folder width={14} height={14} className="tree-folder" />,
         run: () => onMove(c.id),
       })),
     ...(collections.length ? [{ kind: 'sep' as const }] : []),
@@ -97,7 +97,7 @@ export function NoteEditor({
                 setMoveAt({ x: r.left, y: r.bottom + 4 });
               }}
             >
-              <i className="collection-dot" style={{ background: colorOf(collections, note.collection) }} />
+              <Icon.Folder width={14} height={14} className="tree-folder" />
               {pathOf(collections, note.collection).map((c, i) => (
                 <span key={c.id} style={{ display: 'contents' }}>
                   {i > 0 && <Icon.ChevronRight width={10} height={10} />}

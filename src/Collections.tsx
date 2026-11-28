@@ -1,7 +1,7 @@
 /**
- * Notes in the sidebar, as a tree (mockups/folders.html): a top-level folder has a coloured dot, the folders inside it
- * a folder shape in that colour, and ▸ opens one in place, showing its folders and then its notes, A–Z. There's no
- * list of notes beside the open one: this is it. The count on a closed folder is every note inside, all the way down.
+ * Notes in the sidebar, as a tree (mockups/folders.html): every folder is a folder shape in its top folder's colour,
+ * and ▸ opens one in place, showing its folders and then its notes, A–Z. There's no list of notes beside the open
+ * one: this is it. The count on a closed folder is every note inside, all the way down.
  * + makes a top-level folder; hovering a folder offers a new note in it and its menu; right-click one to make a folder
  * inside, rename it (and recolour a top-level one), move it to the top, or delete it. Drag a note or a folder onto a
  * folder to move it there; hold it over a closed folder and it opens. Making or editing one is a small sheet: a name,
@@ -209,7 +209,6 @@ export function CollectionsNav({
       : data.notes.filter((n) => n.collection === c.id && !n.entries).sort((a, b) => (a.title.trim() || 'New note').localeCompare(b.title.trim() || 'New note', undefined, { sensitivity: 'base' }));
     const isOpen = open.has(c.id) && !rail;
     const count = noteCount(data, c.id);
-    const color = colorOf(collections, c.id);
     return (
       <div key={c.id} className="tree-node">
         <button
@@ -252,7 +251,9 @@ export function CollectionsNav({
               <Icon.ChevronRight width={11} height={11} />
             </span>
           )}
-          <span className="nav-icon">{depth ? <Icon.Folder width={16} height={16} style={{ color }} className="tree-folder" /> : <i className="collection-dot" style={{ background: color }} />}</span>
+          <span className="nav-icon">
+            <Icon.Folder width={16} height={16} className="tree-folder" />
+          </span>
           <span className="nav-label">{c.name}</span>
           {count > 0 && !isOpen && <span className="nav-count">{count}</span>}
           {!rail && (
@@ -366,7 +367,8 @@ function CollectionSheet({
   onClose: () => void;
 }) {
   const [name, setName] = useState(editing?.name ?? '');
-  const [color, setColor] = useState(editing?.color ?? COLLECTION_COLORS[taken % COLLECTION_COLORS.length]);
+  // Folders all look the same now; the colour is kept in the file only so older folders round-trip unchanged.
+  const color = editing?.color ?? COLLECTION_COLORS[taken % COLLECTION_COLORS.length];
   const box = useRef<HTMLFormElement>(null);
   const [pos, setPos] = useState(at);
   useLayoutEffect(() => {
@@ -393,13 +395,6 @@ function CollectionSheet({
         {editing ? 'Folder' : inside ? `New folder in ${inside.name}` : 'New folder'}
       </label>
       <input id="collection-name" autoFocus onFocus={(e) => e.currentTarget.select()} value={name} placeholder={inside ? 'Name, like Interviews' : 'Name, like Engineering'} onChange={(e) => setName(e.target.value)} />
-      {!inside && (
-        <div className="collection-swatches" role="radiogroup" aria-label="Colour">
-          {COLLECTION_COLORS.map((c) => (
-            <button key={c} type="button" role="radio" aria-checked={c === color} className={c === color ? 'on' : ''} style={{ background: c }} onClick={() => setColor(c)} />
-          ))}
-        </div>
-      )}
       <div className="collection-sheet-btns">
         <button type="button" className="btn secondary" onClick={onClose}>
           Cancel

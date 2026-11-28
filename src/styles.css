@@ -5,6 +5,7 @@
   --ink-2: #3a3a3c;
   --quiet: #6e6e73;
   --faint: #a1a1a6;
+  --hint: #76767b; /* placeholder and hint text you read: 4.5:1 on white */
   --hair: rgb(0 0 0 / 0.08);
   --fill: rgb(0 0 0 / 0.045);
   --hover: rgb(0 0 0 / 0.045);
@@ -367,7 +368,7 @@ html.native body {
 
 .editor-actions { display: flex; align-items: center; gap: 4px; }
 .text-btn { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px; border-radius: 8px; font-size: 12.5px; font-weight: 600; color: var(--quiet); }
-.text-btn:hover { background: var(--hover); color: var(--purple-ink); }
+.text-btn:hover { background: var(--hover); color: var(--ink); }
 .btn { display: inline-flex; align-items: center; gap: 5px; }
 .btn.secondary { background: var(--fill); color: var(--ink); }
 .btn.secondary:hover { background: var(--hair); }
@@ -409,7 +410,7 @@ html.native body {
   border: 0.5px solid rgb(255 255 255 / 0.9);
   box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.1), 0 14px 36px rgb(30 40 80 / 0.2);
   font-size: 13.5px;
-  animation: toast-in 0.2s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+  animation: toast-in 0.24s cubic-bezier(0.16, 1, 0.3, 1);
 }
 @keyframes toast-in { from { opacity: 0; transform: translate(-50%, 12px) scale(0.97); } }
 .toast-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-right: 8px; font-weight: 500; }
@@ -1659,7 +1660,7 @@ button.state:active { transform: scale(0.88); }
 .tree-twisty.open { transform: rotate(90deg); }
 .tree-twisty.none { visibility: hidden; }
 .tree-twisty svg { stroke-width: 2.4; }
-.tree-folder { fill: currentColor; fill-opacity: 0.16; }
+.tree-folder { color: var(--quiet); fill: currentColor; fill-opacity: 0.12; flex: none; }
 .nav.tree-row.drop { background: rgb(0 122 255 / 0.12); box-shadow: inset 0 0 0 1.5px var(--blue); }
 .collection-sheet input + .collection-sheet-btns { margin-top: 14px; }
 /* The list's head: the path back up, then this folder. */
@@ -1740,3 +1741,18 @@ button.state:active { transform: scale(0.88); }
 .pages .note-body .md-h3 { font-size: 16px; }
 .pages .md-check { vertical-align: -2px; }
 .md-line-hint { color: var(--faint); pointer-events: none; }
+
+/* One quiet answer to the pointer for every control in the notes chrome: hover lightens, a press steps in. */
+.nav, .tree-act, .icon-btn, .text-btn, .fmt-btn, .add-tag, .note-where-path { transition: background 0.12s ease, color 0.12s ease, transform 0.08s ease; }
+.tree-act:active, .icon-btn:active, .text-btn:active, .fmt-btn:active, .add-tag:active, .note-where-path:active { transform: scale(0.94); }
+.nav:active { background: rgb(0 0 0 / 0.08); }
+@media (prefers-reduced-motion: reduce) {
+  .nav, .tree-act, .icon-btn, .text-btn, .fmt-btn, .add-tag, .note-where-path { transition: none; }
+  .tree-act:active, .icon-btn:active, .text-btn:active, .fmt-btn:active, .add-tag:active, .note-where-path:active { transform: none; }
+}
+
+/* Text that tells you what to type has to be readable: placeholders and the empty-line hint in a note. */
+.pages .note-title::placeholder, .pages .md-editor .cm-placeholder, .md-line-hint { color: var(--hint); }
+/* Keyboard focus draws in the app's blue, not the browser's default ring. */
+button:focus-visible, [role='menuitem']:focus-visible, [role='radio']:focus-visible { outline: 2px solid rgb(0 122 255 / 0.6); outline-offset: 1px; }
+.nav:focus-visible { outline-offset: -2px; }
