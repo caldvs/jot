@@ -370,6 +370,19 @@ fn save_image(path: String, data: String) -> Result<(), String> {
     fs::write(&file, unbase64(&data)?).map_err(|e| format!("Couldn't save {path}: {e}"))
 }
 
+/// A whiteboard's picture, written to a temporary file so it can be dragged out of Jot (into Teams, Finder…) as a
+/// real PNG. `name` is the board's title; the file is replaced each time. Returns its path.
+#[tauri::command]
+fn drag_file(name: String, data: String) -> Result<String, String> {
+    let safe: String = name.chars().map(|c| if c == '/' || c == ':' || c.is_control() { '-' } else { c }).collect();
+    let safe = safe.trim().trim_start_matches('.');
+    let dir = std::env::temp_dir().join("jot-drag");
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let file = dir.join(format!("{}.png", if safe.is_empty() { "Whiteboard" } else { safe }));
+    fs::write(&file, unbase64(&data)?).map_err(|e| e.to_string())?;
+    Ok(file.to_string_lossy().into_owned())
+}
+
 /// Copies files from the old Todos folder into attachments/ (when importing). Existing files are kept.
 #[tauri::command]
 fn copy_into_folder(from_root: String, files: Vec<(String, String)>) -> Result<(), String> {
@@ -721,6 +734,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_drag::init())
         .manage(alerts.clone())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
@@ -780,6 +794,7 @@ pub fn run() {
             read_image,
             save_image,
             copy_into_folder,
+            drag_file,
             open_url,
             show_capture,
             hide_capture,

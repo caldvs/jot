@@ -9,7 +9,7 @@ import * as Icon from './icons';
 import { useOfferUndo } from './Undo';
 import { copyText } from './summary';
 import { splitOutcome } from './outcome';
-import { showBoard } from './boards';
+import { boardName, showBoard } from './boards';
 import { DocIcon } from './ScratchAttachments';
 import { dayKey, initials, MENTION_RE, noteTag, parseDay, personColor, personFor, plainTitle, todayKey, todoTags, type Data, type Note } from './store';
 
@@ -120,7 +120,7 @@ function gather(data: Data, from: string, to: string): Day[] {
   const attach = (owner: string | undefined, a: Att) => owner && atts.set(owner, [...(atts.get(owner) ?? []), a]);
   for (const sc of [...(data.scratches ?? [])].sort((a, b) => a.createdAt - b.createdAt))
     attach(sc.for, { kind: 'scratch', id: sc.id, label: sc.text.split('\n').find((l) => l.trim())?.trim() ?? 'Scratch' });
-  for (const b of [...(data.boards ?? [])].sort((a, b) => a.createdAt - b.createdAt)) attach(b.for, { kind: 'board', id: b.id, label: b.title || 'Whiteboard' });
+  for (const b of [...(data.boards ?? [])].sort((a, b) => a.createdAt - b.createdAt)) attach(b.for, { kind: 'board', id: b.id, label: boardName(data, b) });
   const byTag = new Map(data.notes.filter((n) => n.title.trim()).map((n) => [noteTag(n), n]));
 
   for (const n of data.notes) {

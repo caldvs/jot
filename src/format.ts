@@ -458,7 +458,9 @@ export function fromFiles(files: Files): Data {
   for (const [path, text] of files) {
     if (!/^whiteboards\/[^/]+\.md$/i.test(path)) continue;
     const fm = readFrontMatter(text, ['id', 'for', 'created', 'updated']);
-    const title = /^# (.*)$/m.exec(fm.body)?.[1].trim() ?? path.replace(/^whiteboards\/|(\.excalidraw)?\.md$/gi, '');
+    const named = /^# (.*)$/m.exec(fm.body)?.[1].trim() ?? path.replace(/^whiteboards\/|(\.excalidraw)?\.md$/gi, '');
+    // "# Whiteboard" is what a board without a name of its own is written with (see boardName in boards.ts).
+    const title = named === 'Whiteboard' ? '' : named;
     const scene = /```json\r?\n([\s\S]*?)\r?\n```/.exec(fm.body)?.[1] ?? '';
     const createdAt = unstamp(fm.fields.created) ?? now;
     boards.push({ id: String(fm.fields.id || uid()), title, createdAt, updatedAt: unstamp(fm.fields.updated) ?? createdAt, scene, ...(fm.fields.for ? { for: String(fm.fields.for) } : {}) });

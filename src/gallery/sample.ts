@@ -70,9 +70,25 @@ export function sampleData(): Data {
         ],
       },
     ],
+    // Saved into the last 1:1 (e2): a scratch pad, a whiteboard with no name (shown by its first text) and a named one.
+    scratches: [{ id: 'sc1', for: 'e2', text: 'Hiring plan\n- two seniors in Q1\n- one designer', createdAt: days(7), updatedAt: days(7) }],
+    boards: [
+      { id: 'b1', for: 'e2', title: '', createdAt: days(7), updatedAt: days(7), scene: scene([text('Team shape', 0, 0), box(0, 50, 140, 70), box(180, 50, 140, 70), arrow(145, 85, 30)]) },
+      { id: 'b2', for: 'e2', title: 'Interview loop', createdAt: days(7), updatedAt: days(7), scene: scene([ellipse(0, 0, 120, 70), arrow(125, 35, 50), box(180, 0, 120, 70), arrow(305, 35, 50), box(360, 0, 120, 70)]) },
+    ],
     trash: [
       { deletedAt: hours(4), kind: 'todo', item: { id: 'x1', title: 'Old reminder to call the bank', done: false, createdAt: days(12) } },
       { deletedAt: days(1), kind: 'note', item: { id: 'x2', title: 'Scratch notes', body: 'Nothing worth keeping.', createdAt: days(8), updatedAt: days(8) } },
     ],
   };
 }
+
+// Enough of Excalidraw's own JSON to draw a sample whiteboard.
+const base = { angle: 0, strokeColor: '#1e1e1e', backgroundColor: 'transparent', fillStyle: 'solid', strokeWidth: 2, strokeStyle: 'solid', roughness: 1, opacity: 100, groupIds: [], seed: 1, version: 1, versionNonce: 1, isDeleted: false };
+let n = 0;
+const el = (type: string, x: number, y: number, width: number, height: number, more = {}) => ({ id: `s${n++}`, type, x, y, width, height, ...base, ...more });
+const box = (x: number, y: number, w: number, h: number) => el('rectangle', x, y, w, h);
+const ellipse = (x: number, y: number, w: number, h: number) => el('ellipse', x, y, w, h);
+const arrow = (x: number, y: number, dx: number) => el('arrow', x, y, dx, 0, { points: [[0, 0], [dx, 0]], endArrowhead: 'arrow' });
+const text = (t: string, x: number, y: number) => el('text', x, y, t.length * 13, 30, { text: t, originalText: t, fontSize: 24, fontFamily: 5, lineHeight: 1.25 });
+const scene = (elements: object[]) => JSON.stringify({ type: 'excalidraw', version: 2, source: 'jot', elements, appState: { viewBackgroundColor: '#ffffff' }, files: {} });

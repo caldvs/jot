@@ -71,7 +71,7 @@ const onlyBoard = saveScratch(data, { id: 'one', text: ' ', scene })!;
 const oneNote = onlyBoard.data.notes.find((n) => n.id === 'one')!;
 eq('only a drawing: no scratch, a board on a new day of the 1:1', [onlyBoard.scratchId, onlyBoard.data.boards![0].for === oneNote.entries![0].id, oneNote.entries!.length], [undefined, true, 2]);
 const newBoth = saveScratch(data, { id: 'new', text: 'Plan\nmore', scene })!;
-eq('both into a new meeting: named by the first line, board named after it', [newBoth.data.notes.at(-1)!.title, newBoth.data.boards![0].title, newBoth.data.boards![0].for === newBoth.noteId], ['Plan', 'Plan', true]);
+eq('both into a new meeting: named by the first line, board left unnamed', [newBoth.data.notes.at(-1)!.title, newBoth.data.boards![0].title, newBoth.data.boards![0].for === newBoth.noteId], ['Plan', '', true]);
 eq('only text: no board', saveScratch(data, { id: 'idea', text: 'x', scene: EMPTY_SCENE })!.data.boards, undefined);
 
 eq('empty text and nothing drawn: nothing saved', saveScratch(data, { id: 'new', text: '  \n ', scene: EMPTY_SCENE }), null);

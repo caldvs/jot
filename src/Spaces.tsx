@@ -314,6 +314,12 @@ function SpaceSheet({ space, path, onSave, onClose }: { space?: Space; path: str
   const [color, setColor] = useState(look.color);
   const [icon, setIcon] = useState<SpaceIcon>(look.icon);
   const [hide, setHide] = useState<Feature[]>(space?.hide ?? []);
+  // Every change shows at once: there's nothing to save.
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) return void (first.current = false);
+    onSave({ color, icon, ...(hide.length ? { hide: FEATURES.map((f) => f.id).filter((f) => hide.includes(f)) } : {}) });
+  }, [color, icon, hide]); // eslint-disable-line react-hooks/exhaustive-deps
   const box = useRef<HTMLFormElement>(null);
   const [pos, setPos] = useState({ x: 16, y: 16 });
   useLayoutEffect(() => {
@@ -334,7 +340,6 @@ function SpaceSheet({ space, path, onSave, onClose }: { space?: Space; path: str
       style={{ left: pos.x, top: pos.y }}
       onSubmit={(e) => {
         e.preventDefault();
-        onSave({ color, icon, ...(hide.length ? { hide: FEATURES.map((f) => f.id).filter((f) => hide.includes(f)) } : {}) });
         onClose();
       }}
       onKeyDown={(e) => e.key === 'Escape' && onClose()}
@@ -375,9 +380,6 @@ function SpaceSheet({ space, path, onSave, onClose }: { space?: Space; path: str
       })}
       <p className="folder-note space-sheet-note">Turning something off only hides it. Its files stay in the folder and come back when you turn it on.</p>
       <div className="collection-sheet-btns">
-        <button type="button" className="btn secondary" onClick={onClose}>
-          Cancel
-        </button>
         <button type="submit" className="btn">
           Done
         </button>

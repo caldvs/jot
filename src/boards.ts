@@ -18,21 +18,39 @@ export function ownerOf(d: Data, id: string | undefined): { note: Note; date?: s
   return null;
 }
 
-/** A new board, maybe attached to a meeting entry or note (`owner`, its id), named after it. */
+/** A new board, maybe attached to a meeting entry or note (`owner`, its id). Unnamed: see boardName. */
 export function newBoard(d: Data, owner?: string): { data: Data; id: string } {
   const now = Date.now();
   const b: Board = { id: uid(), title: '', createdAt: now, updatedAt: now, scene: EMPTY_SCENE, ...(owner ? { for: owner } : {}) };
-  const at = boardOwner(d, b);
-  if (at) {
-    const day = at.date ? ` ${new Date(`${at.date}T12:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : '';
-    b.title = `${at.note.title.trim() || 'Meeting'}${day}`;
-  }
-  const taken = new Set((d.boards ?? []).map((x) => x.title.toLowerCase()));
-  const base = b.title || 'Whiteboard';
-  b.title = base;
-  for (let i = 2; taken.has(b.title.toLowerCase()); i++) b.title = `${base} ${i}`;
   return { data: { ...d, boards: [...(d.boards ?? []), b] }, id: b.id };
 }
+
+/**
+ * Whether a board still has no name of its own: none given, the "Whiteboard" a file gets when it has none, or (from
+ * before) just the name of the meeting it's attached to, with its date. Those show their first text instead.
+ */
+export function unnamed(d: Data, b: Board): boolean {
+  const t = b.title.trim();
+  if (!t || /^whiteboard(?: \d+)?$/i.test(t)) return true;
+  const meeting = boardOwner(d, b)?.note.title.trim();
+  if (!meeting || !t.toLowerCase().startsWith(meeting.toLowerCase())) return false;
+  return /^(?: \d{1,2} [a-z]{3,4})?(?: \d+)?$/i.test(t.slice(meeting.length));
+}
+
+/** The first words written on a board (top-most text first), if any. */
+function firstText(scene: string): string {
+  try {
+    const els = (JSON.parse(scene).elements ?? []) as { type: string; text?: string; y: number; x: number; isDeleted?: boolean }[];
+    const t = els.filter((e) => e.type === 'text' && !e.isDeleted && e.text?.trim()).sort((a, b) => a.y - b.y || a.x - b.x)[0];
+    const line = t?.text?.split('\n').find((l) => l.trim())?.trim() ?? '';
+    return line.length > 60 ? `${line.slice(0, 59)}…` : line;
+  } catch {
+    return '';
+  }
+}
+
+/** What a board is called: its own name, else the first thing written on it, else "Whiteboard". Where it's attached shows separately. */
+export const boardName = (d: Data, b: Board) => (unnamed(d, b) ? firstText(b.scene) || 'Whiteboard' : b.title.trim());
 
 /** Go to Whiteboards with this board open (App.tsx listens). */
 export const showBoard = (id: string) => window.dispatchEvent(new CustomEvent('jot:show-board', { detail: id }));

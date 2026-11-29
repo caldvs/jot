@@ -3,12 +3,13 @@
  * move it into the notes, copy it, or delete it (with Undo). See Scratch in store.ts and scratchSave.ts. Whiteboards
  * attached to it are drawn right there, under the chips (BoardEmbed), and open full size in Whiteboards.
  */
-import { lazy, Suspense, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { createPortal } from 'react-dom';
 import type { Board, Data, Scratch } from './store';
 import * as Icon from './icons';
-import { newBoard, showBoard } from './boards';
+import { boardName, newBoard, showBoard } from './boards';
 import { useOfferUndo } from './Undo';
+import { BoardDrag } from './BoardDrag';
 
 const BoardCanvas = lazy(() => import('./BoardCanvas'));
 
@@ -39,6 +40,8 @@ export function ScratchAttachments({ owner, data, setData, onMoveIn }: { owner: 
   const mine = (data.scratches ?? []).filter((s) => s.for === owner);
   const boards = (data.boards ?? []).filter((b) => b.for === owner);
   const [open, setOpen] = useState<string | null>(null);
+  // The whiteboard opened below the chips to draw in. They all start closed, as chips.
+  const [board, setBoard] = useState<string | null>(null);
   const offerUndo = useOfferUndo();
   if (!mine.length && !boards.length) return null;
   const shown = mine.find((s) => s.id === open);
@@ -67,17 +70,22 @@ export function ScratchAttachments({ owner, data, setData, onMoveIn }: { owner: 
               <DocIcon />
             </span>
             <span className="scratch-att-text">
-              <span className="scratch-att-title">Scratch · {time(s.createdAt)}</span>
+              <span className="scratch-att-title">{firstLine(s.text) || 'Scratch'}</span>
               <span className="scratch-att-sub">
-                {firstLine(s.text)} · {lines} {lines === 1 ? 'line' : 'lines'}
+                Scratch · {time(s.createdAt)} · {lines} {lines === 1 ? 'line' : 'lines'}
               </span>
             </span>
           </button>
         );
       })}
       {boards.map((b) => (
-        <BoardEmbed key={b.id} board={b} setData={setData} />
+        <BoardChip key={b.id} board={b} name={boardName(data, b)} open={board === b.id} onClick={() => setBoard((x) => (x === b.id ? null : b.id))} />
       ))}
+      {boards
+        .filter((b) => b.id === board)
+        .map((b) => (
+          <BoardEmbed key={b.id} board={b} name={boardName(data, b)} setData={setData} onClose={() => setBoard(null)} />
+        ))}
       {shown &&
         createPortal(
           <ScratchViewer
@@ -105,33 +113,104 @@ export function ScratchAttachments({ owner, data, setData, onMoveIn }: { owner: 
  * A whiteboard drawn in the note. Until you click into it, it's a picture you scroll past (the wheel moves the note,
  * not the canvas); click it to draw, click outside to be done. ↗ opens it full size in Whiteboards.
  */
-function BoardEmbed({ board, setData }: { board: Board; setData: Dispatch<SetStateAction<Data>> }) {
-  const [live, setLive] = useState(false);
+/** What's drawn on a board, as plain JSON elements (enough for the chip's little preview). */
+type Shape = { type: string; x: number; y: number; width: number; height: number; points?: [number, number][]; isDeleted?: boolean };
+const shapes = (scene: string): Shape[] => {
+  try {
+    return ((JSON.parse(scene).elements ?? []) as Shape[]).filter((e) => !e.isDeleted && Number.isFinite(e.x) && Number.isFinite(e.y));
+  } catch {
+    return [];
+  }
+};
+
+/**
+ * A rough sketch of the board for its chip: boxes, circles, lines and text bars, scaled to fit. Drawn by hand from the
+ * scene so a meeting with boards doesn't have to load Excalidraw until one is opened.
+ */
+function BoardThumb({ scene }: { scene: string }) {
+  const els = useMemo(() => shapes(scene), [scene]);
+  const W = 44;
+  const H = 32;
+  if (!els.length)
+    return (
+      <span className="board-att-thumb empty">
+        <Icon.Whiteboard width={15} height={15} />
+      </span>
+    );
+  const xs = els.flatMap((e) => [e.x, e.x + e.width]);
+  const ys = els.flatMap((e) => [e.y, e.y + e.height]);
+  const [x0, y0] = [Math.min(...xs), Math.min(...ys)];
+  const [w, h] = [Math.max(...xs) - x0 || 1, Math.max(...ys) - y0 || 1];
+  const k = Math.min((W - 8) / w, (H - 8) / h);
+  const ox = (W - w * k) / 2;
+  const oy = (H - h * k) / 2;
+  const X = (x: number) => ox + (x - x0) * k;
+  const Y = (y: number) => oy + (y - y0) * k;
+  return (
+    <svg className="board-att-thumb" viewBox={`0 0 ${W} ${H}`} width={W} height={H} aria-hidden="true">
+      {els.slice(0, 80).map((e, i) => {
+        const [x, y, ww, hh] = [X(Math.min(e.x, e.x + e.width)), Y(Math.min(e.y, e.y + e.height)), Math.abs(e.width) * k, Math.abs(e.height) * k];
+        if (e.type === 'rectangle' || e.type === 'frame') return <rect key={i} x={x} y={y} width={ww} height={hh} rx={1.5} />;
+        if (e.type === 'diamond') return <path key={i} d={`M${x + ww / 2} ${y}L${x + ww} ${y + hh / 2}L${x + ww / 2} ${y + hh}L${x} ${y + hh / 2}Z`} />;
+        if (e.type === 'ellipse') return <ellipse key={i} cx={x + ww / 2} cy={y + hh / 2} rx={ww / 2} ry={hh / 2} />;
+        if (e.type === 'text') return <rect key={i} className="txt" x={x} y={y + hh * 0.3} width={ww} height={Math.max(1, hh * 0.4)} rx={0.5} />;
+        if (e.points?.length) return <polyline key={i} className="ln" points={e.points.map(([px, py]) => `${X(e.x + px)},${Y(e.y + py)}`).join(' ')} />;
+        return <rect key={i} x={x} y={y} width={ww} height={hh} rx={1} />;
+      })}
+    </svg>
+  );
+}
+
+/** A whiteboard's chip, beside the scratches: click to draw in it below, or drag it into Teams as a picture. */
+function BoardChip({ board, name, open, onClick }: { board: Board; name: string; open: boolean; onClick: () => void }) {
+  const n = shapes(board.scene).length;
+  return (
+    <BoardDrag board={board} name={name} className="board-att-drag">
+      <button type="button" className={`scratch-att board-att${open ? ' on' : ''}`} data-board-chip={board.id} title={open ? 'Close the whiteboard' : 'Draw in the whiteboard'} onClick={onClick}>
+        <BoardThumb scene={board.scene} />
+        <span className="scratch-att-text">
+          <span className="scratch-att-title">{name}</span>
+          <span className="scratch-att-sub">
+            {name === 'Whiteboard' ? '' : 'Whiteboard · '}
+            {time(board.createdAt)} · {n ? `${n} ${n === 1 ? 'shape' : 'shapes'}` : 'empty'}
+          </span>
+        </span>
+      </button>
+    </BoardDrag>
+  );
+}
+
+/** The opened whiteboard, under the chips. Click outside it (or its chip, or ×) and it folds away; drawing is saved. */
+function BoardEmbed({ board, name, setData, onClose }: { board: Board; name: string; setData: Dispatch<SetStateAction<Data>>; onClose: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (!live) return;
-    const away = (e: MouseEvent) => !box.current?.contains(e.target as Node) && setLive(false);
+    const away = (e: MouseEvent) => {
+      const t = e.target as Element;
+      if (box.current?.contains(t) || t.closest?.(`[data-board-chip="${board.id}"]`)) return;
+      onClose();
+    };
     window.addEventListener('mousedown', away, true);
     return () => window.removeEventListener('mousedown', away, true);
-  }, [live]);
+  }, [board.id, onClose]);
   const save = (scene: string) => setData((d) => ({ ...d, boards: (d.boards ?? []).map((x) => (x.id === board.id ? { ...x, scene, updatedAt: Date.now() } : x)) }));
   return (
-    <div ref={box} className={`board-embed${live ? ' live' : ''}`} data-board={board.id}>
+    <div ref={box} className="board-embed live" data-board={board.id}>
       <div className="board-embed-head">
         <Icon.Whiteboard width={14} height={14} />
-        <span className="board-embed-title">{board.title || 'Whiteboard'}</span>
-        {!live && <span className="board-embed-hint">Click to draw</span>}
+        <span className="board-embed-title">{name}</span>
         <button type="button" className="icon-btn sm" title="Open full size in Whiteboards" onClick={() => showBoard(board.id)}>
           <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
             <path d="M9.5 2.5h4v4M13.5 2.5L8.5 7.5M6.5 3.5h-3v9h9v-3" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
         </button>
+        <button type="button" className="icon-btn sm board-embed-x" title="Close" aria-label="Close the whiteboard" onClick={onClose}>
+          ×
+        </button>
       </div>
       <div className="board-embed-canvas">
         <Suspense fallback={<div className="board-canvas board-loading">Opening the whiteboard…</div>}>
-          <BoardCanvas scene={board.scene} name={board.title} onSave={save} />
+          <BoardCanvas scene={board.scene} name={name} onSave={save} />
         </Suspense>
-        {!live && <div className="board-embed-cover" onMouseDown={() => setLive(true)} />}
       </div>
     </div>
   );

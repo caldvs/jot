@@ -3,6 +3,7 @@
  * written, and the actions that came out of it. Copied for Teams: formatted (HTML), with plain text for anywhere else.
  */
 import { actionsIn, withoutMarkers } from './actions';
+import { splitOutcome } from './outcome';
 import { IMAGE_MD } from './NoteImage';
 import { dayKey, dayLabel, MENTION_RE, noteTag, personFor, plainTitle, todoTags, type Data, type Entry, type Note, type Scratch, type Todo } from './store';
 
@@ -52,16 +53,19 @@ const withLine = (d: Data, handles: string[] | undefined) => (handles?.length ? 
 const scratchesFor = (d: Data, owner: string) => (d.scratches ?? []).filter((s) => s.for === owner && s.text.trim()).sort((a, b) => a.createdAt - b.createdAt);
 const clock = (t: number) => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 
+/** The meeting's notes, then its scratch pads, then what came of it (its outcome), then the open actions. */
 function assemble(d: Data, style: SummaryStyle, title: string, text: string, actions: Todo[], people?: string[], scratches: Scratch[] = []) {
   const out = [style === 'plain' ? title : `## ${title}`];
   const who = withLine(d, people);
   if (who) out.push(style === 'plain' ? who : `*${who}*`);
-  const written = body(d, text, style);
+  const { main, outcome } = splitOutcome(text);
+  const written = body(d, main, style);
   if (written) out.push('', written);
   for (const s of scratches) {
     const head = `Scratch pad · ${clock(s.createdAt)}`;
     out.push('', style === 'plain' ? head : `### ${head}`, body(d, s.text, style));
   }
+  if (outcome) out.push('', style === 'plain' ? 'Outcome' : '### Outcome', body(d, outcome, style));
   if (actions.length) out.push('', style === 'plain' ? 'Actions' : '### Actions', ...actions.map((t) => actionLine(d, t, style)));
   return out.join('\n');
 }

@@ -36,6 +36,7 @@ import { TemplatesView } from '../TemplatesView';
 import { NewMeeting } from '../NewMeeting';
 import { Palette, type PaletteActions } from '../Palette';
 import { Capture } from '../Capture';
+import { ScratchAttachments } from '../ScratchAttachments';
 import { TOP } from '../folders';
 import { priorityOf, type Priority } from '../store';
 
@@ -412,6 +413,16 @@ const STORIES: Group[] = [
         name: 'Outcome line',
         about: 'What came of a meeting, under its notes. It shows in What I Did.',
         render: ({ data }) => <OutcomeDemo data={data} />,
+      },
+      {
+        name: 'Scratch pads and whiteboards',
+        about: 'What was saved into a meeting, under its notes (ScratchAttachments.tsx). A whiteboard with no name shows its first text. Click a whiteboard to draw in it below; in the Mac app, drag it into Teams as a picture.',
+        height: 560,
+        render: ({ data, setData }) => (
+          <div className="editor">
+            <ScratchAttachments owner="e2" data={data} setData={setData} onMoveIn={noop} />
+          </div>
+        ),
       },
     ],
   },

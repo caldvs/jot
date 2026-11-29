@@ -4,7 +4,7 @@
  */
 import { lazy, Suspense, useEffect, useState, type Dispatch, type SetStateAction } from 'react';
 import * as Icon from './icons';
-import { boardOwner, newBoard, wanted } from './boards';
+import { boardName, boardOwner, newBoard, unnamed, wanted } from './boards';
 import { OwnerLink } from './ScratchesView';
 import { useOfferUndo } from './Undo';
 import type { Board, Data } from './store';
@@ -16,6 +16,9 @@ export const edited = (t: number) => {
   const today = new Date().toDateString() === d.toDateString();
   return today ? d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 };
+
+/** A meeting day, as "Sat 28 Nov". */
+const day = (date: string) => new Date(`${date}T12:00`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
 
 export function WhiteboardsView({ data, setData, openNote }: { data: Data; setData: Dispatch<SetStateAction<Data>>; openNote: (id: string) => void }) {
   const boards = [...(data.boards ?? [])].sort((a, b) => b.updatedAt - a.updatedAt);
@@ -44,7 +47,7 @@ export function WhiteboardsView({ data, setData, openNote }: { data: Data; setDa
   const remove = (b: Board) => {
     setData((d) => ({ ...d, boards: (d.boards ?? []).filter((x) => x.id !== b.id) }));
     setOpenId(boards.find((x) => x.id !== b.id)?.id ?? null);
-    offerUndo(`Deleted the whiteboard “${b.title}”`, () => {
+    offerUndo(`Deleted the whiteboard “${boardName(data, b)}”`, () => {
       setData((d) => ({ ...d, boards: [...(d.boards ?? []).filter((x) => x.id !== b.id), b] }));
       setOpenId(b.id);
     });
@@ -64,11 +67,10 @@ export function WhiteboardsView({ data, setData, openNote }: { data: Data; setDa
           return (
             <button key={b.id} type="button" className={b.id === openId ? 'person-row board-row on' : 'person-row board-row'} onClick={() => setOpenId(b.id)}>
               <span className="board-row-title">
-                <span className="board-row-text">{b.title || 'Whiteboard'}</span>
+                <span className="board-row-text">{boardName(data, b)}</span>
               </span>
               <span className="board-row-sub">
-                {at ? `${at.note.title.trim() || 'Meeting'} · ` : ''}
-                {edited(b.updatedAt)}
+                {at ? `${at.note.title.trim() || 'Meeting'} · ${at.date ? day(at.date) : edited(b.updatedAt)}` : edited(b.updatedAt)}
               </span>
             </button>
           );
@@ -89,11 +91,12 @@ export function WhiteboardsView({ data, setData, openNote }: { data: Data; setDa
 }
 
 function BoardEditor({ board, data, onUpdate, onDelete, openNote }: { board: Board; data: Data; onUpdate: (p: Partial<Board>) => void; onDelete: () => void; openNote: (id: string) => void }) {
-  const [title, setTitle] = useState(board.title);
+  // A board without a name of its own shows an empty field, with what it's called (its first text) as the hint.
+  const own = unnamed(data, board) ? '' : board.title;
+  const [title, setTitle] = useState(own);
   const rename = () => {
     const t = title.trim();
-    if (!t) return setTitle(board.title);
-    if (t !== board.title) onUpdate({ title: t });
+    if (t !== own) onUpdate({ title: t });
   };
   return (
     <div className="board-editor">
@@ -102,7 +105,7 @@ function BoardEditor({ board, data, onUpdate, onDelete, openNote }: { board: Boa
           className="board-title"
           value={title}
           aria-label="Whiteboard name"
-          placeholder="Whiteboard"
+          placeholder={boardName(data, board)}
           onChange={(e) => setTitle(e.target.value)}
           onBlur={rename}
           onKeyDown={(e) => {
@@ -118,7 +121,7 @@ function BoardEditor({ board, data, onUpdate, onDelete, openNote }: { board: Boa
         </span>
       </div>
       <Suspense fallback={<div className="board-canvas board-loading">Opening the whiteboard…</div>}>
-        <BoardCanvas scene={board.scene} name={board.title} onSave={(scene) => onUpdate({ scene })} />
+        <BoardCanvas scene={board.scene} name={boardName(data, board)} onSave={(scene) => onUpdate({ scene })} />
       </Suspense>
     </div>
   );

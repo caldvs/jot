@@ -25,7 +25,7 @@ for (const name of names) {
   const out = join(root, 'node_modules', '.cache', `check-${name}.mjs`);
   if (names.length > 1) console.log(`\n── ${name}`);
   try {
-    execFileSync(esbuild, [join(here, `check-${name}.ts`), '--bundle', '--platform=node', '--format=esm', `--outfile=${out}`, '--log-level=warning'], { stdio: 'inherit' });
+    execFileSync(esbuild, [join(here, `check-${name}.ts`), '--bundle', '--platform=node', '--format=esm', `--outfile=${out}`, '--log-level=warning', '--define:import.meta.env.DEV=false'], { stdio: 'inherit' });
     execFileSync(process.execPath, [out], { stdio: 'inherit' });
   } catch {
     failed.push(name);

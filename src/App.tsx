@@ -7,7 +7,7 @@ import { PagesView } from './PagesView';
 import { CollectionsNav } from './Collections';
 import { PeopleView } from './People';
 import { SpaceFooter, useNewSpace } from './Spaces';
-import { noteText, setPeopleOrder, shows, spaceLook, todayKey, uid, type Data } from './store';
+import { noteText, setPeopleOrder, shows, spaceLook, todayKey, uid, type Data, type Feature } from './store';
 import { HOME, placesIn, viewable } from './places';
 import { useOfferUndo } from './Undo';
 import { useData, type SyncState } from './useData';
@@ -326,11 +326,24 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
 
   const templateCount = useTemplates().length;
   const meetingCount = data.notes.filter((n) => !inNotes(data.collections ?? [], n.collection)).length;
-  const Row = ({ v, icon, label, count, badge }: { v: View; icon: ReactNode; label: string; count?: number; badge?: boolean }) => {
+  // A place turned back on in the space's settings slides in, so you can see where it went.
+  const hidden = data.space?.hide ?? [];
+  const wasHidden = useRef(hidden);
+  const [fresh, setFresh] = useState<Feature[]>([]);
+  useEffect(() => {
+    const back = wasHidden.current.filter((f) => !hidden.includes(f));
+    wasHidden.current = hidden;
+    if (!back.length) return;
+    setFresh(back);
+    const t = setTimeout(() => setFresh([]), 400);
+    return () => clearTimeout(t);
+  }, [hidden.join()]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const Row = ({ v, icon, label, count, badge, feature }: { v: View; icon: ReactNode; label: string; count?: number; badge?: boolean; feature?: Feature }) => {
     const key = PLACES.findIndex((p) => JSON.stringify(p) === JSON.stringify(v)) + 1;
     const tip = `${label}${fitted.rail && count ? ` · ${count}` : ''}${key ? `  ⌘${key}` : ''}`;
     return (
-      <button type="button" className={`nav${is(v) && !query ? ' on' : ''}`} title={fitted.rail || key ? tip : undefined} onClick={() => go(v)}>
+      <button type="button" className={`nav${is(v) && !query ? ' on' : ''}${feature && fresh.includes(feature) ? ' nav-in' : ''}`} title={fitted.rail || key ? tip : undefined} onClick={() => go(v)}>
         <span className="nav-icon">{icon}</span>
         <span className="nav-label">{label}</span>
         {showKeys && key ? <kbd className="nav-key">⌘{key}</kbd> : !!count && <span className="nav-count">{count}</span>}
@@ -388,17 +401,17 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
             <div className="group">
               <Row v={{ kind: 'today' }} icon={<Icon.Calendar className="c-red" />} label="Today" count={dueToday} badge />
               <Row v={{ kind: 'todos', scope: { kind: 'all' } }} icon={<Icon.Todos className="c-blue" />} label="To-Dos" count={open.length} badge />
-              {shows(sp, 'meetings') && <Row v={{ kind: 'notes' }} icon={<Icon.Meetings className="c-indigo" />} label="Meetings" count={meetingCount} />}
-              {shows(sp, 'people') && <Row v={{ kind: 'people' }} icon={<Icon.People className="c-purple" />} label="People" count={data.people.length} />}
-              {shows(sp, 'done') && <Row v={{ kind: 'done' }} icon={<Icon.Clock className="c-indigo" />} label="What I Did" />}
+              {shows(sp, 'meetings') && <Row v={{ kind: 'notes' }} icon={<Icon.Meetings className="c-indigo" />} label="Meetings" feature="meetings" count={meetingCount} />}
+              {shows(sp, 'people') && <Row v={{ kind: 'people' }} icon={<Icon.People className="c-purple" />} label="People" feature="people" count={data.people.length} />}
+              {shows(sp, 'done') && <Row v={{ kind: 'done' }} icon={<Icon.Clock className="c-indigo" />} label="What I Did" feature="done" />}
               <Row v={{ kind: 'scratches' }} icon={<Icon.Note className="c-orange" />} label="Scratches" count={data.scratches?.length} />
               <Row v={{ kind: 'boards' }} icon={<Icon.Whiteboard className="c-orange" />} label="Whiteboards" count={data.boards?.length} />
             </div>
             <CollectionsNav data={data} setData={setData} current={view.kind === 'pages' && !query ? view.collection : null} onOpen={(c) => go({ kind: 'pages', collection: c })} onOpenNote={openNote} onGone={() => go(shows(sp, 'meetings') ? { kind: 'notes' } : HOME)} rail={fitted.rail} />
             {(shows(sp, 'logbook') || shows(sp, 'templates')) && (
               <div className="group">
-                {shows(sp, 'logbook') && <Row v={{ kind: 'todos', scope: { kind: 'logbook' } }} icon={<Icon.Logbook className="c-green" />} label="Logbook" />}
-                {shows(sp, 'templates') && <Row v={{ kind: 'templates' }} icon={<Icon.Template className="c-quiet" />} label="Templates" count={templateCount} />}
+                {shows(sp, 'logbook') && <Row v={{ kind: 'todos', scope: { kind: 'logbook' } }} icon={<Icon.Logbook className="c-green" />} label="Logbook" feature="logbook" />}
+                {shows(sp, 'templates') && <Row v={{ kind: 'templates' }} icon={<Icon.Template className="c-quiet" />} label="Templates" feature="templates" count={templateCount} />}
               </div>
             )}
           </nav>
