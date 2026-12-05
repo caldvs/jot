@@ -2,7 +2,7 @@
  * Pictures in notes: saving pasted or dropped images into the Jot folder's attachments/,
  * and showing one in a note (click to see it large, over the window).
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { folder } from './folder';
 import { slugTag } from './store';
@@ -36,16 +36,110 @@ export async function saveImages(files: File[], prefix: string) {
 
 const imageUrls = new Map<string, Promise<string>>();
 
-/** An image shown large over the whole window. Click anywhere or press Escape to close. */
+/** An image shown large over the whole window. Pinch on the trackpad (or ⌘ and the scroll wheel) to zoom in where
+ * the pointer is, then scroll or drag to move around. Click outside the picture, or click it while it isn't zoomed,
+ * or press Escape to close. */
 function Lightbox({ url, alt, onClose }: { url: string; alt: string; onClose: () => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  const img = useRef<HTMLImageElement>(null);
+  // How far it's zoomed and moved. A ref as well as state, so gesture events in a row build on each other.
+  const [view, setView] = useState({ s: 1, x: 0, y: 0 });
+  const live = useRef(view);
+  const put = (v: { s: number; x: number; y: number }) => {
+    // Zoomed out all the way, it goes back to the middle.
+    const next = v.s <= 1.001 ? { s: 1, x: 0, y: 0 } : v;
+    live.current = next;
+    setView(next);
+  };
+  /** Zooms to scale `s`, keeping the point under (px, py) where it is. */
+  const zoomTo = (s: number, px: number, py: number) => {
+    const v = live.current;
+    const next = Math.min(8, Math.max(1, s));
+    const r = box.current!.getBoundingClientRect();
+    const cx = r.left + r.width / 2;
+    const cy = r.top + r.height / 2;
+    const k = next / v.s;
+    put({ s: next, x: px - cx - k * (px - cx - v.x), y: py - cy - k * (py - cy - v.y) });
+  };
+  const dragged = useRef(false);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && (e.preventDefault(), onClose());
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
+
+  useEffect(() => {
+    const el = box.current!;
+    // Chrome and the browser send a pinch as a wheel event with ctrlKey; scrolling otherwise moves a zoomed picture.
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      if (e.ctrlKey || e.metaKey) return zoomTo(live.current.s * Math.exp(-e.deltaY * 0.01), e.clientX, e.clientY);
+      const v = live.current;
+      if (v.s > 1) put({ ...v, x: v.x - e.deltaX, y: v.y - e.deltaY });
+    };
+    // Safari and the Mac app (WebKit) send a pinch as gesture events with a running scale.
+    let start = 1;
+    let at = { x: 0, y: 0 };
+    type Gesture = Event & { scale: number; clientX: number; clientY: number };
+    const onStart = (e: Event) => {
+      e.preventDefault();
+      start = live.current.s;
+      at = { x: (e as Gesture).clientX, y: (e as Gesture).clientY };
+    };
+    const onChange = (e: Event) => {
+      e.preventDefault();
+      zoomTo(start * (e as Gesture).scale, at.x, at.y);
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    el.addEventListener('gesturestart', onStart);
+    el.addEventListener('gesturechange', onChange);
+    el.addEventListener('gestureend', onChange);
+    return () => {
+      el.removeEventListener('wheel', onWheel);
+      el.removeEventListener('gesturestart', onStart);
+      el.removeEventListener('gesturechange', onChange);
+      el.removeEventListener('gestureend', onChange);
+    };
+    // zoomTo and put only use refs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /** Dragging a zoomed picture moves it. */
+  const onPointerDown = (e: React.PointerEvent) => {
+    dragged.current = false;
+    if (live.current.s <= 1 || e.button !== 0) return;
+    const start = { px: e.clientX, py: e.clientY, ...live.current };
+    const move = (m: PointerEvent) => {
+      const dx = m.clientX - start.px;
+      const dy = m.clientY - start.py;
+      if (Math.abs(dx) + Math.abs(dy) > 3) dragged.current = true;
+      put({ s: start.s, x: start.x + dx, y: start.y + dy });
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  };
+
+  const zoomed = view.s > 1;
   return createPortal(
-    <div className="lightbox" role="dialog" aria-label={alt || 'Image'} onClick={onClose}>
-      <img src={url} alt={alt} draggable={false} />
+    <div
+      ref={box}
+      className={`lightbox${zoomed ? ' zoomed' : ''}`}
+      role="dialog"
+      aria-label={alt || 'Image'}
+      onPointerDown={onPointerDown}
+      onClick={(e) => {
+        if (dragged.current) return;
+        // A zoomed picture stays open when it's clicked; outside it, a click always closes.
+        if (zoomed && e.target === img.current) return;
+        onClose();
+      }}
+    >
+      <img ref={img} src={url} alt={alt} draggable={false} style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.s})` }} />
     </div>,
     document.body,
   );

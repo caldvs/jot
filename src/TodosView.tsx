@@ -13,6 +13,8 @@ export type TodoScope = { kind: 'all' } | { kind: 'logbook' } | { kind: 'search'
       except?: string[];
       /** No "Add action" line: a meeting's actions are written in its notes. */
       noAdd?: boolean;
+      /** The day each to-do was written down, by id, shown at the end of its row. */
+      from?: Record<string, string>;
     };
 
 type Props = {
@@ -216,6 +218,7 @@ export function TodosView({ scope, data, setData, embedded, layout: startAs }: P
                     onDelete={() => remove(t.id)}
                     categories={categories}
                     now={layout === 'list' && !embedded && scope.kind === 'all' ? !!s.now : undefined}
+                    from={scope.kind === 'note' ? scope.from?.[t.id] : undefined}
                   />
                 ))}
               </ul>

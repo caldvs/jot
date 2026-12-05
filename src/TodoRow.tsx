@@ -68,6 +68,7 @@ export function TodoRow({
   onDelete,
   categories,
   now,
+  from,
 }: {
   /** Tags it can be moved to, with the names they show under. */
   categories: { tag: string; label: string }[];
@@ -85,6 +86,8 @@ export function TodoRow({
   onDelete: () => void;
   /** On the To-Dos list: whether it's in Now, which shows a button on hover to move it in or out. */
   now?: boolean;
+  /** In a meeting's "From earlier": the day of the entry it was written in, such as "23 Nov". */
+  from?: string;
 }) {
   const [editing, setEditing] = useState(false);
   const [picking, setPicking] = useState(false);
@@ -211,7 +214,7 @@ export function TodoRow({
             </span>
           ))}
         {!showDoneAt && <DueChip todo={todo} />}
-        {!todo.done && <Age since={todo.createdAt} />}
+        {from ? <span className="todo-from">{from}</span> : !todo.done && <Age since={todo.createdAt} />}
         {showDoneAt && todo.doneAt && <span className="done-at">{timeOf(todo.doneAt)}</span>}
       </span>
       {!todo.done && (

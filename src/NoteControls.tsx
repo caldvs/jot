@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateActio
 import { TodosView } from './TodosView';
 import { useOfferUndo } from './Undo';
 import * as Icon from './icons';
-import { addPerson, noteTag, tagStyle, todoTags, type Data, type Note } from './store';
+import { addPerson, noteTag, tagStyle, todayKey, todoTags, type Data, type Note } from './store';
 import { copyForTeams, type SummaryStyle } from './summary';
 import { isRecurring } from './noteHelpers';
 
@@ -39,17 +39,28 @@ export function NoteActions({ note, data, setData }: { note: Note; data: Data; s
   // doesn't jump as you write; it joins Still open next time you come to the meeting. (To-Dos has it straight away.)
   const known = useMemo(() => new Set(tag ? data.todos.filter((t) => todoTags(t).includes(tag)).map((t) => t.id) : []), [note.id]); // eslint-disable-line react-hooks/exhaustive-deps
   if (meeting && tag) {
-    // A meeting's actions are written in its notes. Up here: every one still open, to go through at the start.
-    const fresh = open.filter((t) => !known.has(t.id)).map((t) => t.id);
-    const still = open.length - fresh.length;
+    // A meeting's actions are written in its notes. Up here: the ones left open in earlier entries, to go through at
+    // the start. The newest entry's own actions are already right there in it, so they aren't repeated.
+    const entries = note.entries ?? [];
+    const ids = (body: string) => [...body.matchAll(/<!-- todo:([\w-]+) -->/g)].map((m) => m[1]);
+    const today = todayKey();
+    const newest = entries.find((e) => e.date <= today)?.date ?? entries[0]?.date ?? '';
+    const own = new Set(entries.filter((e) => e.date >= newest).flatMap((e) => ids(e.body)));
+    const from: Record<string, string> = {};
+    for (const e of entries) {
+      const d = new Date(`${e.date}T12:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+      for (const id of ids(e.body)) from[id] ??= d;
+    }
+    const hide = open.filter((t) => !known.has(t.id) || own.has(t.id)).map((t) => t.id);
+    const still = open.length - hide.length;
     if (!still) return null;
     return (
       <section className="note-actions still-open">
         <h3 className="note-actions-head">
-          Still open
-          <span className="note-actions-count">· {still}</span>
+          From earlier
+          <span className="note-actions-count">{still}</span>
         </h3>
-        <TodosView key={tag} scope={{ kind: 'note', tag, except: fresh, noAdd: true }} data={data} setData={setData} embedded />
+        <TodosView key={tag} scope={{ kind: 'note', tag, except: hide, noAdd: true, from }} data={data} setData={setData} embedded />
       </section>
     );
   }

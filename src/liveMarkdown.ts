@@ -368,12 +368,15 @@ function decorate(view: EditorView): Drawn {
         cells.forEach(([a, b], i) => i < longest.length && (longest[i] = Math.max(longest[i], Math.min(40, l.text.slice(a, b).trim().length))));
         rows.push({ line: l, cells });
       }
-      // Short columns keep their words on one line; the rest of the width goes by how much each holds.
-      const width = longest.map((w) => `flex:${w} 1 0;min-width:calc(${Math.min(w, 12)}ch + 20px)`);
+      // Short columns keep their words on one line; the rest of the width goes by how much each holds. The minimum is
+      // in em, not ch, so the bold header row gets the same widths as the rows under it; and it's never more than an
+      // even share of the row, so a table with many columns still fits and every row lines up.
+      const share = `calc(100% / ${longest.length})`;
+      const width = longest.map((w) => `flex:${w} 1 0;min-width:min(calc(${Math.min(w, 12) * 0.55}em + 20px), ${share})`);
       out.push(Decoration.line({ class: 'md-tsep' }).range(sepLine.from));
       if (sepLine.to > sepLine.from) replace(sepLine.from, sepLine.to);
       rows.forEach(({ line: l, cells }, r) => {
-        out.push(Decoration.line({ class: `md-tr${r === 0 ? ' md-thead' : ''}${r === rows.length - 1 ? ' md-tlast' : ''}` }).range(l.from));
+        out.push(Decoration.line({ class: `md-tr${align.length > 6 ? ' md-twide' : ''}${r === 0 ? ' md-thead' : ''}${r === rows.length - 1 ? ' md-tlast' : ''}` }).range(l.from));
         let prev = 0;
         cells.forEach(([a, b], i) => {
           // The cell's own text, without the spaces round it (a blank cell keeps its spaces to type in).

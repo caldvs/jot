@@ -2064,3 +2064,42 @@ button:focus-visible, [role='menuitem']:focus-visible, [role='radio']:focus-visi
 .ef-row + .ef-row { border-top: 0; margin-top: 6px; }
 .ef-label { width: auto; padding-top: 0; font-size: 12px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--faint); }
 .ef-add:hover { color: var(--quiet); }
+
+/* In the Mac app the see-through window sometimes leaves the old text behind when a row in the Notes tree turns
+   bold, so the name looks doubled. Its own layer makes WebKit repaint the whole row. */
+.collections .nav.tree-row { will-change: transform; }
+
+/* Zooming a picture (NoteImage.tsx): it scales from its middle and follows the fingers with no lag. */
+.lightbox img { transform-origin: 50% 50%; will-change: transform; cursor: zoom-out; }
+.lightbox.zoomed { cursor: default; }
+.lightbox.zoomed img { cursor: grab; animation: none; }
+.lightbox.zoomed img:active { cursor: grabbing; }
+.lightbox { overflow: hidden; }
+
+/* ---- A meeting's entries on one edge (mockup F28): the date as one small line, the writing full width under it ---- */
+.recurring .entries > .entry,
+.recurring .entries > .entry + .entry { display: block; }
+.recurring .entry-side { display: flex; align-items: center; gap: 10px; min-height: 22px; margin-bottom: 6px; padding-right: 72px; }
+.recurring .entry-date,
+.recurring .entry:not(.latest) .entry-date {
+  display: inline-flex; align-items: baseline; gap: 6px; padding: 2px 6px; margin-left: -6px;
+  font-size: 12.5px; font-weight: 600; line-height: 18px; letter-spacing: 0; color: var(--quiet);
+}
+.recurring .entry-when { color: var(--ink-2); }
+.recurring .entry-when.today { color: var(--purple-ink); }
+.recurring .entry-dot { color: var(--faint); font-weight: 500; }
+.recurring .entry-side .entry-people { margin: 0; }
+.recurring .entry-main .entry-body { margin-top: 0; }
+
+/* "From earlier" (NoteControls.tsx): actions left open in earlier entries, in a quiet grey box above the newest. */
+.recurring .note-actions.still-open { background: #f6f6f8; border-radius: 10px; padding: 10px 14px 8px; box-shadow: none; }
+.recurring .note-actions.still-open::after { display: none; }
+.recurring .still-open .note-actions-head { text-transform: none; letter-spacing: 0; font-size: 12px; font-weight: 600; color: var(--quiet); line-height: 20px; gap: 6px; margin-bottom: 2px; }
+.recurring .still-open .note-actions-count { font-size: 12px; font-weight: 500; color: var(--faint); }
+.recurring .still-open .todo { min-height: 30px; margin: 0 -6px; }
+.recurring .still-open .prio, .recurring .still-open .todo-prio { display: none; }
+.todo-from { font-size: 12px; color: var(--faint); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.md-td { hyphens: auto; -webkit-hyphens: auto; }
+/* A table with many columns: smaller text and tighter cells, so each column's words fit. */
+.md-editor .cm-line.md-twide, .pages .note-body .cm-line.md-twide { font-size: 12.5px; }
+.md-twide .md-td { padding: 4px 6px; }

@@ -119,7 +119,7 @@ export function NotesView({ tag, data, setData }: Props) {
     });
   // On the Meetings page a regular meeting's open actions aren't listed again at the top ("Still open"): they're in
   // its entries just below, and twice is harder to read.
-  const actions = open && !(asPage && isRecurring(open)) && <NoteActions note={open} data={data} setData={setData} />;
+  const actions = open && <NoteActions note={open} data={data} setData={setData} />;
   const offerUndo = useOfferUndo();
   const remove = () => {
     const gone = open;

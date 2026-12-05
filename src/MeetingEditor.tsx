@@ -248,11 +248,11 @@ function EntryBlock({
   useEffect(() => {
     if (focus) ref.current?.focus();
   }, [focus]);
-  // "Fri 20 Nov": the weekday first and quieter, like a calendar (the year only when it isn't this year).
+  // "Saturday 5 December": the day in full, on one line (the year only when it isn't this year).
   const day = new Date(`${entry.date}T12:00`);
   const thisYear = day.getFullYear() === new Date().getFullYear();
-  const month = day.toLocaleDateString('en-GB', { month: 'short', ...(thisYear ? {} : { year: 'numeric' }) });
-  const weekday = day.toLocaleDateString('en-GB', { weekday: 'short' });
+  const long = day.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', ...(thisYear ? {} : { year: 'numeric' }) });
+  const when = entry.date === todayKey() ? 'Today' : entry.date > todayKey() ? 'Upcoming' : '';
   const full = day.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   const { main, outcome } = splitOutcome(entry.body);
   const { notes, actions } = splitActions(main);
@@ -274,7 +274,7 @@ function EntryBlock({
 
   return (
     <section className={`entry${latest ? ' latest' : ''}${selected ? ' selected' : ''}`} onMouseDown={onSelect} onFocus={onSelect}>
-      {/* The date down the left, like a diary: the weekday, the day large, the month; then Today or Upcoming. */}
+      {/* The date as one small line above the writing: "Today · Saturday 5 December". Who was there sits beside it. */}
       <div className="entry-side">
         <button
           type="button"
@@ -289,12 +289,10 @@ function EntryBlock({
           }}
           onClick={() => wasSelected.current && setPicking((p) => !p)}
         >
-          <span className="entry-weekday">{weekday}</span>
-          <b>{day.getDate()}</b>
-          <span className="entry-month">{month}</span>
+          {when && <span className={`entry-when${when === 'Today' ? ' today' : ''}`}>{when}</span>}
+          {when && <span className="entry-dot">·</span>}
+          {long}
         </button>
-        {entry.date === todayKey() && <span className="entry-pill">Today</span>}
-        {entry.date > todayKey() && <span className="entry-pill quiet">Upcoming</span>}
         {picking && <DatePicker value={entry.date} onPick={(d) => d && onChange({ date: d })} onClose={() => setPicking(false)} />}
         {/* Who was there (a 1:1 is always the same two of you, so it doesn't ask). */}
         {!oneToOne && (
