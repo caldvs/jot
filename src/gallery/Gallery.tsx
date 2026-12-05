@@ -397,7 +397,7 @@ const STORIES: Group[] = [
           </div>
         ),
       },
-      { name: 'To-Dos', about: 'Every open to-do, grouped by tag, with the add line on top.', frame: 'content', height: 640, render: ({ data, setData }) => <TodosView scope={{ kind: 'all' }} data={data} setData={setData} /> },
+      { name: 'To-Dos', about: 'Every open to-do: Now on top (the ones marked high or urgent, or with the sun on hover), then the groups busiest first, then Everything else.', frame: 'content', height: 760, render: ({ data, setData }) => <TodosView scope={{ kind: 'all' }} data={data} setData={setData} layout="list" /> },
       { name: 'To-Dos as a grid', about: 'The same groups as cards, 3 across when wide, 2 in a normal window, 1 when narrow.', frame: 'content', height: 640, render: ({ data, setData }) => <TodosView scope={{ kind: 'all' }} data={data} setData={setData} layout="grid" /> },
       { name: 'Logbook', about: 'Everything done, newest first, with when.', frame: 'content', height: 520, render: ({ data, setData }) => <TodosView scope={{ kind: 'logbook' }} data={data} setData={setData} /> },
       { name: 'Today', about: 'Today’s meetings and what’s due.', frame: 'content', height: 640, render: ({ data, setData }) => <TodayView data={data} setData={setData} openNote={noop} newEntry={noop} /> },

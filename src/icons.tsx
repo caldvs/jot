@@ -188,6 +188,13 @@ export const House = (p: SVGProps<SVGSVGElement>) => (
     <path d="M3.5 11 12 4l8.5 7M6 9.5v10h12v-10" />
   </I>
 );
+/** Now, on the To-Dos list: what you picked to work on today. */
+export const Sun = (p: SVGProps<SVGSVGElement>) => (
+  <I {...p}>
+    <circle cx="12" cy="12" r="3.8" />
+    <path d="M12 3v1.8M12 19.2V21M3 12h1.8M19.2 12H21M5.6 5.6l1.3 1.3M17.1 17.1l1.3 1.3M5.6 18.4l1.3-1.3M17.1 6.9l1.3-1.3" />
+  </I>
+);
 export const Star = (p: SVGProps<SVGSVGElement>) => (
   <I {...p}>
     <path d="m12 4 2.4 5 5.4.6-4 3.7 1.1 5.4L12 16l-4.9 2.7 1.1-5.4-4-3.7 5.4-.6Z" />

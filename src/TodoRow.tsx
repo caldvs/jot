@@ -46,11 +46,12 @@ function useCollapse(ref: React.RefObject<HTMLElement | null>, on: boolean, gapB
 }
 
 /** A group of to-dos (a section). Closes up, with the gap below it, when all of its to-dos are leaving. */
-export function Group({ leaving, children }: { leaving: boolean; children: ReactNode }) {
+/** `now`: the To-Dos list's Now section, drawn as a card. */
+export function Group({ leaving, now, children }: { leaving: boolean; now?: boolean; children: ReactNode }) {
   const el = useRef<HTMLElement>(null);
   useCollapse(el, leaving, true);
   return (
-    <section ref={el} className={leaving ? 'section leaving' : 'section'}>
+    <section ref={el} className={`section${now ? ' now' : ''}${leaving ? ' leaving' : ''}`}>
       {children}
     </section>
   );
@@ -66,6 +67,7 @@ export function TodoRow({
   onChange,
   onDelete,
   categories,
+  now,
 }: {
   /** Tags it can be moved to, with the names they show under. */
   categories: { tag: string; label: string }[];
@@ -81,6 +83,8 @@ export function TodoRow({
   onToggle: () => void;
   onChange: (p: Partial<Todo>) => void;
   onDelete: () => void;
+  /** On the To-Dos list: whether it's in Now, which shows a button on hover to move it in or out. */
+  now?: boolean;
 }) {
   const [editing, setEditing] = useState(false);
   const [picking, setPicking] = useState(false);
@@ -212,6 +216,16 @@ export function TodoRow({
       </span>
       {!todo.done && (
         <span className="todo-actions">
+          {now !== undefined && (
+            <button
+              type="button"
+              className={now ? 'icon-btn sm now-btn on' : 'icon-btn sm now-btn'}
+              title={now ? 'Take out of Now' : 'Move to Now'}
+              onClick={() => onChange({ title: withPriority(todo.title, now ? 0 : 1) })}
+            >
+              <Icon.Sun width={15} height={15} />
+            </button>
+          )}
           {reminders && (
             <button
               type="button"
@@ -300,14 +314,16 @@ function timeOf(t: number) {
 }
 
 /**
- * How long a to-do has been open, once that's a while: grey from a week, amber from two weeks, red from a month.
- * Shown as 9d, 3w or 2mo, with the exact age on hover.
+ * How long a to-do has been open, once that means something: from two weeks, a little darker from a month. Younger
+ * ones show nothing, so the age reads as "this has been waiting" rather than noise on every row. Never red: an old
+ * to-do is a nudge, not an error.
+ * Shown as 3w or 2mo, with the exact age on hover.
  */
 function Age({ since }: { since: number }) {
   const days = Math.floor((Date.now() - since) / 864e5);
-  if (days < 7) return null;
-  const level = days >= 30 ? 'old' : days >= 14 ? 'aging' : 'week';
-  const label = days < 14 ? `${days}d` : days < 60 ? `${Math.floor(days / 7)}w` : `${Math.floor(days / 30)}mo`;
+  if (days < 14) return null;
+  const level = days >= 30 ? 'old' : 'aging';
+  const label = days < 60 ? `${Math.floor(days / 7)}w` : `${Math.floor(days / 30)}mo`;
   return (
     <span className={`age ${level}`} title={`Open for ${days} days`}>
       <Icon.Clock width={12} height={12} />

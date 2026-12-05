@@ -97,12 +97,32 @@ export function TodosView({ scope, data, setData, embedded, layout: startAs }: P
       : a.due ? -1 : b.due ? 1 : a.createdAt - b.createdAt);
   const all = data.todos;
 
-  let sections: { title?: string; tag?: string; items: Todo[] }[] = [];
+  let sections: { title?: string; tag?: string; now?: boolean; other?: boolean; items: Todo[] }[] = [];
   switch (scope.kind) {
     case 'all': {
       const items = all.filter(visible).sort(byDue);
-      // Grouped by first #tag: untagged on top, then each tag A–Z.
       const first = (t: Todo) => todoTags(t)[0];
+      if (layout === 'list' && !embedded) {
+        // The list answers "what next?" before "where does it live?". Now, on top: the to-dos you've marked high or
+        // urgent (! or !!, or the sun on a row), from every group, each with its group as a tag. You pick them, say
+        // in the morning; a date alone doesn't put anything there. Then the groups, busiest first. A group with only
+        // one to-do left goes into Everything else, with the to-dos that have no tag, so there are fewer headings.
+        const isNow = (t: Todo) => priorityOf(t) >= 1;
+        const now = items.filter(isNow);
+        const rest = items.filter((t) => !isNow(t));
+        const count = (tag: string) => rest.filter((t) => first(t) === tag).length;
+        const tags = [...new Set(rest.map(first).filter(Boolean) as string[])]
+          .filter((tag) => count(tag) > 1)
+          .sort((a, b) => count(b) - count(a) || a.localeCompare(b));
+        const other = rest.filter((t) => !first(t) || !tags.includes(first(t)!));
+        sections = [
+          { title: 'Now', now: true, items: now },
+          ...tags.map((tag) => ({ title: tag, tag, items: rest.filter((t) => first(t) === tag) })),
+          { title: tags.length ? 'Everything else' : undefined, other: true, items: other },
+        ];
+        break;
+      }
+      // Board and grid: grouped by first #tag, untagged on top, then each tag A–Z.
       const tags = [...new Set(items.map(first).filter(Boolean) as string[])].sort();
       sections = [{ items: items.filter((t) => !first(t)) }, ...tags.map((tag) => ({ title: tag, tag, items: items.filter((t) => first(t) === tag) }))];
       break;
@@ -170,18 +190,25 @@ export function TodosView({ scope, data, setData, embedded, layout: startAs }: P
       )}
       {!board && wrapGrid(sections.map(
         (s, i) =>
-          s.items.length > 0 && (
+          (s.items.length > 0 || (s.now && !empty)) && (
             // When everything in a group is leaving, the group's heading and the gap above the next group close with it.
-            <Group key={s.title ?? i} leaving={s.items.every((t) => fading && t.done && scope.kind !== 'logbook' && lingering.has(t.id))}>
-              {(s.title || grid) && (
+            <Group key={s.title ?? i} now={s.now} leaving={s.items.length > 0 && s.items.every((t) => fading && t.done && scope.kind !== 'logbook' && lingering.has(t.id))}>
+              {s.now ? (
+                <h2 className="section-head now-head">
+                  <Icon.Sun className="now-sun" width={17} height={17} />
+                  Now
+                  {s.items.length > 0 && <span className="section-count">{s.items.filter((t) => !t.done).length}</span>}
+                </h2>
+              ) : (s.title || grid) && (
                 <h2 className="section-head">
                   {/* The group's colour as a small dot, so the name can be ink like every other heading. */}
                   {s.tag && <i className="section-dot" style={{ background: tagColor(s.tag) }} />}
                   {s.tag ? tagName(s.tag) : (s.title ?? 'No tag')}
-                  {(s.tag || grid) && <span className="section-count">{s.items.filter((t) => !t.done).length}</span>}
+                  {(s.tag || grid || s.other) && <span className="section-count">{s.items.filter((t) => !t.done).length}</span>}
                   {scope.kind === 'logbook' && <span className="section-count">{s.items.length}</span>}
                 </h2>
               )}
+              {s.now && s.items.length === 0 && <p className="now-hint">Nothing here yet. Point at a to-do and click its sun, or end it with ! to move it here.</p>}
               <ul className="todos">
                 {s.items.map((t) => (
                   <TodoRow
@@ -195,6 +222,7 @@ export function TodosView({ scope, data, setData, embedded, layout: startAs }: P
                     onChange={(p) => update(t.id, p)}
                     onDelete={() => remove(t.id)}
                     categories={categories}
+                    now={layout === 'list' && !embedded && scope.kind === 'all' ? !!s.now : undefined}
                   />
                 ))}
               </ul>
