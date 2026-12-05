@@ -1951,42 +1951,45 @@ button:focus-visible, [role='menuitem']:focus-visible, [role='radio']:focus-visi
 .recurring .entries > .entry:first-child { border-top: 0; padding-top: 8px; }
 .meet-settings-pop .seg { background: rgb(0 0 0 / 0.035); }
 
-/* ---- Meetings as a page (MeetingsPage.tsx): every meeting a row, names on the left so they stay in sight while
-   a note slides over the right of the page. ---- */
-.notes.paged { position: relative; overflow: hidden; }
+/* ---- Meetings as a page (MeetingsPage.tsx): every meeting a row, in a column in the middle of the page. When a note
+   slides over the right, the column moves to the left and narrows to what's still in sight. ---- */
+.notes.paged { position: relative; overflow: hidden; --sheet-w: max(460px, min(720px, calc(100% - 300px))); --ease: cubic-bezier(0.32, 0.72, 0, 1); }
 .meet-page { flex: 1; min-width: 0; display: flex; flex-direction: column; background: #fff; }
-.mp-top { display: flex; align-items: center; gap: 8px; height: 52px; padding: 0 20px 0 28px; flex: none; border-bottom: 0.5px solid var(--hair); }
-.mp-top h2 { margin: 0 auto 0 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
-.mp-top .mac-btn { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 11px 0 9px; border-radius: 8px; font-size: 13px; }
-.mp-scroll { flex: 1; overflow-y: auto; padding: 4px 20px 40px; }
-.mp-scroll section { margin-top: 18px; }
+.mp-col { width: min(640px, 100%); margin-left: calc((100% - min(640px, 100%)) / 2); transition: margin-left 0.26s var(--ease), width 0.26s var(--ease); }
+.notes.paged.open .mp-col { width: max(240px, calc(100% - var(--sheet-w) - 12px)); margin-left: 0; }
+.mp-head { flex: none; padding: 0 20px; }
+.mp-top { display: flex; align-items: center; gap: 8px; height: 60px; padding: 0 8px; overflow: hidden; }
+.mp-top h2 { margin: 0 auto 0 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
+.mp-top .mac-btn { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 11px 0 9px; border-radius: 8px; font-size: 13px; }
+/* With a note open, the search and buttons step aside: the narrow column is for names. */
+.notes.paged.open .mp-top :is(.mp-find, .mac-btn) { display: none; }
+.mp-scroll { flex: 1; overflow-y: auto; padding: 0 20px 40px; }
+.mp-scroll section { margin-top: 14px; }
 .mp-scroll h3 { margin: 0 0 4px; padding: 0 8px; font-size: 12px; font-weight: 600; color: var(--quiet); }
 .mp-scroll h3 small { margin-left: 4px; font-size: 12px; font-weight: 400; color: var(--faint); }
-/* The columns: name, two quiet details, open actions, faces. */
-.mp-row { display: grid; grid-template-columns: minmax(160px, 260px) 150px 110px 44px 1fr; align-items: center; gap: 12px; width: 100%; min-height: 36px; padding: 4px 8px; border-radius: 8px; text-align: left; font-size: 13.5px; color: var(--ink); }
+.mp-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 38px; padding: 4px 8px; border-radius: 8px; text-align: left; font-size: 13.5px; color: var(--ink); }
 .mp-row + .mp-row { box-shadow: 0 -0.5px 0 var(--hair); }
 .mp-row:hover { background: var(--hover); box-shadow: none; }
 .mp-row:hover + .mp-row { box-shadow: none; }
 .mp-row.on { background: var(--tint); box-shadow: none; }
 .mp-row.on + .mp-row { box-shadow: none; }
 .mp-row.on .mp-name { color: #0a63c9; }
-.mp-name { display: flex; align-items: center; gap: 10px; min-width: 0; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mp-name { flex: 1; display: flex; align-items: center; gap: 10px; min-width: 0; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mp-name .recur-face { width: 24px; height: 24px; font-size: 9.5px; }
-.mp-q { font-size: 12.5px; color: var(--quiet); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
-.mp-q.late { color: var(--red); }
-.mp-acts { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--purple-ink); font-variant-numeric: tabular-nums; }
-.mp-acts i { width: 11px; height: 11px; border: 1.4px solid var(--purple); border-radius: 3px; }
-.mp-row .once-faces { justify-self: start; }
+/* Who's in it: a face each, side by side, with initials. */
+.mp-faces { flex: none; display: inline-flex; align-items: center; gap: 4px; }
+.mp-faces i { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; color: #fff; font-size: 8.5px; font-weight: 700; font-style: normal; letter-spacing: 0.02em; }
+.mp-faces small { margin-left: 2px; font-size: 11.5px; color: var(--quiet); }
 
 /* The note slides in over the right of the page and away again; the page behind doesn't move. */
-.meet-sheet { position: absolute; top: 0; right: 0; bottom: 0; width: min(720px, calc(100% - 300px)); min-width: 460px; display: flex; background: #fff; border-radius: 12px 0 0 12px; box-shadow: -0.5px 0 0 rgb(0 0 0 / 0.14), -16px 0 40px rgb(0 0 0 / 0.12); z-index: 5; animation: sheet-in 0.26s cubic-bezier(0.32, 0.72, 0, 1); }
+.meet-sheet { position: absolute; top: 0; right: 0; bottom: 0; width: var(--sheet-w); display: flex; background: #fff; border-radius: 12px 0 0 12px; box-shadow: -0.5px 0 0 rgb(0 0 0 / 0.14), -16px 0 40px rgb(0 0 0 / 0.12); z-index: 5; animation: sheet-in 0.26s var(--ease); }
 .meet-sheet.closing { animation: sheet-out 0.18s ease-in forwards; }
 @keyframes sheet-in { from { transform: translateX(100%); } }
 @keyframes sheet-out { to { transform: translateX(100%); } }
 .meet-sheet > .editor { flex: 1; min-width: 0; }
 .meet-sheet-close { position: absolute; top: 10px; left: 12px; z-index: 2; width: 28px; height: 28px; font-size: 18px; color: var(--quiet); }
 .meet-sheet .editor-bar { padding-left: 48px; }
-.mp-find { display: flex; align-items: center; gap: 6px; width: 200px; height: 28px; margin-right: 4px; padding: 0 9px; border-radius: 8px; background: var(--fill); color: var(--faint); }
+.mp-find { display: flex; align-items: center; gap: 6px; flex: 0 1 200px; min-width: 120px; height: 28px; margin-right: 4px; padding: 0 9px; border-radius: 8px; background: var(--fill); color: var(--faint); }
 .mp-find:focus-within { background: #fff; box-shadow: 0 0 0 3px rgb(0 122 255 / 0.22), 0 0 0 0.5px var(--edge); }
 .mp-find input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; font: inherit; font-size: 13px; color: var(--ink); }
 .mp-find input::-webkit-search-cancel-button { display: none; }

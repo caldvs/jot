@@ -264,7 +264,7 @@ export function NotesView({ tag, data, setData }: Props) {
   }, [asPage, openId]);
   if (asPage)
     return (
-      <div className="notes paged">
+      <div className={`notes paged${open && !closing ? ' open' : ''}`}>
         {settingUp && <NewMeeting data={data} setData={setData} onCreate={createMeeting} onClose={() => setSettingUp(false)} />}
         <MeetingsPage title={tag ? `#${tag}` : 'Meetings'} data={data} ones={ones} groups={groups} oneTime={oneTime} openId={openId} onOpen={select} onBlank={close} onNewRegular={() => create(true)} onNewOne={() => create(false)} />
         {open && (

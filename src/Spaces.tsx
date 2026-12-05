@@ -14,6 +14,7 @@ import { COLLECTION_COLORS, FEATURES, SPACE_ICONS, spaceLook, type Data, type Fe
 import { useOfferUndo } from './Undo';
 import { curtainCancel, curtainDown, spaceReady } from './SpaceCurtain';
 import type { SyncState } from './useData';
+import { useRemindersContext } from './useReminders';
 
 /** Set once you've said no to importing from the old Todos app, so it isn't offered again. */
 const IMPORT_HIDDEN = 'jot.import.hidden';
@@ -315,6 +316,8 @@ function SpaceSheet({ space, path, onSave, onClose }: { space?: Space; path: str
   const [icon, setIcon] = useState<SpaceIcon>(look.icon);
   const [hide, setHide] = useState<Feature[]>(space?.hide ?? []);
   const [meetingsPage, setMeetingsPage] = useState(!!space?.meetingsPage);
+  // Notifications are this Mac's, not the folder's: the same in every space.
+  const reminders = useRemindersContext();
   // Every change shows at once: there's nothing to save.
   const first = useRef(true);
   useEffect(() => {
@@ -389,6 +392,15 @@ function SpaceSheet({ space, path, onSave, onClose }: { space?: Space; path: str
         </>
       )}
       <p className="folder-note space-sheet-note">Turning something off only hides it. Its files stay in the folder and come back when you turn it on.</p>
+      {reminders && (
+        <>
+          <div className="space-sheet-label">On this Mac</div>
+          <label className="space-toggle">
+            <span title="Reminders for to-dos with a time, and the count of overdue ones on the Dock icon. For every space.">Notifications</span>
+            <input type="checkbox" role="switch" checked={reminders.enabled} onChange={() => reminders.setEnabled(!reminders.enabled)} />
+          </label>
+        </>
+      )}
       <div className="collection-sheet-btns">
         <button type="submit" className="btn">
           Done

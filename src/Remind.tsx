@@ -30,7 +30,7 @@ export function DueChip({ todo }: { todo: Todo }) {
   const tip = on
     ? `Notifies:\n${stagesFor(todo)
         .map((s) => `${s.at <= r.now ? '✓' : '○'} ${s.label} (${whenLabel(s.at, r.now)})${s.sound ? ', with sound' : ''}`)
-        .join('\n')}${r.enabled ? '' : '\n\nNotifications are off (⌘K › Turn reminder notifications on).'}`
+        .join('\n')}${r.enabled ? '' : '\n\nNotifications are off (⌘K › Turn notifications on).'}`
     : 'No reminder';
   return (
     <span className={`due-time ${urgency}`} title={tip}>

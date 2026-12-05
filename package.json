@@ -21,7 +21,8 @@
     "check:spaces": "node scripts/check.mjs spaces",
     "check:regulars": "node scripts/check.mjs regulars",
     "check:reminders": "node scripts/check.mjs reminders",
-    "check:schedule": "node scripts/check.mjs schedule"
+    "check:schedule": "node scripts/check.mjs schedule",
+    "seed:dev": "esbuild scripts/dev-seed.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/dev-seed.mjs --log-level=warning --define:import.meta.env.DEV=false && node node_modules/.cache/dev-seed.mjs"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.4",

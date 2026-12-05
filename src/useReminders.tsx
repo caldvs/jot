@@ -2,7 +2,8 @@
  * Keeps reminders going: works out the notifications due over the next day and a half and hands them to
  * the Mac app, which shows them on time even while the window is hidden (src-tauri/src/alerts.rs).
  * In a browser (npm run dev) they're shown with the browser's notifications instead, while the tab is open.
- * Also sets the Dock badge to the number of open to-dos whose time has passed.
+ * Also sets the Dock badge to the number of open to-dos whose time has passed. Turning notifications off (⌘K, or
+ * the switch in a space's settings) stops both; it's for this Mac, in every space.
  */
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { alertsFor, meetingsOf, overdueCount, type Alert, type Meeting } from './reminders';
@@ -17,7 +18,7 @@ export type Reminders = {
   meetings: Meeting[];
   people: Person[];
   setRemind: (todoId: string, remind: string | undefined) => void;
-  /** Whether notifications are sent at all (reminders still show on to-dos when off). */
+  /** Whether Jot notifies at all: reminders and the Dock badge (reminders still show on to-dos when off). */
   enabled: boolean;
   setEnabled: (on: boolean) => void;
   test: () => void;
@@ -82,7 +83,7 @@ export function useReminders(data: Data, setData: Dispatch<SetStateAction<Data>>
     return () => timers.forEach(clearTimeout);
   }, [json]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const badge = overdueCount(data, now);
+  const badge = enabled ? overdueCount(data, now) : 0;
   useEffect(() => {
     if (!invoke) return;
     invoke('plugin:window|set_badge_count', { label: 'main', value: badge || null }).catch(() => {});
