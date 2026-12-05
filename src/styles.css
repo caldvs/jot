@@ -681,8 +681,12 @@ body.blk-moving, body.blk-moving * { cursor: grabbing !important; user-select: n
 .entry-head .entry-pill { white-space: nowrap; flex: none; }
 .entry-head .people-chip { flex: none; }
 @container (max-width: 440px) { .entry-weekday, .entry-head .entry-pill.quiet { display: none; } }
-/* Headings written inside an entry organise it, so they stay under the date: bold labels at text size. */
-.entry-body .md-h { line-height: inherit; color: var(--ink); font-size: 0.97em; }
+/* Headings written inside an entry organise it: a heading and a subheading step up from the text, but stay smaller
+   than the date beside them. */
+.entry-body .md-h { color: var(--ink); }
+.entry-body .md-h1 { font-size: 1.3em; line-height: 1.3; }
+.entry-body .md-h2 { font-size: 1.12em; line-height: 1.35; }
+.entry-body .md-h3 { font-size: 1em; }
 
 /* Who was there, on the date line */
 .people-chip { position: relative; display: inline-flex; }
