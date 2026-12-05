@@ -19,11 +19,9 @@ import { PaneDivider } from './PaneDivider';
 import { Palette, type PaletteActions } from './Palette';
 import { TodayView } from './TodayView';
 import { DoneView } from './DoneView';
-import { TemplatesView } from './TemplatesView';
 import { ScratchesView, wantedScratch } from './ScratchesView';
 import { WhiteboardsView } from './WhiteboardsView';
 import { wanted } from './boards';
-import { useTemplates } from './templates';
 import { emitTo, listen } from '@tauri-apps/api/event';
 import { saveScratch, scratchTargets, type ScratchSave } from './scratchSave';
 import { RemindersProvider, useReminders } from './useReminders';
@@ -31,7 +29,7 @@ import './spaces.css';
 import { useFocusMode } from './focusMode';
 import { ModeSwitch, type Mode } from './ModeSwitch';
 
-export type View = { kind: 'today' } | { kind: 'todos'; scope: TodoScope } | { kind: 'notes'; tag?: string } | { kind: 'pages'; collection: string } | { kind: 'people' } | { kind: 'templates' } | { kind: 'trash' } | { kind: 'done' } | { kind: 'boards' } | { kind: 'scratches' };
+export type View = { kind: 'today' } | { kind: 'todos'; scope: TodoScope } | { kind: 'notes'; tag?: string } | { kind: 'pages'; collection: string } | { kind: 'people' } | { kind: 'trash' } | { kind: 'done' } | { kind: 'boards' } | { kind: 'scratches' };
 
 type Invoke = (cmd: string, args?: Record<string, unknown>) => Promise<unknown>;
 /** The Mac app's bridge to Rust, or undefined in a browser. */
@@ -84,17 +82,6 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
   // Going somewhere that needs its view on screen first (a note in Notes, a person in People):
   // switch view, then tell it once it's there.
   const after = (event: string, detail: unknown) => setTimeout(() => window.dispatchEvent(new CustomEvent(event, { detail })));
-  // From a template menu anywhere: "Edit templates…" (detail: the template to show, if any).
-  useEffect(() => {
-    const onManage = (e: Event) => {
-      setQuery('');
-      setView({ kind: 'templates' });
-      const id = (e as CustomEvent<string | undefined>).detail;
-      if (id) setTimeout(() => window.dispatchEvent(new CustomEvent('jot:open-template', { detail: id })));
-    };
-    window.addEventListener('jot:manage-templates', onManage);
-    return () => window.removeEventListener('jot:manage-templates', onManage);
-  }, []);
   // A whiteboard from anywhere (a meeting day's chip, say): Whiteboards, with it open.
   useEffect(() => {
     const onShow = (e: Event) => {
@@ -343,7 +330,6 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
   };
 
 
-  const templateCount = useTemplates().length;
   const meetingCount = data.notes.filter((n) => !inNotes(data.collections ?? [], n.collection)).length;
   // A place turned back on in the space's settings slides in, so you can see where it went.
   const hidden = data.space?.hide ?? [];
@@ -429,10 +415,9 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
                   <Row v={{ kind: 'scratches' }} icon={<Icon.Note className="c-orange" />} label="Scratches" count={data.scratches?.length} />
                   <Row v={{ kind: 'boards' }} icon={<Icon.Whiteboard className="c-orange" />} label="Whiteboards" count={data.boards?.length} />
                 </div>
-                {(shows(sp, 'logbook') || shows(sp, 'templates')) && (
+                {shows(sp, 'logbook') && (
                   <div className="group">
-                    {shows(sp, 'logbook') && <Row v={{ kind: 'todos', scope: { kind: 'logbook' } }} icon={<Icon.Logbook className="c-green" />} label="Logbook" feature="logbook" />}
-                    {shows(sp, 'templates') && <Row v={{ kind: 'templates' }} icon={<Icon.Template className="c-quiet" />} label="Templates" feature="templates" count={templateCount} />}
+                    <Row v={{ kind: 'todos', scope: { kind: 'logbook' } }} icon={<Icon.Logbook className="c-green" />} label="Logbook" feature="logbook" />
                   </div>
                 )}
               </>
@@ -459,8 +444,6 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
             <TrashView data={data} setData={setData} />
           ) : view.kind === 'people' ? (
             <PeopleView data={data} setData={setData} />
-          ) : view.kind === 'templates' ? (
-            <TemplatesView data={data} setData={setData} />
           ) : view.kind === 'pages' ? (
             <PagesView key={view.collection} collection={view.collection} data={data} setData={setData} onOpenFolder={(c) => go({ kind: 'pages', collection: c })} />
           ) : view.kind === 'boards' ? (

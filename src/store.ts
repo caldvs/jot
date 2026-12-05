@@ -56,8 +56,6 @@ export type Note = {
   actionTag?: string;
   /** Who it's with: people's @handles. (A recurring note keeps them per entry.) */
   people?: string[];
-  /** A recurring note's template: each new entry starts from it (see templates.ts). */
-  template?: string;
   /** A recurring note's schedule, as written: "every 2 weeks on wed at 10:00 from 2026-11-25" (see schedule.ts). */
   repeats?: string;
   /** In Notes (not Meetings): the collection it's in (a Collection's id). Saved under pages/<collection>/. */
@@ -120,13 +118,12 @@ export type Data = {
 };
 
 /** The parts of Jot a space can hide. Hiding only hides: the files stay, and come back when turned on. */
-export type Feature = 'meetings' | 'people' | 'done' | 'logbook' | 'templates';
+export type Feature = 'meetings' | 'people' | 'done' | 'logbook';
 export const FEATURES: { id: Feature; label: string }[] = [
   { id: 'meetings', label: 'Meetings and 1:1s' },
   { id: 'people', label: 'People' },
   { id: 'done', label: 'What I Did' },
   { id: 'logbook', label: 'Logbook' },
-  { id: 'templates', label: 'Templates' },
 ];
 export const SPACE_ICONS = ['work', 'home', 'star', 'folder'] as const;
 export type SpaceIcon = (typeof SPACE_ICONS)[number];
@@ -363,7 +360,8 @@ function demoRecurring(): Note[] {
     },
     {
       id: uid(),
-      title: '1:1 with Sam',
+      title: 'Sam Patel',
+      people: ['sam'],
       body: '',
       createdAt: now - 30 * 864e5,
       updatedAt: now - 16 * 864e5,
@@ -454,6 +452,26 @@ export function retag(d: Data, from: string, to: string): Data {
     todos: d.todos.map(fix),
     trash: d.trash.map((x) => (x.kind === 'todo' ? { ...x, item: fix(x.item) } : x)),
   };
+}
+
+/**
+ * 1:1s are named after their person now ("Maya Okafor"); older ones were "1:1 with Maya Okafor". This renames those
+ * when a folder opens. The tag stays as it was (it's kept as the note's own), so to-dos don't change. One whose
+ * person can't be found, or whose new name another meeting already has, is left alone.
+ */
+export function renameOneToOnes(d: Data): Data {
+  let changed = false;
+  const titles = new Set(d.notes.filter((n) => n.entries).map((n) => n.title.trim().toLowerCase()));
+  const notes = d.notes.map((n) => {
+    const named = n.entries && /^1[:-]1\s+with\s+(.+)$/i.exec(n.title.trim())?.[1];
+    if (!named || (n.people?.length ?? 0) > 1) return n;
+    const person = n.people?.length === 1 ? personFor(d.people, n.people[0]) : personFor(d.people, named);
+    if (!person || titles.has(person.name.trim().toLowerCase())) return n;
+    titles.add(person.name.trim().toLowerCase());
+    changed = true;
+    return { ...n, title: person.name, actionTag: noteTag(n), people: n.people?.length ? n.people : [person.handle] };
+  });
+  return changed ? { ...d, notes } : d;
 }
 
 // ---- People and @mentions ----

@@ -5,14 +5,15 @@ import { useLinkedTodos } from './LinkedTodoTools';
 import { ParticipantsChip } from './People';
 import { DatePicker } from './DatePicker';
 import * as Icon from './icons';
-import { dayLabel, parseDay, personFor, tagStyle, tagsOf, todayKey, type Data, type Entry, type Note } from './store';
-import { entrySummary } from './summary';
-import { fillTemplate, templateById } from './templates';
+import { dayLabel, parseDay, personFor, todayKey, type Data, type Entry, type Note } from './store';
+import { copyForTeams, entrySummary } from './summary';
 import { ScheduleSeg } from './ScheduleControl';
-import { meetingDates, parseRepeats, scheduleOf, upcomingDates } from './schedule';
-import { joinOutcome, splitOutcome } from './outcome';
+import { describeSchedule, meetingDates, parseRepeats, scheduleOf, upcomingDates } from './schedule';
+import { joinActions, joinOutcome, splitActions, splitOutcome } from './outcome';
 import { newEntry, untouched } from './noteHelpers';
-import { CopyMenu, TemplatePicker, useAddPerson } from './NoteControls';
+import { CopyMenu, useAddPerson } from './NoteControls';
+import { ContextMenu } from './ContextMenu';
+import { useOfferUndo } from './Undo';
 import { NewBoardButton, ScratchAttachments } from './ScratchAttachments';
 
 /** How many earlier entries show before "Show earlier". */
@@ -56,11 +57,9 @@ export function RecurringEditor({
     return () => window.removeEventListener('mousedown', away);
   }, [selectedId]);
   const today = todayKey();
-  const tags = tagsOf(note);
+  const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
+  const notice = useOfferUndo();
 
-  const template = templateById(note.template);
-  // Where typing starts in an entry that's still just its template.
-  const startAt = template ? fillTemplate(template).cursor : -1;
   const sorted = (next: Entry[]) => [...next].sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt);
   const setEntries = (next: Entry[]) => onChange({ entries: sorted(next) });
   // With a schedule, a new entry is for the next meeting not yet written up (today's, if it's today).
@@ -69,25 +68,24 @@ export function RecurringEditor({
     (schedule &&
       meetingDates(schedule, today, 8).find((d) => {
         const e = entries.find((x) => x.date === d);
-        return !e || untouched(e, note);
+        return !e || untouched(e);
       })) ||
     today;
   const setRepeats = (repeats: string | undefined) => {
     // A new note's blank first entry, dated today when today isn't a meeting: moved to the first meeting.
     const s = parseRepeats(repeats);
     const first = s ? upcomingDates(s, 1)[0] : undefined;
-    const move = first && first !== today && !entries.some((e) => e.date === first) ? entries.find((e) => e.date === today && untouched(e, note)) : undefined;
+    const move = first && first !== today && !entries.some((e) => e.date === first) ? entries.find((e) => e.date === today && untouched(e)) : undefined;
     onChange({ repeats, ...(move ? { entries: sorted(entries.map((e) => (e === move ? { ...e, date: first! } : e))) } : {}) });
   };
   const addEntry = () => {
     // That meeting's entry already started and empty: go to it rather than adding another.
-    const existing = entries.find((e) => e.date === target && untouched(e, note));
+    const existing = entries.find((e) => e.date === target && untouched(e));
     if (existing) return setFocusId(existing.id);
     // Who's here starts as whoever was there last time (people change, so not the note's own list).
     // A 1:1 is always the same two of you, so its entries stay without people.
     const last = entries.find((x) => x.people?.length)?.people ?? note.people;
-    // With a template, the entry starts from it.
-    const e = { ...newEntry(), date: target, ...(template ? { body: fillTemplate(template).text } : {}), ...(!oneToOne && last?.length ? { people: [...last] } : {}) };
+    const e = { ...newEntry(), date: target, ...(!oneToOne && last?.length ? { people: [...last] } : {}) };
     setEntries([e, ...entries]);
     setFocusId(e.id);
   };
@@ -103,14 +101,57 @@ export function RecurringEditor({
 
   return (
     <div className={autoFocus ? 'editor-inner recurring fresh' : 'editor-inner recurring'}>
+      {/* The bar: the one thing you do most, Add today's entry, at the top right; the meeting's settings behind the
+          sliders; the rest under ···. The title says what the meeting is, so nothing up here repeats it. */}
       <div className="editor-bar">
         <span className="editor-bar-gap" />
         <span className="editor-actions">
-          <span className="editor-meta">
-            {entries.length} {entries.length === 1 ? 'meeting' : 'meetings'}
-          </span>
-          <button type="button" className="icon-btn" title="Delete recurring note and all its entries" onClick={onDelete}>
-            <Icon.Trash />
+          <MeetingSettings
+            note={note}
+            data={data}
+            setData={setData}
+            oneToOne={oneToOne}
+            onPeople={(people) => {
+              // A 1:1 with no name yet is named after its person.
+              const one = people.length === 1 && !note.title.trim() ? personFor(data.people, people[0]) : undefined;
+              onChange(one ? { people, title: one.name } : { people });
+            }}
+            onRepeats={setRepeats}
+          />
+          <button
+            type="button"
+            className={`icon-btn${menuAt ? ' on' : ''}`}
+            title="More"
+            aria-haspopup="menu"
+            onClick={(e) => {
+              const r = e.currentTarget.getBoundingClientRect();
+              setMenuAt({ x: r.left, y: r.bottom + 4 });
+            }}
+          >
+            <Icon.More />
+          </button>
+          {menuAt && (
+            <ContextMenu
+              at={menuAt}
+              onClose={() => setMenuAt(null)}
+              items={[
+                ...(entries[0]
+                  ? [
+                      {
+                        label: 'Copy the latest for Teams',
+                        icon: <Icon.Copy width={15} height={15} />,
+                        run: async () => notice((await copyForTeams(entrySummary(data, note, entries[0], 'markdown'), entrySummary(data, note, entries[0], 'plain'))) ? 'Copied for Teams' : 'Couldn’t copy'),
+                      },
+                      { kind: 'sep' as const },
+                    ]
+                  : []),
+                { label: 'Delete meeting…', icon: <Icon.Trash width={15} height={15} />, danger: true, run: onDelete },
+              ]}
+            />
+          )}
+          <button type="button" className="mac-btn default add-entry" title={target === today ? 'Add an entry for today’s meeting' : `Add an entry for ${dayLabel(target).toLowerCase()}’s meeting`} onClick={addEntry}>
+            <Icon.Compose width={13} height={13} />
+            {target === today ? 'Add today’s entry' : `Add ${dayLabel(target).toLowerCase()}’s entry`}
           </button>
         </span>
       </div>
@@ -128,43 +169,6 @@ export function RecurringEditor({
             }
           }}
         />
-        {/* Everything you can do to the meeting, in one strip: who (a 1:1), when it repeats, its template, a new
-            action, and a new note for the next meeting. */}
-        <div className="meet-strip-row">
-          <div className="meet-strip">
-            {oneToOne && (
-              <span className="seg-people">
-                <ParticipantsChip
-                  value={note.people ?? []}
-                  data={data}
-                  setData={setData}
-                  label="With"
-                  onChange={(people) => {
-                    // A 1:1 with no name yet is named after its person.
-                    const one = people.length === 1 && !note.title.trim() ? personFor(data.people, people[0]) : undefined;
-                    onChange(one ? { people, title: `1:1 with ${one.name}` } : { people });
-                  }}
-                />
-              </span>
-            )}
-            <ScheduleSeg note={note} onChange={setRepeats} />
-            <TemplatePicker value={note.template} onChange={(t) => onChange({ template: t })} />
-              <button type="button" className="seg go" title={target === today ? 'Start notes for today’s meeting' : `Start notes for ${dayLabel(target).toLowerCase()}’s meeting`} onClick={addEntry}>
-              <Icon.Compose width={14} height={14} />
-              {/* "Notes" for a meeting's day, so "a note" means a page in the Library. */}
-              {target === today ? 'Start today’s notes' : `Start ${dayLabel(target).toLowerCase()}’s notes`}
-            </button>
-          </div>
-        </div>
-        {tags.length > 0 && (
-          <div className="recur-bar">
-            {tags.map((t) => (
-              <span key={t} className="tag" style={tagStyle(t)}>
-                #{t}
-              </span>
-            ))}
-          </div>
-        )}
 
         {/* Open actions from earlier meetings (new ones are checklist lines in the notes: see actions.ts). */}
         {actions}
@@ -179,7 +183,6 @@ export function RecurringEditor({
                 note={note}
                 latest={i === 0}
                 focus={focusId === e.id}
-                focusAt={untouched(e, note) && e.body ? startAt : undefined}
                 selected={selectedId === e.id}
                 oneToOne={oneToOne}
                 onSelect={() => setSelectedId(e.id)}
@@ -207,15 +210,12 @@ function EntryBlock({
   note,
   latest,
   focus,
-  focusAt,
   selected,
   onSelect,
   oneToOne,
   onChange,
   onDelete,
 }: {
-  /** Where the cursor goes when it's focused (an entry that's just its template). */
-  focusAt?: number;
   entry: Entry;
   data: Data;
   setData: Dispatch<SetStateAction<Data>>;
@@ -231,6 +231,14 @@ function EntryBlock({
 }) {
   const addPersonNamed = useAddPerson(data, setData);
   const ref = useRef<MarkdownEditorHandle>(null);
+  const actionsRef = useRef<MarkdownEditorHandle>(null);
+  /** Where the cursor goes in Actions after "+ Add action", once the field is showing. */
+  const [adding, setAdding] = useState<number | null>(null);
+  useEffect(() => {
+    if (adding === null) return;
+    actionsRef.current?.focus(adding);
+    setAdding(null);
+  }, [adding]);
   const [picking, setPicking] = useState(false);
   const linked = useLinkedTodos(data, setData, entry.id);
   const wasSelected = useRef(false);
@@ -238,7 +246,7 @@ function EntryBlock({
     if (!selected) setPicking(false);
   }, [selected]);
   useEffect(() => {
-    if (focus) ref.current?.focus(focusAt);
+    if (focus) ref.current?.focus();
   }, [focus]);
   // "Fri 20 Nov": the weekday first and quieter, like a calendar (the year only when it isn't this year).
   const day = new Date(`${entry.date}T12:00`);
@@ -247,6 +255,22 @@ function EntryBlock({
   const weekday = day.toLocaleDateString('en-GB', { weekday: 'short' });
   const full = day.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   const { main, outcome } = splitOutcome(entry.body);
+  const { notes, actions } = splitActions(main);
+  const put = (n: string, a: string, o: string) => onChange({ body: joinOutcome(joinActions(n, a), o) });
+  /** "+ Add action": a new box at the end of the actions, with the cursor in it. */
+  const addAction = () => {
+    const v = actionsRef.current?.view();
+    if (!v) return;
+    const doc = v.state.doc.toString();
+    const last = doc.split('\n').pop() ?? '';
+    // An empty box already at the end: just go to it. Otherwise a new one on a line of its own.
+    const insert = !doc.trim() ? '- [ ] ' : /^\s*[-*+] \[[ xX]\]\s*$/.test(last) ? '' : `${last ? '\n' : ''}- [ ] `;
+    const from = doc.trim() ? doc.length : 0;
+    const at = from + insert.length;
+    v.dispatch({ changes: { from, to: doc.length, insert }, selection: { anchor: at } });
+    // The field is hidden while it's empty, so it takes the cursor once it's on screen (the effect below).
+    setAdding(at);
+  };
 
   return (
     <section className={`entry${latest ? ' latest' : ''}${selected ? ' selected' : ''}`} onMouseDown={onSelect} onFocus={onSelect}>
@@ -294,22 +318,111 @@ function EntryBlock({
           ref={ref}
           className="entry-body"
           label="Entry"
-          value={main}
+          value={notes}
           placeholder="What came up this time? @ to mention someone"
-          onChange={(b) => onChange({ body: joinOutcome(b, outcome) })}
+          onChange={(b) => put(b, actions, outcome)}
           imagePrefix={`${note.title} ${entry.date}`}
           people={data.people}
           onAddPerson={addPersonNamed}
           todos={linked.todos}
         />
         {linked.popup}
-        {/* What came of it, in a line: What I Did shows it under this meeting. Not for one that hasn't happened
-            yet, unless it already has one. (Actions go in the note's Actions box, not here.) */}
-        {(entry.date <= todayKey() || outcome) && <OutcomeLine value={outcome} data={data} onAddPerson={addPersonNamed} onChange={(o) => onChange({ body: joinOutcome(main, o) })} />}
+        {/* The entry's two fields, in one panel at its foot: what's to be done (each a to-do, also in To-Dos) and
+            what came of it (shown in What I Did). Outcome waits until the meeting has happened, unless it has one. */}
+        <div className="entry-fields">
+          <div className="ef-row">
+            <span className="ef-label">Actions</span>
+            <div className="ef-body">
+              <MarkdownEditor
+                ref={actionsRef}
+                className={`entry-body ef-actions${actions.trim() || adding !== null ? '' : ' empty'}`}
+                label="Actions"
+                value={actions}
+                onChange={(a) => put(notes, a, outcome)}
+                imagePrefix={`${note.title} ${entry.date}`}
+                people={data.people}
+                onAddPerson={addPersonNamed}
+                todos={linked.todos}
+              />
+              <button type="button" className="ef-add" onClick={addAction}>
+                <Icon.Plus width={12} height={12} />
+                Add action
+              </button>
+            </div>
+          </div>
+          {(entry.date <= todayKey() || outcome) && (
+            <div className="ef-row">
+              <span className="ef-label">Outcome</span>
+              <div className="ef-body">
+                <MarkdownEditor className="outcome-body" label="Outcome" value={outcome} placeholder="What came of it?" onChange={(o) => put(notes, actions, o)} people={data.people} onAddPerson={addPersonNamed} />
+              </div>
+            </div>
+          )}
+        </div>
         {/* Scratch pads saved into this meeting: small attachments, kept out of the notes until moved in. */}
-        <ScratchAttachments owner={entry.id} data={data} setData={setData} onMoveIn={(t) => onChange({ body: joinOutcome(main.trim() ? `${main.trimEnd()}\n\n${t}` : t, outcome) })} />
+        <ScratchAttachments owner={entry.id} data={data} setData={setData} onMoveIn={(t) => put(notes.trim() ? `${notes.trimEnd()}\n\n${t}` : t, actions, outcome)} />
       </div>
     </section>
+  );
+}
+
+/** The sliders in a meeting's bar: who it's with (a 1:1) and when it repeats, in one small popover. */
+function MeetingSettings({
+  note,
+  data,
+  setData,
+  oneToOne,
+  onPeople,
+  onRepeats,
+}: {
+  note: Note;
+  data: Data;
+  setData: Dispatch<SetStateAction<Data>>;
+  oneToOne: boolean;
+  onPeople: (people: string[]) => void;
+  onRepeats: (repeats: string | undefined) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    // Anywhere else closes it, but not the pickers it opens.
+    const away = (e: MouseEvent) => {
+      const t = e.target as Element;
+      if (!box.current?.contains(t) && !t.closest?.('.people-pop, .sched-pop, .ctx')) setOpen(false);
+    };
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    window.addEventListener('mousedown', away);
+    window.addEventListener('keydown', key);
+    return () => {
+      window.removeEventListener('mousedown', away);
+      window.removeEventListener('keydown', key);
+    };
+  }, [open]);
+  const schedule = scheduleOf(note);
+  const about = [schedule ? `Repeats ${describeSchedule(schedule).toLowerCase()}` : 'Doesn’t repeat', oneToOne && note.people?.length ? `with ${personFor(data.people, note.people[0])?.name ?? note.people[0]}` : ''].filter(Boolean).join(' · ');
+  return (
+    <span className="meet-settings" ref={box}>
+      <button type="button" className={`icon-btn${open ? ' on' : ''}`} title={about} aria-label="Meeting settings" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <Icon.Sliders />
+      </button>
+      {open && (
+        <div className="meet-settings-pop" role="dialog" aria-label="Meeting settings">
+          {oneToOne && (
+            <div className="ms-row">
+              <span className="ms-label">With</span>
+              <span className="seg-people">
+                <ParticipantsChip value={note.people ?? []} data={data} setData={setData} label="With" onChange={onPeople} />
+              </span>
+            </div>
+          )}
+          <div className="ms-row">
+            <span className="ms-label">Repeats</span>
+            <ScheduleSeg note={note} onChange={onRepeats} />
+          </div>
+        </div>
+      )}
+    </span>
   );
 }
 

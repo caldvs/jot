@@ -221,7 +221,7 @@ export function toFiles(d: Data): Files {
     const titleLine = n.title.trim() && kept?.heading !== false ? `# ${n.title.trim()}\n` : '';
     if (n.entries) {
       const dir = `recurring/${folderName(fileName(n.title, 'Untitled'))}`;
-      files.set(`${dir}/_recurring.md`, head([['tag', n.actionTag], ['people', n.people], ['template', n.template], ['repeats', n.repeats]]) + titleLine);
+      files.set(`${dir}/_recurring.md`, head([['tag', n.actionTag], ['people', n.people], ['repeats', n.repeats]]) + titleLine);
       const entryName = namer();
       for (const e of [...n.entries].sort((a, b) => a.date.localeCompare(b.date) || a.createdAt - b.createdAt)) {
         const body = linksForFile(trimEnd(e.body), 2);
@@ -280,7 +280,8 @@ export function toFiles(d: Data): Files {
 
 // ---- Files → data ----
 
-const NOTE_KEYS = ['id', 'created', 'updated', 'tag', 'people', 'template', 'repeats'];
+// A "template:" key from before templates were dropped isn't one of these, so it's kept as it was (meta).
+const NOTE_KEYS = ['id', 'created', 'updated', 'tag', 'people', 'repeats'];
 /** A participants field as a list of handles (one written as "maya" or "[maya, sam]"). */
 const peopleField = (v: unknown) => {
   const list = (Array.isArray(v) ? v : typeof v === 'string' && v.trim() ? [v] : []).map((x) => String(x).trim().replace(/^@/, '')).filter(Boolean);
@@ -402,7 +403,6 @@ export function fromFiles(files: Files): Data {
       createdAt: created,
       updatedAt: unstamp(fm.fields.updated) ?? created,
       ...(typeof fm.fields.tag === 'string' && fm.fields.tag ? { actionTag: fm.fields.tag } : {}),
-      ...(typeof fm.fields.template === 'string' && fm.fields.template ? { template: fm.fields.template } : {}),
       ...(typeof fm.fields.repeats === 'string' && fm.fields.repeats ? { repeats: fm.fields.repeats } : {}),
       ...peopleField(fm.fields.people),
       ...(fm.extra ? { meta: fm.extra } : {}),

@@ -272,7 +272,7 @@ function NewSpace({ picked, busy, onCancel, onOpen }: { picked: Picked; busy: bo
       className="space-new"
       onSubmit={(e) => {
         e.preventDefault();
-        onOpen(ask ? { color: simple ? '#ff9500' : '#5856d6', icon: simple ? 'home' : 'work', ...(simple ? { hide: ['meetings', 'people', 'done', 'templates'] as Feature[] } : {}) } : undefined);
+        onOpen(ask ? { color: simple ? '#ff9500' : '#5856d6', icon: simple ? 'home' : 'work', ...(simple ? { hide: ['meetings', 'people', 'done'] as Feature[] } : {}) } : undefined);
       }}
     >
       <div className="folder-pop-head">{ask ? `New space: ${lastPart(picked.path)}` : `Open “${lastPart(picked.path)}”?`}</div>

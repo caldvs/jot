@@ -1050,24 +1050,14 @@ body.pane-resizing .sidebar { transition: none; }
 .pp-row:hover .pp-x, .pp-x:focus-visible { opacity: 1; }
 .pp-x:hover { background: rgb(255 59 48 / 0.12); color: var(--red); }
 .pp-empty { margin: 12px 4px 2px; font-size: 13px; color: var(--faint); }
-/* Templates menu (from the note bar). */
-.tpl-menu { min-width: 240px; padding: 0; }
-.tpl-scroll { display: grid; max-height: min(420px, 60vh); overflow-y: auto; padding: 5px; }
-.tpl-group { display: grid; }
-.tpl-group + .tpl-group { margin-top: 4px; }
 .tpl-head { padding: 7px 10px 3px; font-size: 11.5px; font-weight: 600; color: var(--faint); }
-.tpl-foot { display: grid; padding: 5px; border-top: 0.5px solid var(--hair); }
 .fmt-menu-item.quiet { color: var(--quiet); }
 .fmt-menu-item:disabled { opacity: 0.45; pointer-events: none; }
-.tpl-name { display: flex; gap: 6px; padding: 3px; }
-.tpl-name input { flex: 1; min-width: 0; height: 26px; padding: 0 8px; border-radius: 6px; background: var(--fill); font-size: 13px; }
 .btn.sm { height: 26px; padding: 0 12px; font-size: 12px; }
 .btn:disabled { opacity: 0.5; }
-/* "Template ▾" beside New entry: quiet until set. */
-.tpl-pick { align-self: center; position: relative; }
 .fmt-menu.right { left: auto; right: 0; }
 /* The Meetings heading styles its own spans; the menu inside it keeps the menu's look. */
-/* The editor's suggestions (@people, / templates): a menu like the app's others. */
+/* The editor's suggestions (@people, / blocks): a menu like the app's others. */
 .md-editor .cm-editor .cm-tooltip.cm-tooltip-autocomplete { border: 0; border-radius: 10px; background: var(--glass); box-shadow: var(--pop-shadow); padding: 4px; overflow: hidden; }
 .md-editor .cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul { font-family: inherit; max-height: 280px; min-width: 220px; }
 .md-editor .cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul > li { display: flex; align-items: baseline; gap: 10px; padding: 5px 10px; border-radius: 6px; font-size: 13px; line-height: 1.4; color: var(--ink); }
@@ -1239,12 +1229,6 @@ html.capture-page:not(.native) #root { display: grid; place-items: center; }
 .nm-hint { margin: 10px 0 0; font-size: 12.5px; color: var(--quiet); line-height: 1.45; }
 .nm-sched .sched-lab:first-child { margin-top: 0; }
 .nm-tpls { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; max-height: 236px; overflow-y: auto; padding: 2px; margin: -2px; }
-.nm-tpl { display: grid; gap: 1px; padding: 8px 10px; border-radius: 9px; text-align: left; box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.09); }
-.nm-tpl b { font-size: 13px; font-weight: 600; color: var(--ink); }
-.nm-tpl small { font-size: 11.5px; color: var(--faint); }
-.nm-tpl:hover { background: var(--hover); }
-.nm-tpl.on { box-shadow: inset 0 0 0 2px var(--purple-deep); background: rgb(175 82 222 / 0.04); }
-.nm-peek { margin-top: 10px; padding: 8px 10px; border-radius: 8px; background: #fafafc; color: var(--quiet); font-size: 12px; line-height: 1.55; max-height: 108px; overflow: hidden; }
 .nm-summary { padding-top: 10px; border-top: 0.5px solid var(--hair); }
 .nm-foot { display: flex; align-items: center; gap: 6px; padding: 14px 18px 16px; }
 .nm-link { height: 30px; padding: 0 8px; margin-left: -8px; border-radius: 7px; color: var(--quiet); font-size: 13px; font-weight: 500; }
@@ -1254,30 +1238,8 @@ html.capture-page:not(.native) #root { display: grid; place-items: center; }
 .nm-go:hover { background: #8a33b6; }
 .nm-go:disabled { opacity: 0.4; }
 .nm-go kbd { font: 500 11px system-ui; opacity: 0.7; }
-.tpl-pick { min-width: 0; }
 
-/* ---- The Templates page (TemplatesView) ---- */
-.tpls-page .people-list .page-head.small { display: flex; align-items: center; }
-.tpls-group { margin-bottom: 8px; }
-.tpls-head { padding: 8px 12px 4px; font-size: 12px; font-weight: 600; color: var(--faint); }
-.tpls-page .person-row { font-size: 13.5px; font-weight: 500; color: var(--ink); }
-.tpls-page .person-row.on { background: #e3eefc; }
-.tpls-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tpls-badge { flex: none; font-size: 11px; font-weight: 600; color: var(--purple-deep); background: rgb(175 82 222 / 0.1); border-radius: 5px; padding: 1px 6px; }
-.tpls-restore { display: block; margin: 6px 4px; padding: 6px 8px; border-radius: 7px; font-size: 12.5px; color: var(--blue); text-align: left; }
-.tpls-restore:hover { background: var(--tint); }
-.tpls-editor { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.tpls-editor .editor-bar { justify-content: space-between; }
-.tpls-kind { display: inline-flex; align-items: center; gap: 10px; font-size: 12.5px; color: var(--faint); font-weight: 500; }
-.tpls-link { color: var(--blue); font-weight: 500; font-size: 12.5px; padding: 2px 6px; border-radius: 6px; }
-.tpls-link:hover { background: var(--tint); }
-.tpls-meta { display: flex; align-items: center; gap: 16px; margin-top: 6px; font-size: 13px; color: var(--quiet); }
-.tpls-meta label { display: inline-flex; align-items: center; gap: 8px; }
-.tpls-meta input { width: 150px; height: 26px; padding: 0 8px; border-radius: 7px; background: var(--fill); font: inherit; color: var(--ink); }
-.tpls-meta input:focus { outline: none; background: #fff; box-shadow: inset 0 0 0 1.5px var(--blue); }
-.tpls-used { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--faint); font-size: 12.5px; }
-.tpls-tip { margin: 10px 0 14px; padding-bottom: 12px; border-bottom: 0.5px solid var(--hair); font-size: 12px; color: var(--faint); }
-.tpls-tip code { font: 500 11.5px ui-monospace, Menlo, monospace; color: var(--purple-deep); background: rgb(175 82 222 / 0.08); padding: 1px 4px; border-radius: 4px; }
+/* ---- An empty page (Whiteboards, Scratch pads) ---- */
 .tpls-empty { flex: 1; display: grid; place-items: center; color: var(--faint); }
 
 /* ---- A recurring note's "Edit meeting": who comes and when, shown only while editing ---- */
@@ -1322,7 +1284,7 @@ html.capture-page:not(.native) #root { display: grid; place-items: center; }
 /* The first line of the notes sits level with the weekday above the day. */
 .recurring .entry-main .entry-body { margin-top: -6px; }
 
-/* ---- Narrow panes: the next-meeting slot gives way in order (label, then the template's name), never overlapping ---- */
+/* ---- Narrow panes: the next-meeting slot gives way in order (the label first), never overlapping ---- */
 /* A picked meeting's copy and delete float at its top right: its first line keeps clear of them. */
 .recurring .entry.selected .entry-body .cm-line:first-child { padding-right: 60px; }
 
@@ -1477,30 +1439,27 @@ button.state:active { transform: scale(0.88); }
 .dp-set { height: 30px; padding: 0 12px; border-radius: 7px; background: var(--blue); color: #fff; font-size: 12.5px; font-weight: 600; }
 .dp-set:disabled { opacity: 0.4; }
 
-/* ---- A meeting's control strip, under its title: who (a 1:1), repeats, template, + Action, New Note ---- */
+/* ---- A meeting's control strip, under its title: who (a 1:1), repeats, + Action, New Note ---- */
 /* The row lines up with the title (centred like everything in the editor); the strip inside is only as wide as it needs. */
 .meet-strip-row { margin-top: 12px; margin-bottom: 18px; }
 .meet-strip { display: flex; flex-wrap: nowrap; align-items: center; gap: 0; width: max-content; max-width: 100%; margin: 0 0 0 -3px; padding: 3px; border-radius: 10px; background: rgb(0 0 0 / 0.035); }
-.meet-strip .seg { position: relative; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 11px; border-radius: 8px; font-size: 13px; color: var(--ink-2); white-space: nowrap; }
-.meet-strip .seg.unset { color: var(--quiet); }
-.meet-strip .seg:hover:not(:disabled), .meet-strip .seg.on { background: rgb(255 255 255 / 0.9); color: var(--ink); box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.06), 0 1px 2px rgb(0 0 0 / 0.05); }
-.meet-strip .seg:disabled { opacity: 0.45; }
-.meet-strip .seg svg { flex: none; }
-.meet-strip .seg-chev { fill: none; stroke: currentColor; stroke-width: 1.8; opacity: 0.55; margin-left: -1px; }
+:is(.meet-strip, .meet-settings-pop) .seg { position: relative; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 11px; border-radius: 8px; font-size: 13px; color: var(--ink-2); white-space: nowrap; }
+:is(.meet-strip, .meet-settings-pop) .seg.unset { color: var(--quiet); }
+:is(.meet-strip, .meet-settings-pop) .seg:hover:not(:disabled), :is(.meet-strip, .meet-settings-pop) .seg.on { background: rgb(255 255 255 / 0.9); color: var(--ink); box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.06), 0 1px 2px rgb(0 0 0 / 0.05); }
+:is(.meet-strip, .meet-settings-pop) .seg:disabled { opacity: 0.45; }
+:is(.meet-strip, .meet-settings-pop) .seg svg { flex: none; }
+:is(.meet-strip, .meet-settings-pop) .seg-chev { fill: none; stroke: currentColor; stroke-width: 1.8; opacity: 0.55; margin-left: -1px; }
 /* Hairlines between the parts; none either side of the one that's hovered or open. */
 .meet-strip > * + * { position: relative; }
 .meet-strip > * + *::before { content: ''; position: absolute; left: 0; top: 9px; bottom: 9px; width: 0.5px; background: var(--edge); pointer-events: none; }
 .meet-strip > .seg.go::before { display: none; }
 .meet-strip .seg.go { margin-left: 6px; background: var(--purple, var(--purple)); color: #fff; font-weight: 600; }
 .meet-strip .seg.go:hover { background: var(--purple-deep); color: #fff; box-shadow: none; }
-.seg-anchor, .meet-strip .tpl-pick { position: relative; display: inline-flex; min-width: 0; flex-shrink: 1; }
+.seg-anchor { position: relative; display: inline-flex; min-width: 0; flex-shrink: 1; }
 .seg-people { display: inline-flex; align-items: center; padding: 0 4px; }
-.meet-strip .people-chip-btn.empty { border: 0; height: 28px; padding: 0 8px; color: var(--quiet); font-size: 13px; }
-.meet-strip .people-chip-btn.empty:hover { color: var(--ink); background: rgb(255 255 255 / 0.9); }
-.meet-strip .tpl-menu { z-index: 60; left: 0; right: auto; top: calc(100% + 6px); }
-.meet-strip .tpl-menu span { font-size: 13px; font-weight: 400; color: inherit; }
-.meet-strip .tpl-menu .tpl-head { font-size: 11.5px; font-weight: 600; color: var(--faint); }
-.seg-anchor .seg, .meet-strip .tpl-pick .seg { min-width: 0; max-width: 100%; }
+:is(.meet-strip, .meet-settings-pop) .people-chip-btn.empty { border: 0; height: 28px; padding: 0 8px; color: var(--quiet); font-size: 13px; }
+:is(.meet-strip, .meet-settings-pop) .people-chip-btn.empty:hover { color: var(--ink); background: rgb(255 255 255 / 0.9); }
+.seg-anchor .seg { min-width: 0; max-width: 100%; }
 .seg-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .meet-strip .seg.go, .meet-strip > button { flex-shrink: 0; }
 
@@ -1620,7 +1579,7 @@ button.state:active { transform: scale(0.88); }
 /* What I Did: the range stays centred with the page in a wide window, indented under the title. */
 .did-range { display: flex; flex-wrap: wrap; align-items: center; margin: 2px auto 18px; padding-left: 38px; }
 
-/* The list beside a note (Notes, People, Templates): a soft cool tint and a firmer edge, so it reads as its
+/* The list beside a note (Notes, People): a soft cool tint and a firmer edge, so it reads as its
    own column next to the white page, quieter than the sidebar's colour. */
 .note-list, .people-list {
   position: relative; z-index: 1;
@@ -1946,3 +1905,44 @@ button:focus-visible, [role='menuitem']:focus-visible, [role='radio']:focus-visi
 .note-tools .fmt-btn svg { stroke-width: 1.7; }
 /* The body fills the note's column (not .page's own 720px, centred), so it lines up with the title. */
 .pages .body-sheet.page > * { max-width: none; margin-left: 0; margin-right: 0; }
+
+/* ---- The meetings list: 1:1s with faces; regular and one-time meetings one line each ---- */
+.recur-row.plain { padding: 6px 8px 6px 10px; min-height: 30px; }
+.recur-row.plain .recur-name { font-weight: 500; }
+.recur-row.once .recur-name { font-weight: 500; }
+.recur-row.fresh { animation: card-in 0.42s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+.once-faces { display: inline-flex; align-items: center; flex: none; }
+.once-faces i { width: 14px; height: 14px; border-radius: 50%; opacity: 0.85; box-shadow: 0 0 0 1.5px var(--list-bg, #f7f7f9); }
+.once-faces i + i { margin-left: -4px; }
+.once-faces small { margin-left: 3px; font-size: 10.5px; color: var(--faint); }
+.recur-row.on .once-faces i { box-shadow: 0 0 0 1.5px #fff; }
+
+/* ---- A meeting's bar: settings behind the sliders, ···, and Add today's entry ---- */
+.recurring .editor-actions { gap: 4px; }
+.recurring .add-entry { height: 28px; padding: 0 13px; margin-left: 6px; border-radius: 8px; font-size: 13px; }
+.recurring .add-entry svg { flex: none; }
+.icon-btn.on { background: var(--hover); color: var(--ink); }
+.meet-settings { position: relative; display: inline-flex; }
+.meet-settings-pop { position: absolute; z-index: 40; top: calc(100% + 6px); right: 0; display: grid; gap: 8px; min-width: 280px; padding: 12px 14px; border-radius: 12px; background: #fff; box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.12), 0 10px 30px rgb(0 0 0 / 0.12); animation: meet-in 0.12s ease-out; }
+.ms-row { display: flex; align-items: center; gap: 12px; min-height: 30px; }
+.ms-label { flex: none; width: 58px; font-size: 12px; font-weight: 500; color: var(--faint); }
+.meet-settings-pop .seg { max-width: 100%; }
+.meet-settings-pop .sched-pop { right: auto; left: 0; }
+
+/* ---- A meeting entry's fields: Actions and Outcome, one panel with a labelled row each (F14) ---- */
+.entry-fields { margin-top: 16px; border-radius: 10px; background: #f8f7fc; box-shadow: inset 0 0 0 0.5px rgb(90 60 170 / 0.14); }
+.ef-row { display: flex; gap: 10px; padding: 8px 14px; }
+.ef-row + .ef-row { border-top: 0.5px solid rgb(90 60 170 / 0.12); }
+.ef-label { flex: none; width: 72px; padding-top: 4px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #7d5cc8; }
+.ef-body { flex: 1; min-width: 0; }
+.entry-fields .entry-body.ef-actions { min-height: 0; font-size: 14.5px; }
+.entry-fields .entry-body.ef-actions.empty { display: none; }
+.entry-fields .entry-body.ef-actions .cm-content { padding: 0; }
+.ef-add { display: inline-flex; align-items: center; gap: 7px; height: 26px; padding: 0 2px; font-size: 13.5px; color: #a7a7ad; }
+.ef-add:hover { color: #7d5cc8; }
+.entry-fields .outcome-body { font-size: 14.5px; padding-top: 2px; }
+
+/* ---- Between meetings: a thin line, none above the first ---- */
+.recurring .entries > .entry + .entry { border-top: 1px solid #e8e8ec; }
+.recurring .entries > .entry:first-child { border-top: 0; padding-top: 8px; }
+.meet-settings-pop .seg { background: rgb(0 0 0 / 0.035); }

@@ -3,7 +3,7 @@
  * Open it with the dev server running: http://localhost:5181/gallery.html. Edit a component and its story updates.
  *
  * Each story is a function of `data` and `setData` from its own copy of the sample, so pressing, typing and ticking work
- * and nothing is saved: the Jot folder is never read or written here. (Templates you save and the space menu's folder
+ * and nothing is saved: the Jot folder is never read or written here. (The space menu's folder
  * commands are the exception: they act on the dev folder, as they would in the app.)
  *
  * To add a component: add a story to STORIES under its group, with a frame that matches where it sits in the app.
@@ -16,7 +16,7 @@ import { RemindersProvider, useReminders } from '../useReminders';
 import { ContextMenu, type MenuItem } from '../ContextMenu';
 import { DatePicker } from '../DatePicker';
 import { SchedulePop, ScheduleSeg } from '../ScheduleControl';
-import { CopyMenu, TemplatePicker } from '../NoteControls';
+import { CopyMenu } from '../NoteControls';
 import { DueChip } from '../Remind';
 import { ModeSwitch, type Mode } from '../ModeSwitch';
 import { PriorityButton, TitleWithLinks, TodoRow } from '../TodoRow';
@@ -33,7 +33,6 @@ import { NotesView } from '../NotesView';
 import { PagesView } from '../PagesView';
 import { DoneView } from '../DoneView';
 import { TrashView } from '../TrashView';
-import { TemplatesView } from '../TemplatesView';
 import { NewMeeting } from '../NewMeeting';
 import { Palette, type PaletteActions } from '../Palette';
 import { Capture } from '../Capture';
@@ -317,14 +316,13 @@ const STORIES: Group[] = [
         },
       },
       {
-        name: 'Copy and template pickers',
-        about: 'Copy for Teams, as an icon or as a word; the template a recurring note’s entries start from.',
+        name: 'Copy menu',
+        about: 'Copy for Teams, as an icon or as a word.',
         height: 300,
         render: () => (
           <Row label="">
             <CopyMenu make={() => 'Copied'} />
             <CopyMenu label make={() => 'Copied'} />
-            <TemplatePicker value={undefined} onChange={noop} />
           </Row>
         ),
       },
@@ -335,7 +333,7 @@ const STORIES: Group[] = [
       },
       {
         name: 'New meeting',
-        about: 'The three steps to a recurring meeting: name and people, when, and its notes template (NewMeeting.tsx).',
+        about: 'The two steps to a recurring meeting: name and people, then when (NewMeeting.tsx).',
         render: ({ data, setData }) => <Opener label="New meeting…">{(close) => <NewMeeting data={data} setData={setData} onCreate={close} onClose={close} />}</Opener>,
       },
     ],
@@ -460,7 +458,7 @@ const STORIES: Group[] = [
       },
       {
         name: 'Recurring meeting',
-        about: 'A 1:1: one dated entry per meeting, newest first, with its schedule and template (MeetingEditor.tsx).',
+        about: 'A 1:1: one dated entry per meeting, newest first, with its schedule (MeetingEditor.tsx).',
         frame: 'note',
         height: 680,
         render: ({ data, setData }) => {
@@ -484,7 +482,6 @@ const STORIES: Group[] = [
       { name: 'Meetings', about: 'Every meeting and 1:1, newest first, with the open one beside the list.', frame: 'content', height: 640, render: ({ data, setData }) => <NotesView data={data} setData={setData} /> },
       { name: 'Folder', about: 'A folder in Notes, showing its latest note (PagesView.tsx).', frame: 'content', height: 600, render: ({ data, setData }) => <PagesView collection="c-proj" data={data} setData={setData} onOpenFolder={noop} /> },
       { name: 'Notes in no folder', about: 'Notes’ own top level.', frame: 'content', height: 420, render: ({ data, setData }) => <PagesView collection={TOP} data={data} setData={setData} onOpenFolder={noop} /> },
-      { name: 'Templates', about: 'The templates a recurring note’s entries can start from.', frame: 'content', height: 600, render: ({ data, setData }) => <TemplatesView data={data} setData={setData} /> },
     ],
   },
   {

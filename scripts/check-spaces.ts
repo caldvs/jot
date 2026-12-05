@@ -11,7 +11,7 @@ const eq = (name: string, got: unknown, want: unknown) => {
 };
 
 const plain: Data = { todos: [], notes: [], people: [], trash: [] };
-const personal: Data = { ...plain, space: { color: '#ff9500', icon: 'home', hide: ['meetings', 'people', 'done', 'templates'] } };
+const personal: Data = { ...plain, space: { color: '#ff9500', icon: 'home', hide: ['meetings', 'people', 'done'] } };
 
 eq('no space: no file', toFiles(plain).has('.jot/space.json'), false);
 eq('no space: none read back', fromFiles(toFiles(plain)).space, undefined);

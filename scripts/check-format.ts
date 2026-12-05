@@ -44,6 +44,16 @@ if (norm(back) !== norm(data)) {
   diff(A, B, 'data');
 }
 
+// A recurring note from before templates were dropped: its "template:" key isn't Jot's any more, so it's kept as it was.
+{
+  const head = '---\nid: r1\ncreated: 2026-11-01T09:00:00\nupdated: 2026-11-01T09:00:00\ntemplate: retro\n---\n# Weekly retro\n';
+  const old = new Map([['recurring/Weekly retro/_recurring.md', head], ['recurring/Weekly retro/2026-11-02.md', '---\nid: e1\ncreated: 2026-11-02T09:00:00\n---\nWent well.\n']]);
+  const kept = toFiles(fromFiles(old)).get('recurring/Weekly retro/_recurring.md') ?? '';
+  const has = /^template: retro$/m.test(kept);
+  if (!has) { ok = false; console.log('DIFFERS: an old template: key was dropped\n', kept); }
+  console.log(`old template: key ${has ? 'kept' : 'DROPPED'}`);
+}
+
 console.log(`${imported.todos.length} to-dos, ${imported.notes.length} notes, ${imported.people.length} people, ${imported.images.length} images imported; round trip ${ok ? 'OK' : 'FAILED'}`);
 for (const [from, to] of imported.images) console.log(`  image ${from} → ${to}`);
 const again2 = mergeImport(data, importOld(walk(old), data.people), old);

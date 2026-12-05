@@ -1,17 +1,15 @@
 /**
  * ⌘K: jump to anything and do things without the mouse. Type to find a note, meeting, person or tag;
- * or start something: a note, an entry in a meeting, a to-do, a template in the note you're in.
+ * or start something: a note, an entry in a meeting, a to-do.
  */
 import { pathLabel, TOP } from './folders';
 import { openingOn, replayOpening, setOpening } from './opening';
 import { useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { createPortal } from 'react-dom';
 import * as Icon from './icons';
-import { lastEditor } from './MarkdownEditor';
 import { personColor } from './People';
 import { initials, noteText, plainTitle, shows, tagsOf, uid, type Data, type Todo } from './store';
 import { placeKey, viewable } from './places';
-import { canSaveTemplates, insertTemplate, saveTemplate, useTemplates } from './templates';
 import type { View } from './App';
 
 type Item = { id: string; section: string; label: string; sub?: string; icon: ReactNode; keys?: string; words?: string; run: () => void };
@@ -32,7 +30,7 @@ export type PaletteActions = {
   focusTyping: { on: boolean; toggle: () => void };
 };
 
-const SECTIONS = ['Go to', 'Notes', 'Meetings', 'People', 'Tags', 'Templates', 'Create', 'More'];
+const SECTIONS = ['Go to', 'Notes', 'Meetings', 'People', 'Tags', 'Create', 'More'];
 
 /** How well `label` matches the typed words: 0 for not at all. Every word has to be in it. */
 function score(text: string, words: string[]) {
@@ -50,9 +48,6 @@ export function Palette({ data, setData, onClose, actions }: { data: Data; setDa
   const [q, setQ] = useState('');
   const [pick, setPick] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
-  const templates = useTemplates();
-  // The note editor you were in, if any: templates go there.
-  const editor = useMemo(() => lastEditor(), []);
   const done = (f: () => void) => () => {
     onClose();
     f();
@@ -74,7 +69,6 @@ export function Palette({ data, setData, onClose, actions }: { data: Data; setDa
     for (const c of data.collections ?? []) place(`p-c-${c.id}`, pathLabel(data.collections ?? [], c.id), { kind: 'pages', collection: c.id }, <Icon.Folder width={15} height={15} className="tree-folder" />);
     const inNotes = new Map((data.collections ?? []).map((c) => [c.id, c]));
     place('p-people', 'People', { kind: 'people' }, <Icon.People className="c-purple" />);
-    place('p-tpl', 'Templates', { kind: 'templates' }, <Icon.Template className="c-quiet" />);
     place('p-trash', 'Trash', { kind: 'trash' }, <Icon.Trash className="c-quiet" />);
 
     const byRecent = [...data.notes].sort((a, b) => b.updatedAt - a.updatedAt);
@@ -109,23 +103,6 @@ export function Palette({ data, setData, onClose, actions }: { data: Data; setDa
         });
     const tags = [...new Set(data.notes.flatMap(tagsOf))].sort();
     for (const t of tags) items.push({ id: `t-${t}`, section: 'Tags', label: `#${t}`, icon: <Icon.Hash className="c-quiet" />, run: done(() => actions.go({ kind: 'notes', tag: t })) });
-    if (editor && shows(sp, 'templates'))
-      for (const t of templates)
-        items.push({ id: `tp-${t.id}`, section: 'Templates', label: `Insert ${t.name}`, sub: t.group, words: 'template', icon: <Icon.Note className="c-quiet" />, run: done(() => insertTemplate(editor, t)) });
-    // The text you were writing as a new template, named after its note; it opens in Templates to rename or tidy.
-    if (editor && canSaveTemplates && shows(sp, 'templates') && editor.state.doc.length)
-      items.push({
-        id: 'tp-save',
-        section: 'Templates',
-        label: 'Save this text as a template',
-        words: 'template new save',
-        icon: <Icon.Template className="c-quiet" />,
-        run: done(async () => {
-          const title = editor.dom.closest('.editor-inner')?.querySelector<HTMLInputElement>('.note-title')?.value.trim();
-          const id = await saveTemplate(title || 'Untitled', editor.state.doc.toString());
-          window.dispatchEvent(new CustomEvent('jot:manage-templates', { detail: id }));
-        }),
-      });
     items.push({ id: 'c-note', section: 'Create', label: 'New note', icon: <Icon.Compose className="c-orange" />, run: done(() => actions.newNote(false)) });
     if (meetings) items.push({ id: 'c-recur', section: 'Create', label: 'New regular meeting', words: 'recurring meeting 1:1 weekly', icon: <Icon.Repeat className="c-purple" />, run: done(() => actions.newNote(true)) });
     if (actions.capture) items.push({ id: 'x-capture', section: 'More', label: 'Quick capture', sub: 'from any app', keys: '⌃⌥J', icon: <Icon.Bolt className="c-orange" />, run: done(actions.capture) });
@@ -137,7 +114,7 @@ export function Palette({ data, setData, onClose, actions }: { data: Data; setDa
     items.push({ id: 'x-focus', section: 'More', label: actions.focusTyping.on ? 'Turn focus while typing off' : 'Turn focus while typing on', sub: 'fades the sidebar and list as you write', words: 'focus fade distraction writing', icon: <Icon.Compose className="c-quiet" />, run: done(actions.focusTyping.toggle) });
     items.push({ id: 'x-side', section: 'More', label: 'Show or hide the sidebar', keys: '⌘\\', icon: <Icon.Sidebar className="c-quiet" />, run: done(actions.toggleSidebar) });
     return items;
-  }, [data.notes, data.people, templates, editor]);
+  }, [data.notes, data.people]);
 
   const shown = useMemo(() => {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);

@@ -1,7 +1,7 @@
 /**
  * The bar over selected text: style, bold, italic, underline, strike, highlight, lists, link, #tag, @mention.
  * It only writes markdown (formatting.ts). A note in Notes also has a bar of the same tools at its foot (NoteTools.tsx);
- * / on a line still has every block, and templates.
+ * / on a line still has every block.
  */
 import type { EditorView } from '@codemirror/view';
 import { useEffect, useRef, useState, type ReactNode } from 'react';

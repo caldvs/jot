@@ -3,7 +3,7 @@
  * written, and the actions that came out of it. Copied for Teams: formatted (HTML), with plain text for anywhere else.
  */
 import { actionsIn, withoutMarkers } from './actions';
-import { splitOutcome } from './outcome';
+import { splitActions, splitOutcome } from './outcome';
 import { IMAGE_MD } from './NoteImage';
 import { dayKey, dayLabel, MENTION_RE, noteTag, personFor, plainTitle, todoTags, type Data, type Entry, type Note, type Scratch, type Todo } from './store';
 
@@ -59,7 +59,8 @@ function assemble(d: Data, style: SummaryStyle, title: string, text: string, act
   const who = withLine(d, people);
   if (who) out.push(style === 'plain' ? who : `*${who}*`);
   const { main, outcome } = splitOutcome(text);
-  const written = body(d, main, style);
+  // The entry's own Actions section is left out: its actions are listed at the end, from To-Dos, as they are now.
+  const written = body(d, splitActions(main).notes, style);
   if (written) out.push('', written);
   for (const s of scratches) {
     const head = `Scratch pad · ${clock(s.createdAt)}`;

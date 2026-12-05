@@ -3,7 +3,7 @@
  *
  *   todos.md                        → to-dos
  *   - [ ] lines in any note          → to-dos, tagged with the note's #tag so they show in its Actions
- *   notes/ with type 1:1             → one recurring note per person ("1:1 with Maya Okafor"), a dated entry each
+ *   notes/ with type 1:1             → one recurring note per person ("Maya Okafor"), a dated entry each
  *   series/<name>/ (+ dated files)   → a recurring note, an entry per session
  *   series/<name>.md (single file)   → a recurring note; notes with `series: <name>` are its entries
  *   other notes/                     → one-time notes
@@ -284,7 +284,7 @@ export function importOld(files: OldFile[], existing: Person[] = []): { todos: T
   for (const [key, list] of byPerson) {
     const who = personName(asList(list[0].fm.people)[0]);
     // The old app linked a person's to-dos by first name: #maya for 1:1s with Maya Okafor.
-    notes.push(recurring(`1:1:${key}`, `1:1 with ${who}`, slugTag(who.split(' ')[0]), list, [], '', [handleOf(who)]));
+    notes.push(recurring(`1:1:${key}`, who, slugTag(who.split(' ')[0]), list, [], '', [handleOf(who)]));
   }
 
   // Everything else: one-time notes. People and wins get a tag so they're easy to find.

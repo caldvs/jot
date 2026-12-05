@@ -96,7 +96,7 @@ function oneLine(text: string) {
   return lines.length > 1 ? lines.map((l) => l.replace(/[.;]\s*$/, '')).join('; ') : (lines[0] ?? '');
 }
 
-/** Writing in a meeting beyond its template's headings and empty bullets. */
+/** Writing in a meeting beyond bare headings and empty bullets. */
 const hasWriting = (body: string) => body.split('\n').some((l) => !/^\s*#/.test(l) && /\w/.test(l.replace(/^\s*(?:[-*+]\s+(?:\[[ xX]\]\s+)?|\d+\.\s+)/, '')));
 
 /** Who a meeting was with: who was there that day, else the note's people, else a 1:1's person by its title. */

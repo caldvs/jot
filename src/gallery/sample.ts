@@ -57,7 +57,7 @@ export function sampleData(): Data {
       },
       {
         id: 'n-1to1',
-        title: '1:1 with Sam',
+        title: 'Sam Rivera',
         body: '',
         createdAt: days(30),
         updatedAt: days(2),
@@ -65,7 +65,7 @@ export function sampleData(): Data {
         people: ['sam'],
         repeats: `every 1 weeks on ${['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'][new Date().getDay()]} at 10:00 from ${addDays(-28)}`,
         entries: [
-          { id: 'e2', date: addDays(-7), body: 'Talked about the hiring plan.\n\n- [ ] Share the draft with @sam #1-1-with-sam', createdAt: days(7) },
+          { id: 'e2', date: addDays(-7), body: 'Talked about the hiring plan.\n\n## Actions\n- [ ] Share the draft with @sam', createdAt: days(7) },
           { id: 'e1', date: addDays(-14), body: 'Goals for the quarter. Sam wants the search revamp out by December.', createdAt: days(14) },
         ],
       },

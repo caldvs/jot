@@ -24,6 +24,14 @@ export const Note = (p: SVGProps<SVGSVGElement>) => (
     <path d="M14.5 3.5v5h5M8.5 13h7M8.5 16.5h4.5" />
   </I>
 );
+/** A meeting's settings (who, when it repeats): two sliders. */
+export const Sliders = (p: SVGProps<SVGSVGElement>) => (
+  <I {...p}>
+    <path d="M4 7.5h9.5M18.5 7.5H20M4 16.5h1.5M10.5 16.5H20" />
+    <circle cx="16" cy="7.5" r="2.5" />
+    <circle cx="8" cy="16.5" r="2.5" />
+  </I>
+);
 export const More = (p: SVGProps<SVGSVGElement>) => (
   <I {...p}>
     <circle cx="6" cy="12" r="1.4" fill="currentColor" stroke="none" />
@@ -81,13 +89,6 @@ export const Repeat = (p: SVGProps<SVGSVGElement>) => (
     <path d="M4 11.5V10a3.5 3.5 0 0 1 3.5-3.5H20" />
     <path d="M7 20.5 4 17.5l3-3" />
     <path d="M20 12.5V14a3.5 3.5 0 0 1-3.5 3.5H4" />
-  </I>
-);
-
-export const Template = (p: SVGProps<SVGSVGElement>) => (
-  <I {...p}>
-    <rect x="4.5" y="3.5" width="15" height="17" rx="3" />
-    <path d="M8.5 8.5h7M8.5 12h7M8.5 15.5h4" />
   </I>
 );
 

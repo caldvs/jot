@@ -1,7 +1,6 @@
 /**
- * Setting up a new regular meeting (a recurring note), a step at a time: its name (and the person, for a 1:1),
- * when it meets, and what each meeting's notes start with. Every step but the first can be skipped,
- * and everything can be changed on the note afterwards.
+ * Setting up a new regular meeting (a recurring note) in two steps: its name (and the person, for a 1:1), then
+ * when it meets. The second can be skipped, and both can be changed on the note afterwards.
  * (One-off meetings are plain notes, and don't come here.)
  */
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
@@ -11,36 +10,27 @@ import { Participants } from './People';
 import { parseDay, personFor, todayKey, type Data } from './store';
 import { describeSchedule, type Schedule } from './schedule';
 import { useScheduleFields } from './ScheduleControl';
-import { groupTemplates, templateById, templateText, useTemplates } from './templates';
 
-export type NewMeetingChoice = { title: string; people: string[]; schedule: Schedule | null; template?: string };
+export type NewMeetingChoice = { title: string; people: string[]; schedule: Schedule | null };
 
-const STEPS = ['Name', 'When', 'Notes'];
+const STEPS = ['Name', 'When'];
 
 export function NewMeeting({ data, setData, onCreate, onClose }: { data: Data; setData: Dispatch<SetStateAction<Data>>; onCreate: (c: NewMeetingChoice) => void; onClose: () => void }) {
   const [step, setStep] = useState(0);
   const [title, setTitle] = useState('');
   const [people, setPeople] = useState<string[]>([]);
   const [regular, setRegular] = useState(true);
-  const [template, setTemplate] = useState<string | undefined>();
   const { schedule, fields } = useScheduleFields({ weeks: 1, day: parseDay(todayKey()).getDay() });
-  const templates = useTemplates();
   const nameRef = useRef<HTMLInputElement>(null);
 
-  // One person and no name: a 1:1 with them.
+  // One person and no name: a 1:1 with them, named after them.
   const one = people.length === 1 ? personFor(data.people, people[0]) : undefined;
-  const name = title.trim() || (one ? `1:1 with ${one.name}` : '');
-  const oneToOne = !!one || /^1:1\b/.test(title.trim());
-  // 1:1 templates first for a 1:1, meeting ones first for a group.
-  const groups = groupTemplates(templates).sort(([a], [b]) => {
-    const first = oneToOne ? '1:1s' : 'Team meetings';
-    return (b === first ? 1 : 0) - (a === first ? 1 : 0);
-  });
+  const name = title.trim() || (one ? one.name : '');
 
-  const create = () => onCreate({ title: name, people, schedule: regular ? schedule : null, template });
+  const create = () => onCreate({ title: name, people, schedule: regular ? schedule : null });
   const next = () => {
     if (step === 0 && !name) return nameRef.current?.focus();
-    if (step < 2) setStep(step + 1);
+    if (step < STEPS.length - 1) setStep(step + 1);
     else create();
   };
 
@@ -62,15 +52,6 @@ export function NewMeeting({ data, setData, onCreate, onClose }: { data: Data; s
   const nextRef = useRef(next);
   nextRef.current = next;
 
-  // The template's parts, in a line: "Context · Options · Feedback".
-  const preview = template
-    ? templateText(template)
-        .split('\n')
-        .map((l) => l.replace(/^\s*(?:#+|[-*]|\d+\.|- \[ \])\s*/, '').replace(/\{cursor\}|\{date\}|\*\*/g, '').trim())
-        .filter((l) => /\w/.test(l))
-        .slice(0, 8)
-    : [];
-
   return createPortal(
     <div className="nm-back" onMouseDown={onClose}>
       <div className="nm" role="dialog" aria-label="New regular meeting" onMouseDown={(e) => e.stopPropagation()}>
@@ -80,7 +61,7 @@ export function NewMeeting({ data, setData, onCreate, onClose }: { data: Data; s
           </span>
           <b>{step === 0 ? 'New regular meeting' : name}</b>
           <span className="grow" />
-          <span className="nm-steps" aria-label={`Step ${step + 1} of 3`}>
+          <span className="nm-steps" aria-label={`Step ${step + 1} of ${STEPS.length}`}>
             {STEPS.map((s, i) => (
               <button key={s} type="button" className={i === step ? 'on' : i < step ? 'done' : ''} disabled={i > step} onClick={() => setStep(i)}>
                 {s}
@@ -92,7 +73,7 @@ export function NewMeeting({ data, setData, onCreate, onClose }: { data: Data; s
         {step === 0 && (
           <div className="nm-body">
             <h2>What’s the meeting?</h2>
-            <input ref={nameRef} className="nm-name" autoFocus value={title} placeholder={one ? `1:1 with ${one.name}` : 'Weekly team sync'} onChange={(e) => setTitle(e.target.value)} />
+            <input ref={nameRef} className="nm-name" autoFocus value={title} placeholder={one ? one.name : 'Weekly team sync'} onChange={(e) => setTitle(e.target.value)} />
             {/* Only a 1:1 keeps a person: a group meeting's people are whoever you @mention in its notes. */}
             <Participants value={people} data={data} setData={setData} label="1:1 with" onChange={(p) => setPeople(p.slice(-1))} />
             <p className="nm-hint">{one ? `A 1:1 with ${one.name}.` : 'For a 1:1, add the person. For a group meeting, leave this empty and @mention people in the notes where it matters.'}</p>
@@ -107,30 +88,7 @@ export function NewMeeting({ data, setData, onCreate, onClose }: { data: Data; s
             ) : (
               <p className="nm-hint">No set schedule. Jot will suggest one once it can see a pattern in the meetings.</p>
             )}
-          </div>
-        )}
-
-        {step === 2 && (
-          <div className="nm-body">
-            <h2>Each meeting’s notes start with…</h2>
-            <div className="nm-tpls">
-              <button type="button" className={!template ? 'nm-tpl on' : 'nm-tpl'} onClick={() => setTemplate(undefined)}>
-                <b>Nothing</b>
-                <small>A blank page</small>
-              </button>
-              {groups.flatMap(([group, list]) =>
-                list.map((t) => (
-                  <button key={t.id} type="button" className={template === t.id ? 'nm-tpl on' : 'nm-tpl'} onClick={() => setTemplate(t.id)}>
-                    <b>{t.name}</b>
-                    <small>{group}</small>
-                  </button>
-                )),
-              )}
-            </div>
-            {preview.length > 0 && <div className="nm-peek">{preview.join(' · ')}</div>}
-            <p className="nm-hint nm-summary">
-              {[name, one ? `with ${one.name}` : '', regular ? describeSchedule(schedule) : 'no set schedule', templateById(template)?.name].filter(Boolean).join(' · ')}
-            </p>
+            <p className="nm-hint nm-summary">{[name, one ? `with ${one.name}` : '', regular ? describeSchedule(schedule) : 'no set schedule'].filter(Boolean).join(' · ')}</p>
           </div>
         )}
 
@@ -151,7 +109,7 @@ export function NewMeeting({ data, setData, onCreate, onClose }: { data: Data; s
             </button>
           )}
           <button type="button" className="nm-go" disabled={step === 0 && !name} onClick={next}>
-            {step < 2 ? 'Continue' : 'Create meeting'}
+            {step < STEPS.length - 1 ? 'Continue' : 'Create meeting'}
             <kbd>↵</kbd>
           </button>
         </div>

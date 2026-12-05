@@ -182,7 +182,7 @@ const formatKeys = keymap.of([
   { key: 'Mod-Shift-9', run: (v) => (toggleList(v, 'task'), true) },
 ]);
 
-// The editor you were last in (the palette's templates go there, a dropped picture too); and each editor's picture-name prefix.
+// The editor you were last in (a dropped picture goes there); and each editor's picture-name prefix.
 let last: EditorView | null = null;
 const prefixes = new WeakMap<EditorView, { current: string }>();
 const visited = new WeakSet<EditorView>();
@@ -352,6 +352,13 @@ export const MarkdownEditor = forwardRef<
       window.removeEventListener('mouseup', up);
       window.removeEventListener('scroll', scrolled, true);
       if (last === v) last = null;
+      // Going elsewhere (To-Dos, another meeting) while still on an action's line counts as leaving the line:
+      // its to-do is made now, so it's waiting in To-Dos when you get there.
+      if (writing.current) {
+        writing.current = null;
+        setTyping(null);
+        v.state.facet(linkedFacet)?.relink();
+      }
       v.destroy();
     };
     // The editor owns its text once made; outside changes come in below.

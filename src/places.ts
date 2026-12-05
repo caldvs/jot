@@ -17,7 +17,6 @@ export const viewable = (v: View, d: Data): boolean =>
   v.kind === 'notes' ? shows(d.space, 'meetings') || !!v.tag
   : v.kind === 'done' ? shows(d.space, 'done')
   : v.kind === 'people' ? shows(d.space, 'people')
-  : v.kind === 'templates' ? shows(d.space, 'templates')
   : v.kind === 'todos' && v.scope.kind === 'logbook' ? shows(d.space, 'logbook')
   : v.kind === 'pages' ? inNotes(d.collections ?? [], v.collection)
   : true;

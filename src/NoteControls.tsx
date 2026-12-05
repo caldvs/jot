@@ -1,12 +1,10 @@
-/** Buttons and hooks the note editors share: Copy for Teams, the template picker, a note's menu, adding a person. */
-import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
+/** Buttons and hooks the note editors share: Copy for Teams, a note's menu, adding a person. */
+import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { TodosView } from './TodosView';
 import { useOfferUndo } from './Undo';
 import * as Icon from './icons';
 import { addPerson, noteTag, tagStyle, todoTags, type Data, type Note } from './store';
 import { copyForTeams, type SummaryStyle } from './summary';
-import { groupTemplates, templateById, useTemplates } from './templates';
-import { actionsIn } from './actions';
 import { isRecurring } from './noteHelpers';
 
 /** A copy button: the note or meeting written up for Teams (formatted when pasted there). */
@@ -32,79 +30,26 @@ export function CopyMenu({ make, small, label }: { make: (style: SummaryStyle) =
   );
 }
 
-/** "Template ▾" by New entry: what each new entry in this recurring note starts from. */
-export function TemplatePicker({ value, onChange }: { value?: string; onChange: (id: string | undefined) => void }) {
-  const [open, setOpen] = useState(false);
-  const box = useRef<HTMLSpanElement>(null);
-  const templates = useTemplates();
-  const current = templateById(value);
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: MouseEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
-    window.addEventListener('mousedown', close);
-    return () => window.removeEventListener('mousedown', close);
-  }, [open]);
-  const pick = (id: string | undefined) => {
-    onChange(id);
-    setOpen(false);
-  };
-  return (
-    <span className="tpl-pick" ref={box}>
-      <button type="button" className={`seg${open ? ' on' : ''}${current ? '' : ' unset'}`} title="New notes start from this template" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-        <Icon.Template width={14} height={14} />
-        <span className="seg-label">{current ? current.name : 'No template'}</span>
-        <svg className="seg-chev" viewBox="0 0 10 10" width="9" height="9" aria-hidden="true">
-          <path d="M2 3.5l3 3 3-3" />
-        </svg>
-      </button>
-      {open && (
-        <span className="fmt-menu tpl-menu right" role="menu">
-          <span className="tpl-scroll">
-            <span className="tpl-head">New entries start with</span>
-            <button type="button" role="menuitemradio" aria-checked={!current} className={`fmt-menu-item${!current ? ' on' : ''}`} onClick={() => pick(undefined)}>
-              <span>Nothing (blank)</span>
-            </button>
-            {groupTemplates(templates).map(([group, list]) => (
-              <span key={group} className="tpl-group">
-                <span className="tpl-head">{group}</span>
-                {list.map((t) => (
-                  <button key={t.id} type="button" role="menuitemradio" aria-checked={t.id === value} className={`fmt-menu-item${t.id === value ? ' on' : ''}`} onClick={() => pick(t.id)}>
-                    <span>{t.name}</span>
-                  </button>
-                ))}
-              </span>
-            ))}
-          </span>
-          <span className="tpl-foot">
-            <button type="button" className="fmt-menu-item quiet" onClick={() => (setOpen(false), window.dispatchEvent(new CustomEvent('jot:manage-templates', { detail: value })))}>
-              <span>Edit templates…</span>
-            </button>
-          </span>
-        </span>
-      )}
-    </span>
-  );
-}
-
 /** To-dos added inside a note. Each gets the note's title as a #tag, so To-Dos groups them under it. */
 export function NoteActions({ note, data, setData }: { note: Note; data: Data; setData: Dispatch<SetStateAction<Data>> }) {
   const meeting = isRecurring(note);
   const tag = noteTag(note);
   const open = tag ? data.todos.filter((t) => !t.done && todoTags(t).includes(tag)) : [];
+  // The meeting's to-dos when you opened it. One you add while you're here stays in its entry for now, so the list
+  // doesn't jump as you write; it joins Still open next time you come to the meeting. (To-Dos has it straight away.)
+  const known = useMemo(() => new Set(tag ? data.todos.filter((t) => todoTags(t).includes(tag)).map((t) => t.id) : []), [note.id]); // eslint-disable-line react-hooks/exhaustive-deps
   if (meeting && tag) {
-    // A meeting's actions are written in its notes. Up here: what's still open from earlier meetings, to go
-    // through at the start of this one. The newest notes' own actions are in them, so they're left out.
-    const newest = note.entries?.[0];
-    const own = [...actionsIn(note)].filter(([, e]) => e === newest).map(([id]) => id);
-    const earlier = open.filter((t) => !own.includes(t.id));
-    if (!earlier.length) return null;
+    // A meeting's actions are written in its notes. Up here: every one still open, to go through at the start.
+    const fresh = open.filter((t) => !known.has(t.id)).map((t) => t.id);
+    const still = open.length - fresh.length;
+    if (!still) return null;
     return (
       <section className="note-actions still-open">
         <h3 className="note-actions-head">
           Still open
-          <span className="note-actions-count">· {earlier.length} from earlier meetings</span>
+          <span className="note-actions-count">· {still}</span>
         </h3>
-        <TodosView key={tag} scope={{ kind: 'note', tag, except: own, noAdd: true }} data={data} setData={setData} embedded />
+        <TodosView key={tag} scope={{ kind: 'note', tag, except: fresh, noAdd: true }} data={data} setData={setData} embedded />
       </section>
     );
   }

@@ -1,6 +1,7 @@
 /**
  * How wide the panes are. You set the sidebar and list widths (drag the lines between panes) and
- * whether the sidebar is minimised (⌘\); those are remembered. Desk and Library each keep their own sidebar
+ * whether the sidebar is minimised to its icons (⌘\); those are remembered. Desk starts as icons, since its places
+ * are few and each has its own icon; Library starts open, since folder names need words. Desk and Library each keep their own sidebar
  * width: Desk starts as narrow as it goes, since it's a short list of places, and Library as wide as it goes, so
  * long note names in deep folders fit. When the window is too narrow for
  * all of that plus a readable note, panes make room in order: the list narrows to its minimum, then
@@ -22,10 +23,12 @@ export const railWidth = () => 78;
 /** The narrowest the window can be: rail, list at its minimum, the note at its minimum. */
 export const minWindow = () => CHROME + railWidth() + LIST.min + NOTE_MIN;
 
-/** What's remembered. */
-type Stored = { desk: number; library: number; list: number; rail: boolean };
-/** What the panes go by: the stored widths, the mode on screen and its sidebar width. */
-export type Saved = Stored & { mode: Mode; side: number };
+/** What's remembered: each mode's sidebar width and whether it's minimised, and the list's width. */
+type Stored = { desk: number; library: number; list: number; rails: Record<Mode, boolean> };
+/** Each mode's sidebar until you change it: Desk as icons, Library open. */
+const RAIL_DEF: Record<Mode, boolean> = { desk: true, library: false };
+/** What the panes go by: the stored widths, the mode on screen, its sidebar width and whether it's minimised. */
+export type Saved = Stored & { mode: Mode; side: number; rail: boolean };
 /** A new name when the defaults change, so widths dragged before then don't hold the new defaults back. */
 const KEY = 'jot.panes';
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
@@ -34,15 +37,16 @@ const sideOf = (v: unknown, m: Mode) => clamp(Number(v) || SIDE_DEF[m], SIDE.min
 function load(): Stored {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Stored>;
-    return { desk: sideOf(s.desk, 'desk'), library: sideOf(s.library, 'library'), list: clamp(Number(s.list) || LIST.def, LIST.min, LIST.max), rail: s.rail === true };
+    const rails = { desk: s.rails?.desk ?? RAIL_DEF.desk, library: s.rails?.library ?? RAIL_DEF.library };
+    return { desk: sideOf(s.desk, 'desk'), library: sideOf(s.library, 'library'), list: clamp(Number(s.list) || LIST.def, LIST.min, LIST.max), rails };
   } catch {
-    return { desk: SIDE_DEF.desk, library: SIDE_DEF.library, list: LIST.def, rail: false };
+    return { desk: SIDE_DEF.desk, library: SIDE_DEF.library, list: LIST.def, rails: { ...RAIL_DEF } };
   }
 }
 
 let stored = load();
 let mode: Mode = 'desk';
-const view = (): Saved => ({ ...stored, mode, side: stored[mode] });
+const view = (): Saved => ({ ...stored, mode, side: stored[mode], rail: stored.rails[mode] });
 let saved = view();
 const subs = new Set<() => void>();
 const changed = () => {
@@ -51,10 +55,10 @@ const changed = () => {
 };
 export const layout = {
   get: () => saved,
-  /** `side` sets the sidebar width of the mode on screen. */
-  set(p: Partial<Omit<Stored, 'desk' | 'library'>> & { side?: number }) {
-    const { side, ...rest } = p;
-    stored = { ...stored, ...rest, ...(side === undefined ? {} : { [mode]: side }) };
+  /** `side` and `rail` set the sidebar of the mode on screen. */
+  set(p: { list?: number; side?: number; rail?: boolean }) {
+    const { side, rail, ...rest } = p;
+    stored = { ...stored, ...rest, ...(side === undefined ? {} : { [mode]: side }), ...(rail === undefined ? {} : { rails: { ...stored.rails, [mode]: rail } }) };
     try {
       localStorage.setItem(KEY, JSON.stringify(stored));
     } catch {

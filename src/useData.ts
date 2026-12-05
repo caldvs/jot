@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { folder } from './folder';
 import { fromFiles, isEmptyFolder, toFiles, type Files } from './format';
-import { fresh, loadLocal, saveLocal, type Data } from './store';
-import { loadOwnTemplates } from './templates';
+import { fresh, loadLocal, renameOneToOnes, saveLocal, type Data } from './store';
 import { syncActions } from './actions';
 import { mergeData } from './merge';
 import { bringInPictures } from './bringInPictures';
@@ -85,7 +84,6 @@ export function useData(): [Data | null, Dispatch<SetStateAction<Data>>, SyncSta
       if (latest.current !== d) return;
       const moved = [...new Set([...now.keys(), ...disk.current.keys()])].some((p) => isJotFile(p) && now.get(p) !== disk.current.get(p));
       const merged = moved ? mergeData(base.current ?? fromFiles(disk.current), d, fromFiles(now)) : d;
-      if (moved) loadOwnTemplates(now);
       const changes = changesFrom(now, merged);
       if (changes.length) await folder.write(changes);
       for (const [p, text] of changes) text === null ? now.delete(p) : now.set(p, text);
@@ -109,13 +107,13 @@ export function useData(): [Data | null, Dispatch<SetStateAction<Data>>, SyncSta
         const files: Files = new Map(list);
         await withPicturesIn(files);
         if (!live) return;
-        loadOwnTemplates(files);
         disk.current = files;
         // One reading for both, so things without an id in their file get the same made-up id in each.
         const read = fromFiles(files);
         base.current = read;
         setSync({ folder: path, error: null });
-        setRaw(isEmptyFolder(files) ? (loadLocal() ?? fresh()) : read);
+        // Older 1:1s take their person's name as they open; that saves like any other change.
+        setRaw(isEmptyFolder(files) ? (loadLocal() ?? fresh()) : renameOneToOnes(read));
       } catch (e) {
         if (live) setSync({ folder: null, error: `Couldn't open the Jot folder: ${e}` });
       }
@@ -147,7 +145,6 @@ export function useData(): [Data | null, Dispatch<SetStateAction<Data>>, SyncSta
         // Changed something while the files were being read (the click that brought the window back, say)?
         // Keep it: replacing the data now would lose it. It saves as usual, and the files show next time.
         if (timer.current !== undefined || latest.current !== before) return;
-        loadOwnTemplates(files);
         const keys = new Set([...files.keys(), ...disk.current.keys()].filter(isJotFile));
         if ([...keys].every((p) => files.get(p) === disk.current.get(p))) return;
         disk.current = files;

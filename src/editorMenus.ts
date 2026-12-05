@@ -1,7 +1,6 @@
-/** What the editor suggests as you type: @people, and the "/" menu of blocks and templates. */
+/** What the editor suggests as you type: @people, and the "/" menu of blocks. */
 import type { Completion, CompletionContext } from '@codemirror/autocomplete';
 import { EditorView } from '@codemirror/view';
-import { allTemplates, insertTemplate } from './templates';
 import { insertImages } from './editorPictures';
 import { imagePrefixOf } from './MarkdownEditor';
 import { IMAGE_EXT } from './NoteImage';
@@ -42,7 +41,6 @@ const SLASH_ICONS: Record<string, string> = {
   quote: '<path d="M3.5 3v10"/><path d="M7 5h6.5M7 8h6.5M7 11h4.5"/>',
   code: '<path d="m5.5 4.5-3 3.5 3 3.5M10.5 4.5l3 3.5-3 3.5"/>',
   picture: '<rect x="2" y="3" width="12" height="10" rx="2.2"/><circle cx="5.8" cy="6.6" r="1.1"/><path d="m2.3 11.6 3.2-2.8 2.4 2 2-1.6 3.8 3.1"/>',
-  template: '<path d="M9.5 2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2V5.5Z"/><path d="M9.5 2v3.5H13"/>',
 };
 type SlashItem = Completion & { icon?: string };
 
@@ -60,8 +58,8 @@ const BLOCKS: { id: string; label: string; words: string; hint: string; insert: 
 ];
 
 /**
- * "/" at the start of a line or a list item: the kinds of line first (To-Do, already picked, so "/" then Return makes one), then
- * templates. "/to", "/action", "/retro" narrow it; Esc leaves the "/" as text.
+ * "/" at the start of a line or a list item: the kinds of line (To-Do, already picked, so "/" then Return makes one).
+ * "/to", "/head" narrow it; Esc leaves the "/" as text.
  */
 export function slashSource(ctx: CompletionContext) {
   // At the start of a line, or of a list item (a fresh bullet, number or box): not mid-sentence, as in "and/or".
@@ -86,16 +84,7 @@ export function slashSource(ctx: CompletionContext) {
       view.dispatch({ changes: { from: line.from + lead.length, to, insert: b.insert }, selection: { anchor: line.from + lead.length + (b.caret ?? b.insert.length) } });
     },
   }));
-  const templates: SlashItem[] = allTemplates()
-    .filter((t) => !q || t.name.toLowerCase().includes(q) || t.group.toLowerCase().includes(q))
-    .map((t) => ({
-      label: t.name,
-      detail: t.group,
-      icon: 'template',
-      section: { name: 'Templates', rank: 1 },
-      apply: (view: EditorView, _c: Completion, _from: number, to: number) => insertTemplate(view, t, line.from, to),
-    }));
-  const options = [...blocks, ...templates];
+  const options = blocks;
   if (!options.length) return null;
   return { from, filter: false, options };
 }
