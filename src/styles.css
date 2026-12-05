@@ -882,6 +882,28 @@ body.blk-moving, body.blk-moving * { cursor: grabbing !important; user-select: n
 .md-chip:hover { background: rgb(0 122 255 / 0.09); box-shadow: inset 0 0 0 0.5px rgb(0 122 255 / 0.25); }
 .md-chip .md-fav { margin-right: 6px; top: 0; }
 .md-chip-detail { margin-left: 5px; color: var(--quiet); overflow: hidden; text-overflow: ellipsis; }
+/* A file on this Mac linked from a note (fileView.ts): a chip in a sentence, a card on a line of its own. */
+.md-file { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; height: 1.45em; padding: 0 7px 0 4px; border-radius: 6px; background: var(--fill); box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 0.06); color: var(--ink); font-size: 0.93em; font-weight: 500; white-space: nowrap; vertical-align: 0.05em; cursor: pointer; user-select: none; }
+.md-file:hover { background: rgb(0 122 255 / 0.09); box-shadow: inset 0 0 0 0.5px rgb(0 122 255 / 0.25); }
+.md-file-icon { display: inline-flex; flex: none; }
+.md-file-name { overflow: hidden; text-overflow: ellipsis; }
+.md-file.card { display: inline-flex; gap: 11px; width: min(100%, 440px); height: auto; min-height: 52px; padding: 8px 12px 8px 9px; margin: 3px 0; border-radius: 10px; background: #fff; box-shadow: 0 0 0 0.5px var(--edge), 0 1px 2px rgb(0 0 0 / 0.05); font-size: 13.5px; vertical-align: middle; transition: box-shadow 0.15s; }
+.md-file.card:hover { background: #fff; box-shadow: 0 0 0 0.5px rgb(0 122 255 / 0.45), 0 2px 8px rgb(30 40 80 / 0.08); }
+.md-file.card .md-file-icon { width: 36px; height: 44px; align-items: center; justify-content: center; }
+.md-file.card .md-file-icon.thumb img { max-width: 36px; max-height: 44px; border-radius: 3px; box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.15), 0 1px 3px rgb(0 0 0 / 0.12); background: #fff; }
+.md-file-text { display: flex; flex-direction: column; min-width: 0; flex: 1; line-height: 1.3; }
+.md-file-detail { font-size: 11.5px; font-weight: 400; color: var(--quiet); overflow: hidden; text-overflow: ellipsis; }
+.md-file-finder { flex: none; height: 22px; padding: 0 8px; border-radius: 6px; background: rgb(0 0 0 / 0.05); font-size: 11.5px; font-weight: 500; color: var(--ink-2); opacity: 0; transition: opacity 0.12s; }
+.md-file.card:hover .md-file-finder { opacity: 1; }
+.md-file-finder:hover { background: rgb(0 0 0 / 0.09); }
+.md-file.missing { cursor: default; color: var(--quiet); }
+.md-file.missing .md-file-name { text-decoration: line-through; text-decoration-color: var(--faint); }
+.md-file.missing .md-file-icon { opacity: 0.45; filter: grayscale(1); }
+.md-file.card.missing { background: rgb(0 0 0 / 0.02); box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.1); }
+.md-file.missing:hover { background: var(--fill); box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 0.06); }
+.md-file.card.missing:hover { background: rgb(0 0 0 / 0.02); box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.1); }
+.md-file.missing .md-file-finder { display: none; }
+.md-file.card.just-added { box-shadow: 0 0 0 2.5px rgb(0 122 255 / 0.5); transition: none; }
 .link-card { position: fixed; z-index: 150; max-width: 340px; padding: 9px 11px 8px; border-radius: 12px; background: rgb(255 255 255 / 0.98); box-shadow: 0 0 0 0.5px var(--edge), 0 12px 32px rgb(30 40 80 / 0.18); font-size: 12.5px; line-height: 1.4; color: var(--ink-2); animation: name-in-card 0.12s ease-out; }
 @keyframes name-in-card { from { opacity: 0; transform: translateY(-3px); } }
 .link-card-site { font-size: 11px; font-weight: 600; color: var(--faint); margin-bottom: 1px; }
@@ -2070,10 +2092,11 @@ button:focus-visible, [role='menuitem']:focus-visible, [role='radio']:focus-visi
 .collections .nav.tree-row { will-change: transform; }
 
 /* Zooming a picture (NoteImage.tsx): it scales from its middle and follows the fingers with no lag. */
-.lightbox img { transform-origin: 50% 50%; will-change: transform; cursor: zoom-out; }
-.lightbox.zoomed { cursor: default; }
-.lightbox.zoomed img { cursor: grab; animation: none; }
+/* The picture shows a + magnifier to zoom in and a − one to zoom back out; outside it, a click closes. */
+.lightbox img { transform-origin: 50% 50%; will-change: transform; cursor: zoom-in; }
+.lightbox.zoomed img { cursor: zoom-out; animation: none; }
 .lightbox.zoomed img:active { cursor: grabbing; }
+.lightbox.glide img { transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); }
 .lightbox { overflow: hidden; }
 
 /* ---- A meeting's entries on one edge (mockup F28): the date as one small line, the writing full width under it ---- */

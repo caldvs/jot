@@ -36,9 +36,9 @@ export async function saveImages(files: File[], prefix: string) {
 
 const imageUrls = new Map<string, Promise<string>>();
 
-/** An image shown large over the whole window. Pinch on the trackpad (or ⌘ and the scroll wheel) to zoom in where
- * the pointer is, then scroll or drag to move around. Click outside the picture, or click it while it isn't zoomed,
- * or press Escape to close. */
+/** An image shown large over the whole window. Click the picture to zoom in where you clicked (to its full size, or
+ * at least twice as big) and click again to zoom back out; a trackpad pinch (or ⌘ and the scroll wheel) zooms too.
+ * Scroll or drag to move round a zoomed picture. Click outside the picture or press Escape to close. */
 function Lightbox({ url, alt, onClose }: { url: string; alt: string; onClose: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   const img = useRef<HTMLImageElement>(null);
@@ -62,6 +62,8 @@ function Lightbox({ url, alt, onClose }: { url: string; alt: string; onClose: ()
     put({ s: next, x: px - cx - k * (px - cx - v.x), y: py - cy - k * (py - cy - v.y) });
   };
   const dragged = useRef(false);
+  // A click zooms with a short glide; a pinch or a drag follows the fingers straight away.
+  const [glide, setGlide] = useState(false);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && (e.preventDefault(), onClose());
@@ -74,6 +76,7 @@ function Lightbox({ url, alt, onClose }: { url: string; alt: string; onClose: ()
     // Chrome and the browser send a pinch as a wheel event with ctrlKey; scrolling otherwise moves a zoomed picture.
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
+      setGlide(false);
       if (e.ctrlKey || e.metaKey) return zoomTo(live.current.s * Math.exp(-e.deltaY * 0.01), e.clientX, e.clientY);
       const v = live.current;
       if (v.s > 1) put({ ...v, x: v.x - e.deltaX, y: v.y - e.deltaY });
@@ -84,6 +87,7 @@ function Lightbox({ url, alt, onClose }: { url: string; alt: string; onClose: ()
     type Gesture = Event & { scale: number; clientX: number; clientY: number };
     const onStart = (e: Event) => {
       e.preventDefault();
+      setGlide(false);
       start = live.current.s;
       at = { x: (e as Gesture).clientX, y: (e as Gesture).clientY };
     };
@@ -113,7 +117,10 @@ function Lightbox({ url, alt, onClose }: { url: string; alt: string; onClose: ()
     const move = (m: PointerEvent) => {
       const dx = m.clientX - start.px;
       const dy = m.clientY - start.py;
-      if (Math.abs(dx) + Math.abs(dy) > 3) dragged.current = true;
+      if (Math.abs(dx) + Math.abs(dy) > 3) {
+        dragged.current = true;
+        setGlide(false);
+      }
       put({ s: start.s, x: start.x + dx, y: start.y + dy });
     };
     const up = () => {
@@ -128,18 +135,20 @@ function Lightbox({ url, alt, onClose }: { url: string; alt: string; onClose: ()
   return createPortal(
     <div
       ref={box}
-      className={`lightbox${zoomed ? ' zoomed' : ''}`}
+      className={`lightbox${zoomed ? ' zoomed' : ''}${glide ? ' glide' : ''}`}
       role="dialog"
       aria-label={alt || 'Image'}
       onPointerDown={onPointerDown}
       onClick={(e) => {
         if (dragged.current) return;
-        // A zoomed picture stays open when it's clicked; outside it, a click always closes.
-        if (zoomed && e.target === img.current) return;
-        onClose();
+        if (e.target !== img.current) return onClose();
+        setGlide(true);
+        if (zoomed) return put({ s: 1, x: 0, y: 0 });
+        const i = img.current!;
+        zoomTo(Math.max(2, i.naturalWidth / i.getBoundingClientRect().width), e.clientX, e.clientY);
       }}
     >
-      <img ref={img} src={url} alt={alt} draggable={false} style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.s})` }} />
+      <img ref={img} src={url} alt={alt} draggable={false} onTransitionEnd={() => setGlide(false)} style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.s})` }} />
     </div>,
     document.body,
   );
