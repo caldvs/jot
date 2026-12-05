@@ -7,7 +7,7 @@
  * folder to move it there; hold it over a closed folder and it opens. Making or editing one is a small sheet: a name,
  * and for a top-level one a colour.
  */
-import { useEffect, useLayoutEffect, useRef, useState, type Dispatch, type DragEvent, type SetStateAction } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type Dispatch, type DragEvent, type SetStateAction } from 'react';
 import { createPortal } from 'react-dom';
 import * as Icon from './icons';
 import { ContextMenu } from './ContextMenu';
@@ -186,7 +186,7 @@ export function CollectionsNav({
       key={id}
       type="button"
       className={`nav tree-row tree-note${shown === id ? ' on' : ''}`}
-      style={{ paddingLeft: 8 + depth * 16 }}
+      style={{ paddingLeft: 8 + depth * 14, '--depth': depth } as CSSProperties}
       draggable
       onDragStart={(e) => {
         e.dataTransfer.setData(NOTE_DRAG, id);
@@ -196,7 +196,7 @@ export function CollectionsNav({
     >
       <span className="tree-twisty none" />
       <span className="nav-icon">
-        <Icon.Note width={15} height={15} className="tree-note-icon" />
+        <Icon.Note width={14} height={14} className="tree-note-icon" />
       </span>
       <span className="nav-label">{title.trim() || 'New note'}</span>
     </button>
@@ -214,7 +214,7 @@ export function CollectionsNav({
         <button
           type="button"
           className={`nav tree-row${current === c.id && !shown ? ' on' : ''}${dropOn === c.id ? ' drop' : ''}`}
-          style={depth ? { paddingLeft: 8 + depth * 16 } : undefined}
+          style={depth ? ({ paddingLeft: 8 + depth * 14, '--depth': depth } as CSSProperties) : undefined}
           title={rail ? `${c.name} · ${count}` : undefined}
           draggable
           onDragStart={(e) => {
