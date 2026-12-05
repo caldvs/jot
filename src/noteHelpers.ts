@@ -30,3 +30,23 @@ export function sourceOf(body: string) {
 }
 
 export const newEntry = (tag?: string): Entry => ({ id: uid(), date: todayKey(), body: tag ? `\n\n#${tag}` : '', createdAt: Date.now() });
+
+/**
+ * When a one-time meeting was, as a heading to group it under: Today, Yesterday, Earlier this week, Last week,
+ * Earlier this month, then the month ("October", or "December 2025" from another year). Weeks start on Monday.
+ */
+export function whenGroup(t: number, now = new Date()): string {
+  const day = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const today = day(now);
+  const then = day(new Date(t));
+  const days = Math.round((today - then) / 864e5);
+  const monday = today - ((now.getDay() + 6) % 7) * 864e5;
+  if (days <= 0) return 'Today';
+  if (days === 1) return 'Yesterday';
+  if (then >= monday) return 'Earlier this week';
+  if (then >= monday - 7 * 864e5) return 'Last week';
+  const d = new Date(t);
+  if (d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth()) return 'Earlier this month';
+  const month = d.toLocaleDateString('en-GB', { month: 'long' });
+  return d.getFullYear() === now.getFullYear() ? month : `${month} ${d.getFullYear()}`;
+}

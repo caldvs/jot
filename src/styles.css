@@ -82,7 +82,7 @@ html.native .titlebar .lights i { visibility: hidden; }
 .mode-tab { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; height: 26px; border-radius: 7px; font-size: 12.5px; font-weight: 500; color: var(--ink-2); }
 .mode-tab:hover:not(.on) { background: rgb(0 0 0 / 0.04); }
 .mode-tab.on { background: #fff; color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgb(0 0 0 / 0.12), 0 0 0 0.5px rgb(0 0 0 / 0.06); }
-.mode-due { min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--red); color: #fff; font-size: 10px; font-weight: 700; display: grid; place-items: center; font-variant-numeric: tabular-nums; }
+.mode-due { min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: #e9a02a; color: #fff; font-size: 10px; font-weight: 700; display: grid; place-items: center; font-variant-numeric: tabular-nums; }
 
 .search {
   display: flex;
@@ -506,7 +506,7 @@ html.native body {
 .md-todo .md-check.on { border-color: var(--indigo); background-color: var(--indigo); }
 .md-todo-tools { display: inline-flex; align-items: center; gap: 6px; margin-left: 8px; vertical-align: 1px; user-select: none; white-space: nowrap; }
 .md-due { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; color: var(--quiet); }
-.md-due.late { color: #e0382e; }
+.md-due.late { color: var(--late); }
 .md-due svg, .md-todo-btns svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .md-todo-btns { display: inline-flex; gap: 1px; opacity: 0; transition: opacity 0.12s; }
 .md-todo:hover .md-todo-btns { opacity: 1; }
@@ -1953,42 +1953,44 @@ button:focus-visible, [role='menuitem']:focus-visible, [role='radio']:focus-visi
 
 /* ---- Meetings as a page (MeetingsPage.tsx): every meeting a row, in a column in the middle of the page. When a note
    slides over the right, the column moves to the left and narrows to what's still in sight. ---- */
-.notes.paged { position: relative; overflow: hidden; --sheet-w: max(460px, min(720px, calc(100% - 300px))); --ease: cubic-bezier(0.32, 0.72, 0, 1); }
+/* An open note takes 70% of the page and the list keeps 30%, measured on the page itself (cqw), however narrow:
+   the note never under 460px, the list never under about 240px. */
+.notes.paged { position: relative; overflow: hidden; container-type: inline-size; --sheet-w: clamp(460px, 70cqw, calc(100cqw - 260px)); --ease: cubic-bezier(0.32, 0.72, 0, 1); }
 .meet-page { flex: 1; min-width: 0; display: flex; flex-direction: column; background: #fff; }
 .mp-col { width: min(640px, 100%); margin-left: calc((100% - min(640px, 100%)) / 2); transition: margin-left 0.26s var(--ease), width 0.26s var(--ease); }
-.notes.paged.open .mp-col { width: max(240px, calc(100% - var(--sheet-w) - 12px)); margin-left: 0; }
-.mp-head { flex: none; padding: 0 20px; }
+.notes.paged.open .mp-col { width: max(200px, calc(100cqw - var(--sheet-w) - 52px)); margin-left: 0; }
+.mp-head { flex: none; padding: 0 20px; overflow-y: hidden; scrollbar-gutter: stable; } /* the same gutter as the list below, so the title lines up with it */
 .mp-top { display: flex; align-items: center; gap: 8px; height: 60px; padding: 0 8px; overflow: hidden; }
 .mp-top h2 { margin: 0 auto 0 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
 .mp-top .mac-btn { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 11px 0 9px; border-radius: 8px; font-size: 13px; }
-/* With a note open, the search and buttons step aside: the narrow column is for names. */
-.notes.paged.open .mp-top :is(.mp-find, .mac-btn) { display: none; }
+/* Beside an open meeting the column is narrow: the buttons keep just their icons (the words are in their tooltips),
+   and Find a meeting gets its own line under the title. */
+.notes.paged.open .mp-top { flex-wrap: wrap; height: auto; row-gap: 10px; padding: 16px 8px 4px; overflow: visible; }
+.notes.paged.open .mp-top .mp-btn-label { display: none; }
+.notes.paged.open .mp-top .mac-btn { padding: 0 8px; }
+.notes.paged.open .mp-find { order: 3; flex: 1 1 100%; margin: 0; }
 .mp-scroll { flex: 1; overflow-y: auto; padding: 0 20px 40px; }
-.mp-scroll section { margin-top: 14px; }
-.mp-scroll h3 { margin: 0 0 4px; padding: 0 8px; font-size: 12px; font-weight: 600; color: var(--quiet); }
-.mp-scroll h3 small { margin-left: 4px; font-size: 12px; font-weight: 400; color: var(--faint); }
-.mp-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 38px; padding: 4px 8px; border-radius: 8px; text-align: left; font-size: 13.5px; color: var(--ink); }
-.mp-row + .mp-row { box-shadow: 0 -0.5px 0 var(--hair); }
-.mp-row:hover { background: var(--hover); box-shadow: none; }
-.mp-row:hover + .mp-row { box-shadow: none; }
-.mp-row.on { background: var(--tint); box-shadow: none; }
-.mp-row.on + .mp-row { box-shadow: none; }
+/* One edge and one rhythm. Every heading and every name starts on the same line. Sections are 32px apart, the date groups inside One-time 14px, rows 34px tall. Type steps down
+   once each time: section 15px semibold, name 14px, date 12px grey. */
+.mp-scroll section { margin-top: 32px; }
+.mp-scroll section:first-child { margin-top: 8px; }
+.mp-scroll h3 { margin: 0 0 6px; padding: 0 8px; font-size: 15px; font-weight: 650; letter-spacing: -0.01em; color: var(--ink); }
+/* Each section's heading has a small mark in the Meetings colour: a person, a repeat, a single day. */
+.mp-scroll h3 { display: flex; align-items: center; gap: 7px; }
+.mp-scroll h3 svg { flex: none; margin-left: -23px; color: var(--indigo); } /* hung in the margin, so the heading still starts where the names do */
+.mp-scroll h3 small { margin-left: -2px; font-size: 12.5px; font-weight: 500; color: var(--faint); letter-spacing: 0; }
+.mp-scroll h4.mp-when { margin: 14px 0 2px; padding: 0 8px; font-size: 12px; font-weight: 500; color: var(--quiet); }
+.mp-scroll h3 + h4.mp-when { margin-top: 0; }
+/* No lines between rows: space does the grouping, and a row gets a soft background when you point at it. */
+.mp-row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 34px; padding: 3px 8px; border-radius: 8px; text-align: left; font-size: 14px; color: var(--ink); }
+.mp-row:hover { background: var(--hover); }
+.mp-row.on { background: var(--tint); }
 .mp-row.on .mp-name { color: #0a63c9; }
-.mp-name { flex: 1; display: flex; align-items: center; gap: 10px; min-width: 0; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mp-name .recur-face { width: 24px; height: 24px; font-size: 9.5px; }
-/* Who's in it: a face each, side by side, with initials. */
-.mp-faces { flex: none; display: inline-flex; align-items: center; gap: 4px; }
-.mp-faces i { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; color: #fff; font-size: 8.5px; font-weight: 700; font-style: normal; letter-spacing: 0.02em; }
-.mp-faces small { margin-left: 2px; font-size: 11.5px; color: var(--quiet); }
+.mp-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-/* The note slides in over the right of the page and away again; the page behind doesn't move. */
-.meet-sheet { position: absolute; top: 0; right: 0; bottom: 0; width: var(--sheet-w); display: flex; background: #fff; border-radius: 12px 0 0 12px; box-shadow: -0.5px 0 0 rgb(0 0 0 / 0.14), -16px 0 40px rgb(0 0 0 / 0.12); z-index: 5; animation: sheet-in 0.26s var(--ease); }
-.meet-sheet.closing { animation: sheet-out 0.18s ease-in forwards; }
-@keyframes sheet-in { from { transform: translateX(100%); } }
-@keyframes sheet-out { to { transform: translateX(100%); } }
+/* The open meeting: the right 70% of the page, with a hairline between it and the list. */
+.meet-sheet { position: absolute; top: 0; right: 0; bottom: 0; width: var(--sheet-w); display: flex; background: #fff; box-shadow: -0.5px 0 0 var(--hair); }
 .meet-sheet > .editor { flex: 1; min-width: 0; }
-.meet-sheet-close { position: absolute; top: 10px; left: 12px; z-index: 2; width: 28px; height: 28px; font-size: 18px; color: var(--quiet); }
-.meet-sheet .editor-bar { padding-left: 48px; }
 .mp-find { display: flex; align-items: center; gap: 6px; flex: 0 1 200px; min-width: 120px; height: 28px; margin-right: 4px; padding: 0 9px; border-radius: 8px; background: var(--fill); color: var(--faint); }
 .mp-find:focus-within { background: #fff; box-shadow: 0 0 0 3px rgb(0 122 255 / 0.22), 0 0 0 0.5px var(--edge); }
 .mp-find input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; font: inherit; font-size: 13px; color: var(--ink); }
@@ -2054,3 +2056,11 @@ button:focus-visible, [role='menuitem']:focus-visible, [role='radio']:focus-visi
 .page.list-page:not(.logbook) .section-head:not(.now-head) .section-count { margin-left: auto; min-width: 20px; padding: 1px 7px; border-radius: 999px; background: var(--fill); color: var(--quiet); font-size: 11.5px; font-weight: 600; text-align: center; }
 /* In Now every row is high priority, so its arrow says nothing; urgent (!!) keeps its double arrow. */
 .section.now .prio.p1 svg { visibility: hidden; }
+
+/* A meeting entry's Actions and Outcome: plain grey labels on the page, not a boxed panel with purple capitals, so
+   the writing is the heaviest thing in the note. */
+.entry-fields { margin-top: 14px; border-radius: 0; background: none; box-shadow: none; }
+.ef-row { flex-direction: column; gap: 2px; padding: 4px 0; }
+.ef-row + .ef-row { border-top: 0; margin-top: 6px; }
+.ef-label { width: auto; padding-top: 0; font-size: 12px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--faint); }
+.ef-add:hover { color: var(--quiet); }

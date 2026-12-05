@@ -17,7 +17,6 @@ import { ImageDrop } from './ImageDrop';
 import { layout, useLayout, type Fit } from './layout';
 import { PaneDivider } from './PaneDivider';
 import { Palette, type PaletteActions } from './Palette';
-import { TodayView } from './TodayView';
 import { DoneView } from './DoneView';
 import { ScratchesView, wantedScratch } from './ScratchesView';
 import { WhiteboardsView } from './WhiteboardsView';
@@ -29,7 +28,7 @@ import './spaces.css';
 import { useFocusMode } from './focusMode';
 import { ModeSwitch, type Mode } from './ModeSwitch';
 
-export type View = { kind: 'today' } | { kind: 'todos'; scope: TodoScope } | { kind: 'notes'; tag?: string } | { kind: 'pages'; collection: string } | { kind: 'people' } | { kind: 'trash' } | { kind: 'done' } | { kind: 'boards' } | { kind: 'scratches' };
+export type View = { kind: 'todos'; scope: TodoScope } | { kind: 'notes'; tag?: string } | { kind: 'pages'; collection: string } | { kind: 'people' } | { kind: 'trash' } | { kind: 'done' } | { kind: 'boards' } | { kind: 'scratches' };
 
 type Invoke = (cmd: string, args?: Record<string, unknown>) => Promise<unknown>;
 /** The Mac app's bridge to Rust, or undefined in a browser. */
@@ -255,7 +254,7 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
     return () => window.removeEventListener('jot:show-todo', onShow);
   }, []);
 
-  // Holding ⌘ for a moment shows each place's shortcut; ⌘1–5 go to Today, To-Dos, Notes, People, Logbook.
+  // Holding ⌘ for a moment shows each place's shortcut; ⌘1–4 go to To-Dos, Meetings, What I Did, People.
   const [showKeys, setShowKeys] = useState(false);
   useEffect(() => {
     let hold = 0;
@@ -408,11 +407,10 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
               <>
                 {/* Most used first. Tags aren't listed here: a note's #tag still opens the notes with it. */}
                 <div className="group">
-                  <Row v={{ kind: 'today' }} icon={<Icon.Calendar className="c-red" />} label="Today" count={dueToday} badge />
                   <Row v={{ kind: 'todos', scope: { kind: 'all' } }} icon={<Icon.Todos className="c-blue" />} label="To-Dos" count={open.length} badge />
                   {shows(sp, 'meetings') && <Row v={{ kind: 'notes' }} icon={<Icon.Meetings className="c-indigo" />} label="Meetings" feature="meetings" count={meetingCount} />}
-                  {shows(sp, 'people') && <Row v={{ kind: 'people' }} icon={<Icon.People className="c-purple" />} label="People" feature="people" count={data.people.length} />}
                   {shows(sp, 'done') && <Row v={{ kind: 'done' }} icon={<Icon.Clock className="c-indigo" />} label="What I Did" feature="done" />}
+                  {shows(sp, 'people') && <Row v={{ kind: 'people' }} icon={<Icon.People className="c-purple" />} label="People" feature="people" count={data.people.length} />}
                   <Row v={{ kind: 'scratches' }} icon={<Icon.Note className="c-orange" />} label="Scratches" count={data.scratches?.length} />
                   <Row v={{ kind: 'boards' }} icon={<Icon.Whiteboard className="c-orange" />} label="Whiteboards" count={data.boards?.length} />
                 </div>
@@ -437,8 +435,6 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
         <main className="content">
           {query ? (
             <SearchResults query={query} data={data} setData={setData} onOpenNote={openNote} />
-          ) : view.kind === 'today' ? (
-            <TodayView data={data} setData={setData} openNote={openNote} newEntry={newEntry} />
           ) : view.kind === 'todos' ? (
             <TodosView key={JSON.stringify(view.scope)} scope={view.scope} data={data} setData={setData} />
           ) : view.kind === 'trash' ? (

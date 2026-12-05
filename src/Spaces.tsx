@@ -386,7 +386,7 @@ function SpaceSheet({ space, path, onSave, onClose }: { space?: Space; path: str
         <>
           <div className="space-sheet-label">Meetings</div>
           <label className="space-toggle">
-            <span title="Every meeting on one page; a meeting's notes slide over it">Show as a full page</span>
+            <span title="Every meeting in one list, with the one you pick open beside it">Show as a full page</span>
             <input type="checkbox" role="switch" checked={meetingsPage} onChange={() => setMeetingsPage((m) => !m)} />
           </label>
         </>

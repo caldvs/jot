@@ -1,12 +1,14 @@
 /**
  * Meetings as a page of their own (a space setting: `meetingsPage`). Every meeting is a row: 1:1s, then regular
- * meetings, then one-time ones, each just its name and who's in it. The list sits in a column in the middle of the
- * page; when a note slides over the right of the page (NotesView draws that sheet), the column moves over to the
- * left and narrows, so every name stays in sight beside the note.
+ * meetings, then one-time ones (grouped by when they were), each just its name. Made to scan: no faces, and every
+ * heading and every name starts on one line down the page. (Find a meeting still matches who's in it.) A meeting is
+ * always open beside the list: the list keeps the left 30% and the meeting fills the rest (NotesView draws it). With
+ * no meetings yet, the list sits in the middle of the page.
  */
-import { useState, type ReactNode } from 'react';
-import { initials, personColor, personFor, recurringBadge, type Data, type Note } from './store';
+import { Fragment, useState } from 'react';
+import { personFor, recurringBadge, type Data, type Note } from './store';
 import * as Icon from './icons';
+import { whenGroup } from './noteHelpers';
 
 type Props = {
   /** "Meetings", or a #tag's name. */
@@ -17,8 +19,6 @@ type Props = {
   oneTime: Note[];
   openId: string | null;
   onOpen: (id: string) => void;
-  /** A click on the page itself, not on a meeting: closes the note. */
-  onBlank: () => void;
   onNewRegular: () => void;
   onNewOne: () => void;
 };
@@ -26,7 +26,7 @@ type Props = {
 /** How many one-time meetings show before "Show N earlier". */
 const SHOWN = 12;
 
-export function MeetingsPage({ title, data, ones: allOnes, groups: allGroups, oneTime: allOnce, openId, onOpen, onBlank, onNewRegular, onNewOne }: Props) {
+export function MeetingsPage({ title, data, ones: allOnes, groups: allGroups, oneTime: allOnce, openId, onOpen, onNewRegular, onNewOne }: Props) {
   // Find a meeting: by its name, or the name of anyone in it.
   const [find, setFind] = useState('');
   const [showAll, setShowAll] = useState(false);
@@ -38,49 +38,19 @@ export function MeetingsPage({ title, data, ones: allOnes, groups: allGroups, on
   const oneTime = allOnce.filter(hit);
   // Searching shows every match; otherwise the latest few, and the rest on asking.
   const onceShown = q || showAll ? oneTime : oneTime.slice(0, SHOWN);
-  /** Who's in it: a face each, side by side with their initials (five, then "+2"). */
-  const faces = (n: Note) => {
-    const who = (n.people ?? []).map((h) => personFor(data.people, h)).filter((p) => !!p);
-    return (
-      who.length > 0 && (
-        <span className="mp-faces">
-          {who.slice(0, 5).map((p) => (
-            <i key={p.handle} title={p.name} style={{ background: personColor(p.handle) }}>
-              {initials(p.name)}
-            </i>
-          ))}
-          {who.length > 5 && <small title={who.slice(5).map((p) => p.name).join(', ')}>+{who.length - 5}</small>}
-        </span>
-      )
-    );
-  };
-  /** `who`: show its faces (not for a 1:1, whose face is beside the name). */
-  const row = (n: Note, name: ReactNode, who = true) => (
+  /** A meeting's row: just its name. */
+  const row = (n: Note, name: string) => (
     <button key={n.id} type="button" className={`mp-row${n.id === openId ? ' on' : ''}`} onClick={() => onOpen(n.id)}>
       <span className="mp-name">{name}</span>
-      {who && faces(n)}
     </button>
   );
-  /** A 1:1: its person's face and name. */
-  const oneRow = (n: Note) => {
-    const badge = recurringBadge(n, data.people);
-    const name = badge.person?.name ?? (n.title.trim().replace(/^1[:-]1\s+with\s+/i, '') || 'New 1:1');
-    return row(
-      n,
-      <>
-        <span className="recur-face" style={{ background: badge.color }}>
-          {badge.text}
-        </span>
-        {name}
-      </>,
-      false,
-    );
-  };
-  /** A regular or one-time meeting: its name, and who's in it. */
+  /** A 1:1: its person's name. */
+  const oneRow = (n: Note) => row(n, recurringBadge(n, data.people).person?.name ?? (n.title.trim().replace(/^1[:-]1\s+with\s+/i, '') || 'New 1:1'));
+  /** A regular or one-time meeting: its name. */
   const plainRow = (n: Note) => row(n, n.title.trim() || 'New meeting');
 
   return (
-    <div className="meet-page" onMouseDown={(e) => !(e.target as HTMLElement).closest('button') && onBlank()}>
+    <div className="meet-page">
       <header className="mp-head">
         <div className="mp-top mp-col">
         <h2>{title}</h2>
@@ -88,13 +58,13 @@ export function MeetingsPage({ title, data, ones: allOnes, groups: allGroups, on
           <Icon.Search width={13} height={13} />
           <input type="search" placeholder="Find a meeting" value={find} onChange={(e) => setFind(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && find && (e.preventDefault(), setFind(''))} />
         </label>
-        <button type="button" className="mac-btn" onClick={onNewRegular} title="A weekly sync, a 1:1…">
+        <button type="button" className="mac-btn" onClick={onNewRegular} title="New regular meeting: a weekly sync, a 1:1…">
           <Icon.Plus width={13} height={13} />
-          Regular meeting
+          <span className="mp-btn-label">Regular meeting</span>
         </button>
-        <button type="button" className="mac-btn default" onClick={onNewOne}>
+        <button type="button" className="mac-btn default" onClick={onNewOne} title="New one-time meeting">
           <Icon.Compose width={13} height={13} />
-          New meeting
+          <span className="mp-btn-label">New meeting</span>
         </button>
         </div>
       </header>
@@ -102,22 +72,38 @@ export function MeetingsPage({ title, data, ones: allOnes, groups: allGroups, on
         <div className="mp-col">
         {ones.length > 0 && (
           <section>
-            <h3>1:1s</h3>
+            <h3>
+              <Icon.Person width={16} height={16} />
+              1:1s
+            </h3>
             {ones.map(oneRow)}
           </section>
         )}
         {groups.length > 0 && (
           <section>
-            <h3>Regular</h3>
+            <h3>
+              <Icon.Repeat width={16} height={16} />
+              Regular
+            </h3>
             {groups.map(plainRow)}
           </section>
         )}
         {oneTime.length > 0 && (
           <section>
             <h3>
+              <Icon.Calendar width={16} height={16} />
               One-time <small>{oneTime.length}</small>
             </h3>
-            {onceShown.map(plainRow)}
+            {onceShown.map((n, i) => {
+              const when = whenGroup(n.createdAt);
+              const first = i === 0 || whenGroup(onceShown[i - 1].createdAt) !== when;
+              return (
+                <Fragment key={n.id}>
+                  {first && <h4 className="mp-when">{when}</h4>}
+                  {plainRow(n)}
+                </Fragment>
+              );
+            })}
             {onceShown.length < oneTime.length && (
               <button type="button" className="mp-more" onClick={() => setShowAll(true)}>
                 Show {oneTime.length - onceShown.length} earlier

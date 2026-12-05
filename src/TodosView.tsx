@@ -6,7 +6,7 @@ import { matchPeople, personColor } from './People';
 import { FADE_MS, Group, TodoRow } from './TodoRow';
 import { TodoBoard } from './TodoBoard';
 
-export type TodoScope = { kind: 'all' } | { kind: 'today' } | { kind: 'logbook' } | { kind: 'search'; query: string } | {
+export type TodoScope = { kind: 'all' } | { kind: 'logbook' } | { kind: 'search'; query: string } | {
       kind: 'note';
       tag: string;
       /** To-dos to leave out: a meeting's newest notes list their own actions, so "Still open" doesn't. */
@@ -133,13 +133,6 @@ export function TodosView({ scope, data, setData, embedded, layout: startAs }: P
       sections = days.map((d) => ({ title: dayLabel(d, true), items: items.filter((t) => dayKey(new Date(t.doneAt ?? 0)) === d) }));
       break;
     }
-    case 'today': {
-      // Due today, and anything overdue above it.
-      const today = todayKey();
-      const late = (t: Todo) => (t.due! < today ? 0 : 1);
-      sections = [{ items: all.filter((t) => visible(t) && t.due && t.due <= today).sort((a, b) => late(a) - late(b) || byDue(a, b)) }];
-      break;
-    }
     case 'note': {
       // A note's actions: its open to-dos, plus any ticked while you're here.
       sections = [{ items: all.filter((t) => visible(t) && todoTags(t).includes(scope.tag) && !scope.except?.includes(t.id)).sort(byDue) }];
@@ -153,7 +146,7 @@ export function TodosView({ scope, data, setData, embedded, layout: startAs }: P
   }
 
   const add = (title: string) => {
-    const t: Todo = { id: uid(), title, done: false, createdAt: Date.now(), ...(scope.kind === 'today' ? { due: todayKey() } : {}) };
+    const t: Todo = { id: uid(), title, done: false, createdAt: Date.now() };
     // Added inside a note: it gets the note's tag, so it shows among its actions.
     const tag = scope.kind === 'note' ? scope.tag : null;
     if (tag && !todoTags(t).includes(tag)) t.title = `${title} #${tag}`;
@@ -231,7 +224,6 @@ export function TodosView({ scope, data, setData, embedded, layout: startAs }: P
       ))}
       {/* In a note, adding goes last: a quiet line under the actions, with the shortcuts shown only while you type. */}
       {scope.kind === 'note' && !scope.noAdd && <AddTodo onAdd={add} tags={allTags} data={data} setData={setData} placeholder="Add action" quiet />}
-      {scope.kind === 'today' && <AddTodo onAdd={add} tags={allTags} data={data} setData={setData} placeholder="Add a to-do for today" quiet />}
       {empty && !embedded && !board && <p className="empty">{emptyText(scope.kind)}</p>}
     </>
   );

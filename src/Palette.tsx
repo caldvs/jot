@@ -59,7 +59,6 @@ export function Palette({ data, setData, onClose, actions }: { data: Data; setDa
     const sp = data.space;
     const meetings = shows(sp, 'meetings');
     const place = (id: string, label: string, v: View, icon: ReactNode) => viewable(v, data) && items.push({ id, section: 'Go to', label, icon, keys: placeKey(sp, v), run: done(() => actions.go(v)) });
-    place('p-today', 'Today', { kind: 'today' }, <Icon.Calendar className="c-red" />);
     place('p-todos', 'To-Dos', { kind: 'todos', scope: { kind: 'all' } }, <Icon.Todos className="c-blue" />);
     place('p-log', 'Logbook', { kind: 'todos', scope: { kind: 'logbook' } }, <Icon.Logbook className="c-green" />);
     place('p-done', 'What I Did', { kind: 'done' }, <Icon.Clock className="c-indigo" />);

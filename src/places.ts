@@ -1,12 +1,11 @@
-/** Where you can go in a space: the ⌘1–5 places, and whether a view is one the space shows. */
+/** Where you can go in a space: the ⌘1–4 places, and whether a view is one the space shows. */
 import { inNotes } from './folders';
 import type { View } from './App';
 import { shows, type Data, type Space } from './store';
 
-/** The places ⌘1–5 go to, in sidebar order: Today, To-Dos, Meetings, What I Did, then People (those the space shows). */
+/** The places ⌘1–4 go to, in sidebar order: To-Dos, Meetings, What I Did, then People (those the space shows). */
 export const placesIn = (s: Space | undefined): View[] =>
   [
-    { kind: 'today' } as View,
     { kind: 'todos', scope: { kind: 'all' } } as View,
     ...(shows(s, 'meetings') ? [{ kind: 'notes' } as View] : []),
     ...(shows(s, 'done') ? [{ kind: 'done' } as View] : []),

@@ -38,10 +38,9 @@ export function NotesView({ tag, data, setData }: Props) {
   const lastEntry = (n: Note) => n.entries?.find((e) => e.body.trim())?.date ?? '';
   const recurring = matching.filter(isRecurring).sort((a, b) => lastEntry(b).localeCompare(lastEntry(a)) || b.updatedAt - a.updatedAt);
   const oneTime = matching.filter((n) => !isRecurring(n)).sort((a, b) => b.createdAt - a.createdAt);
-  // Meetings as a page (a space setting): nothing is open until you pick a meeting, and its note slides over the page.
+  // Meetings as a page (a space setting): the list on the left, and a meeting always open beside it.
   const asPage = !!data.space?.meetingsPage;
-  const [openId, setOpenId] = useState<string | null>(asPage ? null : ((recurring[0] ?? oneTime[0])?.id ?? null));
-  const [closing, setClosing] = useState(false);
+  const [openId, setOpenId] = useState<string | null>((recurring[0] ?? oneTime[0])?.id ?? null);
   const [fresh, setFresh] = useState<string | null>(null);
   const open = data.notes.find((n) => n.id === openId) ?? null;
 
@@ -118,7 +117,9 @@ export function NotesView({ tag, data, setData }: Props) {
       }
       return { ...d, notes: d.notes.map((n) => (n.id === note.id ? next : n)) };
     });
-  const actions = open && <NoteActions note={open} data={data} setData={setData} />;
+  // On the Meetings page a regular meeting's open actions aren't listed again at the top ("Still open"): they're in
+  // its entries just below, and twice is harder to read.
+  const actions = open && !(asPage && isRecurring(open)) && <NoteActions note={open} data={data} setData={setData} />;
   const offerUndo = useOfferUndo();
   const remove = () => {
     const gone = open;
@@ -235,43 +236,13 @@ export function NotesView({ tag, data, setData }: Props) {
   const ones = recurring.filter(isOneToOne);
   const groups = recurring.filter((n) => !isOneToOne(n));
 
-  // The note slides away, then closes (and an empty one is thrown away, as when you pick another).
-  const close = () => {
-    if (!open || closing) return;
-    setClosing(true);
-    setTimeout(() => {
-      setClosing(false);
-      select(null);
-    }, 180);
-  };
-  // Esc slides the note away, wherever the cursor is in it. It's caught before anything else sees it (so nothing in
-  // the note can swallow it), and left alone only while something on top uses Esc itself: a menu, a picker, the
-  // editor's suggestions, or a field (finding, a to-do being renamed) that Esc clears or cancels first. The note's title isn't one.
-  const closeRef = useRef(close);
-  closeRef.current = close;
-  useEffect(() => {
-    if (!asPage || !openId) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
-      if (document.querySelector('[role="dialog"], [role="menu"], .cm-tooltip-autocomplete, .lightbox')) return;
-      const t = e.target as HTMLElement | null;
-      if (t?.closest?.('input, textarea, select') && !t.classList.contains('note-title')) return;
-      e.preventDefault();
-      closeRef.current();
-    };
-    window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
-  }, [asPage, openId]);
   if (asPage)
     return (
-      <div className={`notes paged${open && !closing ? ' open' : ''}`}>
+      <div className={`notes paged${open ? ' open' : ''}`}>
         {settingUp && <NewMeeting data={data} setData={setData} onCreate={createMeeting} onClose={() => setSettingUp(false)} />}
-        <MeetingsPage title={tag ? `#${tag}` : 'Meetings'} data={data} ones={ones} groups={groups} oneTime={oneTime} openId={openId} onOpen={select} onBlank={close} onNewRegular={() => create(true)} onNewOne={() => create(false)} />
+        <MeetingsPage title={tag ? `#${tag}` : 'Meetings'} data={data} ones={ones} groups={groups} oneTime={oneTime} openId={openId} onOpen={select} onNewRegular={() => create(true)} onNewOne={() => create(false)} />
         {open && (
-          <div className={`meet-sheet${closing ? ' closing' : ''}`}>
-            <button type="button" className="icon-btn meet-sheet-close" title="Close" aria-label="Close" onClick={close}>
-              ×
-            </button>
+          <div className="meet-sheet">
             <div className="editor">{editor}</div>
           </div>
         )}
