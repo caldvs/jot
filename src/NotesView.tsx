@@ -39,7 +39,7 @@ export function NotesView({ tag, data, setData }: Props) {
   const recurring = matching.filter(isRecurring).sort((a, b) => lastEntry(b).localeCompare(lastEntry(a)) || b.updatedAt - a.updatedAt);
   const oneTime = matching.filter((n) => !isRecurring(n)).sort((a, b) => b.createdAt - a.createdAt);
   // Meetings as a page (a space setting): nothing is open until you pick a meeting, and its note slides over the page.
-  const asPage = !tag && !!data.space?.meetingsPage;
+  const asPage = !!data.space?.meetingsPage;
   const [openId, setOpenId] = useState<string | null>(asPage ? null : ((recurring[0] ?? oneTime[0])?.id ?? null));
   const [closing, setClosing] = useState(false);
   const [fresh, setFresh] = useState<string | null>(null);
@@ -244,11 +244,24 @@ export function NotesView({ tag, data, setData }: Props) {
       select(null);
     }, 180);
   };
+  // Esc slides the note away too, unless something on top of it (a menu, a picker, the editor's suggestions) took it.
+  const closeRef = useRef(close);
+  closeRef.current = close;
+  useEffect(() => {
+    if (!asPage || !openId) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing) return;
+      if (document.querySelector('[role="dialog"], [role="menu"], .cm-tooltip-autocomplete')) return;
+      closeRef.current();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [asPage, openId]);
   if (asPage)
     return (
       <div className="notes paged">
         {settingUp && <NewMeeting data={data} setData={setData} onCreate={createMeeting} onClose={() => setSettingUp(false)} />}
-        <MeetingsPage data={data} ones={ones} groups={groups} oneTime={oneTime} openId={openId} onOpen={select} onBlank={close} onNewRegular={() => create(true)} onNewOne={() => create(false)} />
+        <MeetingsPage title={tag ? `#${tag}` : 'Meetings'} data={data} ones={ones} groups={groups} oneTime={oneTime} openId={openId} onOpen={select} onBlank={close} onNewRegular={() => create(true)} onNewOne={() => create(false)} />
         {open && (
           <div className={`meet-sheet${closing ? ' closing' : ''}`}>
             <button type="button" className="icon-btn meet-sheet-close" title="Close" aria-label="Close" onClick={close}>

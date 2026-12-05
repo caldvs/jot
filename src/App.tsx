@@ -69,7 +69,7 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
   const searchRef = useRef<HTMLInputElement>(null);
   // Only Meetings and People have a list beside what's open; elsewhere the sidebar needn't make room for one.
   // Meetings as a page (a space setting) has no list beside the note either: the note slides over the page.
-  const fitted = useLayout(!query && ((view.kind === 'notes' && !(data.space?.meetingsPage && !view.tag)) || view.kind === 'people'));
+  const fitted = useLayout(!query && ((view.kind === 'notes' && !data.space?.meetingsPage) || view.kind === 'people'));
   const fitRef = useRef<Fit>(fitted);
   fitRef.current = fitted;
   // The sidebar folds or unfolds with ⌘\ — unless the window is too narrow for it, when it stays folded.

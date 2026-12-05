@@ -4,12 +4,15 @@
  * half of the page (NotesView draws that sheet). Each row says when it last met and how many of its actions are
  * still open, in the same columns in every section: name, when it last met, when it meets next, open actions, faces.
  */
+import { useState } from 'react';
 import { noteTag, personColor, personFor, recurringBadge, todayKey, todoTags, dayKey, type Data, type Note } from './store';
 import { describeSchedule, scheduleOf, upcomingDates } from './schedule';
 import { shortDate } from './noteHelpers';
 import * as Icon from './icons';
 
 type Props = {
+  /** "Meetings", or a #tag's name. */
+  title: string;
   data: Data;
   ones: Note[];
   groups: Note[];
@@ -38,7 +41,21 @@ const nextOf = (n: Note) => {
 };
 const lastKey = (n: Note) => n.entries?.find((e) => e.body.trim())?.date;
 
-export function MeetingsPage({ data, ones, groups, oneTime, openId, onOpen, onBlank, onNewRegular, onNewOne }: Props) {
+/** How many one-time meetings show before "Show N earlier". */
+const SHOWN = 12;
+
+export function MeetingsPage({ title, data, ones: allOnes, groups: allGroups, oneTime: allOnce, openId, onOpen, onBlank, onNewRegular, onNewOne }: Props) {
+  // Find a meeting: by its name, or the name of anyone in it.
+  const [find, setFind] = useState('');
+  const [showAll, setShowAll] = useState(false);
+  const q = find.trim().toLowerCase();
+  const hit = (n: Note) =>
+    !q || n.title.toLowerCase().includes(q) || (n.people ?? []).some((h) => personFor(data.people, h)?.name.toLowerCase().includes(q));
+  const ones = allOnes.filter(hit);
+  const groups = allGroups.filter(hit);
+  const oneTime = allOnce.filter(hit);
+  // Searching shows every match; otherwise the latest few, and the rest on asking.
+  const onceShown = q || showAll ? oneTime : oneTime.slice(0, SHOWN);
   const openCount = (n: Note) => {
     const tag = noteTag(n);
     return tag ? data.todos.filter((t) => !t.done && todoTags(t).includes(tag)).length : 0;
@@ -115,7 +132,11 @@ export function MeetingsPage({ data, ones, groups, oneTime, openId, onOpen, onBl
   return (
     <div className="meet-page" onMouseDown={(e) => !(e.target as HTMLElement).closest('button') && onBlank()}>
       <header className="mp-top">
-        <h2>Meetings</h2>
+        <h2>{title}</h2>
+        <label className="mp-find">
+          <Icon.Search width={13} height={13} />
+          <input type="search" placeholder="Find a meeting" value={find} onChange={(e) => setFind(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && find && (e.preventDefault(), setFind(''))} />
+        </label>
         <button type="button" className="mac-btn" onClick={onNewRegular} title="A weekly sync, a 1:1…">
           <Icon.Plus width={13} height={13} />
           Regular meeting
@@ -143,10 +164,16 @@ export function MeetingsPage({ data, ones, groups, oneTime, openId, onOpen, onBl
             <h3>
               One-time <small>{oneTime.length}</small>
             </h3>
-            {oneTime.map(onceRow)}
+            {onceShown.map(onceRow)}
+            {onceShown.length < oneTime.length && (
+              <button type="button" className="mp-more" onClick={() => setShowAll(true)}>
+                Show {oneTime.length - onceShown.length} earlier
+              </button>
+            )}
           </section>
         )}
-        {!ones.length && !groups.length && !oneTime.length && (
+        {q && !ones.length && !groups.length && !oneTime.length && <p className="mp-none">No meetings match “{find.trim()}”.</p>}
+        {!q && !ones.length && !groups.length && !oneTime.length && (
           <button type="button" className="note-hint" onClick={onNewRegular}>
             For meetings and 1:1s: one note with a dated entry each time.
           </button>
