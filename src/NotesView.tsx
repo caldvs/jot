@@ -302,13 +302,13 @@ export function NotesView({ tag, data, setData }: Props) {
         ) : (
           <div className="editor-empty">
             <Icon.Note className="c-orange" width={40} height={40} />
-            <p>Select a note, or start a new one.</p>
+            <p>Select a meeting, or start a new one.</p>
             <div className="editor-empty-actions">
               <button type="button" className="btn" onClick={() => create(false)}>
-                New Note
+                New Meeting
               </button>
               <button type="button" className="btn secondary" onClick={() => create(true)}>
-                New Recurring Note
+                New Recurring Meeting
               </button>
             </div>
           </div>

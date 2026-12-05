@@ -18,6 +18,7 @@ import { DatePicker } from '../DatePicker';
 import { SchedulePop, ScheduleSeg } from '../ScheduleControl';
 import { CopyMenu, TemplatePicker } from '../NoteControls';
 import { DueChip } from '../Remind';
+import { ModeSwitch, type Mode } from '../ModeSwitch';
 import { PriorityButton, TitleWithLinks, TodoRow } from '../TodoRow';
 import { TodoBoard } from '../TodoBoard';
 import { MentionPill, Participants, ParticipantsChip, PeopleView, WithMentions } from '../People';
@@ -238,6 +239,11 @@ const STORIES: Group[] = [
             <DueChip todo={todo({ title: 'd', due: '2026-11-20' })} />
           </Row>
         ),
+      },
+      {
+        name: 'Desk or Library',
+        about: 'The switch at the top of the sidebar (ModeSwitch.tsx). In the Library, Desk shows how many to-dos are due.',
+        render: () => <ModeDemo />,
       },
       {
         name: 'Priority',
@@ -549,6 +555,17 @@ function ParticipantsDemo({ data, setData }: Live) {
         <Participants value={who} data={data} setData={setData} onChange={setWho} list />
       </div>
     </div>
+  );
+}
+
+function ModeDemo() {
+  const [mode, setMode] = useState<Mode>('library');
+  return (
+    <Row label="ModeSwitch">
+      <div style={{ width: 228 }}>
+        <ModeSwitch mode={mode} onChange={setMode} due={4} />
+      </div>
+    </Row>
   );
 }
 

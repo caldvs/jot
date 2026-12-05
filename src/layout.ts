@@ -10,10 +10,10 @@ export const SIDE = { min: 180, max: 320, def: 248 };
 export const LIST = { min: 220, max: 460, def: 300 };
 /** The note never gets narrower than this; panes give way instead. */
 export const NOTE_MIN = 440;
-/** Window padding either side plus the line between sidebar and content. */
-const CHROME = 30;
-/** The minimised sidebar. The window buttons then sit in a strip above the panes, so it needn't fit them. */
-export const railWidth = () => 56;
+/** The hairline between sidebar and content (the panes sit flush to the window's edges). */
+const CHROME = 1;
+/** The minimised sidebar: just wide enough for the window buttons at its top. */
+export const railWidth = () => 78;
 /** The narrowest the window can be: rail, list at its minimum, the note at its minimum. */
 export const minWindow = () => CHROME + railWidth() + LIST.min + NOTE_MIN;
 

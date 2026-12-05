@@ -151,7 +151,8 @@ export function RecurringEditor({
             <TemplatePicker value={note.template} onChange={(t) => onChange({ template: t })} />
               <button type="button" className="seg go" title={target === today ? 'Start notes for today’s meeting' : `Start notes for ${dayLabel(target).toLowerCase()}’s meeting`} onClick={addEntry}>
               <Icon.Compose width={14} height={14} />
-              New Note
+              {/* "Notes" for a meeting's day, so "a note" means a page in the Library. */}
+              {target === today ? 'Start today’s notes' : `Start ${dayLabel(target).toLowerCase()}’s notes`}
             </button>
           </div>
         </div>

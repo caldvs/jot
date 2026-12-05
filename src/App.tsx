@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
-import { inNotes } from './folders';
+import { inNotes, TOP } from './folders';
 import { flushSync } from 'react-dom';
 import * as Icon from './icons';
 import { NotesView } from './NotesView';
@@ -29,6 +29,7 @@ import { saveScratch, scratchTargets, type ScratchSave } from './scratchSave';
 import { RemindersProvider, useReminders } from './useReminders';
 import './spaces.css';
 import { useFocusMode } from './focusMode';
+import { ModeSwitch, type Mode } from './ModeSwitch';
 
 export type View = { kind: 'today' } | { kind: 'todos'; scope: TodoScope } | { kind: 'notes'; tag?: string } | { kind: 'pages'; collection: string } | { kind: 'people' } | { kind: 'templates' } | { kind: 'trash' } | { kind: 'done' } | { kind: 'boards' } | { kind: 'scratches' };
 
@@ -323,6 +324,22 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
   };
   const is = (v: View) => JSON.stringify(v) === JSON.stringify(view);
 
+  // Desk or Library (ModeSwitch.tsx): the sidebar shows one. It follows what's open, so a note in a folder is the
+  // Library wherever you opened it from. Each side remembers where you were, so switching back lands there.
+  const mode: Mode = view.kind === 'pages' ? 'library' : 'desk';
+  const lastIn = useRef<{ desk: View; library: View | null }>({ desk: HOME, library: null });
+  useEffect(() => {
+    if (view.kind === 'pages') lastIn.current.library = view;
+    else lastIn.current.desk = view;
+  }, [view]);
+  const switchTo = (m: Mode) => {
+    if (m === mode) return;
+    if (m === 'desk') return go(viewable(lastIn.current.desk, data) ? lastIn.current.desk : HOME);
+    const was = lastIn.current.library;
+    const top = (data.collections ?? []).find((c) => !c.parent);
+    go(was && viewable(was, data) ? was : { kind: 'pages', collection: top?.id ?? TOP });
+  };
+
 
   const templateCount = useTemplates().length;
   const meetingCount = data.notes.filter((n) => !inNotes(data.collections ?? [], n.collection)).length;
@@ -384,6 +401,7 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
           )}
         </div>
         <aside className="sidebar">
+          <ModeSwitch mode={mode} onChange={switchTo} due={dueToday} rail={fitted.rail} />
           <label className={`search${query ? ' has-query' : ''}`} title={fitted.rail ? 'Search  ⌘F' : undefined}>
             <Icon.Search width={14} height={14} />
             <input
@@ -397,22 +415,27 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
           </label>
 
           <nav className="nav-scroll">
-            {/* Most used first. Tags aren't listed here: a note's #tag still opens the notes with it. */}
-            <div className="group">
-              <Row v={{ kind: 'today' }} icon={<Icon.Calendar className="c-red" />} label="Today" count={dueToday} badge />
-              <Row v={{ kind: 'todos', scope: { kind: 'all' } }} icon={<Icon.Todos className="c-blue" />} label="To-Dos" count={open.length} badge />
-              {shows(sp, 'meetings') && <Row v={{ kind: 'notes' }} icon={<Icon.Meetings className="c-indigo" />} label="Meetings" feature="meetings" count={meetingCount} />}
-              {shows(sp, 'people') && <Row v={{ kind: 'people' }} icon={<Icon.People className="c-purple" />} label="People" feature="people" count={data.people.length} />}
-              {shows(sp, 'done') && <Row v={{ kind: 'done' }} icon={<Icon.Clock className="c-indigo" />} label="What I Did" feature="done" />}
-              <Row v={{ kind: 'scratches' }} icon={<Icon.Note className="c-orange" />} label="Scratches" count={data.scratches?.length} />
-              <Row v={{ kind: 'boards' }} icon={<Icon.Whiteboard className="c-orange" />} label="Whiteboards" count={data.boards?.length} />
-            </div>
-            <CollectionsNav data={data} setData={setData} current={view.kind === 'pages' && !query ? view.collection : null} onOpen={(c) => go({ kind: 'pages', collection: c })} onOpenNote={openNote} onGone={() => go(shows(sp, 'meetings') ? { kind: 'notes' } : HOME)} rail={fitted.rail} />
-            {(shows(sp, 'logbook') || shows(sp, 'templates')) && (
-              <div className="group">
-                {shows(sp, 'logbook') && <Row v={{ kind: 'todos', scope: { kind: 'logbook' } }} icon={<Icon.Logbook className="c-green" />} label="Logbook" feature="logbook" />}
-                {shows(sp, 'templates') && <Row v={{ kind: 'templates' }} icon={<Icon.Template className="c-quiet" />} label="Templates" feature="templates" count={templateCount} />}
-              </div>
+            {mode === 'desk' ? (
+              <>
+                {/* Most used first. Tags aren't listed here: a note's #tag still opens the notes with it. */}
+                <div className="group">
+                  <Row v={{ kind: 'today' }} icon={<Icon.Calendar className="c-red" />} label="Today" count={dueToday} badge />
+                  <Row v={{ kind: 'todos', scope: { kind: 'all' } }} icon={<Icon.Todos className="c-blue" />} label="To-Dos" count={open.length} badge />
+                  {shows(sp, 'meetings') && <Row v={{ kind: 'notes' }} icon={<Icon.Meetings className="c-indigo" />} label="Meetings" feature="meetings" count={meetingCount} />}
+                  {shows(sp, 'people') && <Row v={{ kind: 'people' }} icon={<Icon.People className="c-purple" />} label="People" feature="people" count={data.people.length} />}
+                  {shows(sp, 'done') && <Row v={{ kind: 'done' }} icon={<Icon.Clock className="c-indigo" />} label="What I Did" feature="done" />}
+                  <Row v={{ kind: 'scratches' }} icon={<Icon.Note className="c-orange" />} label="Scratches" count={data.scratches?.length} />
+                  <Row v={{ kind: 'boards' }} icon={<Icon.Whiteboard className="c-orange" />} label="Whiteboards" count={data.boards?.length} />
+                </div>
+                {(shows(sp, 'logbook') || shows(sp, 'templates')) && (
+                  <div className="group">
+                    {shows(sp, 'logbook') && <Row v={{ kind: 'todos', scope: { kind: 'logbook' } }} icon={<Icon.Logbook className="c-green" />} label="Logbook" feature="logbook" />}
+                    {shows(sp, 'templates') && <Row v={{ kind: 'templates' }} icon={<Icon.Template className="c-quiet" />} label="Templates" feature="templates" count={templateCount} />}
+                  </div>
+                )}
+              </>
+            ) : (
+              <CollectionsNav data={data} setData={setData} current={view.kind === 'pages' && !query ? view.collection : null} onOpen={(c) => go({ kind: 'pages', collection: c })} onOpenNote={openNote} onGone={() => go(shows(sp, 'meetings') ? { kind: 'notes' } : HOME)} rail={fitted.rail} />
             )}
           </nav>
           {/* Trash keeps to the foot of the sidebar, under a rule, whatever's open above. */}
