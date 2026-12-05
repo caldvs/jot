@@ -20,21 +20,28 @@ type Props = {
   data: Data;
   setData: Dispatch<SetStateAction<Data>>;
   embedded?: boolean;
+  /** Start as this layout rather than the one last picked (the gallery shows each). */
+  layout?: Layout;
 };
 
 /** How long ticked to-dos stay in the list after the last tick; the last FADE_MS of it they fade out. */
 const LINGER_MS = 5000;
 
-export function TodosView({ scope, data, setData, embedded }: Props) {
+export function TodosView({ scope, data, setData, embedded, layout: startAs }: Props) {
   // Ticked here: they stay in place (struck through) until you leave the view, like Things.
   const [lingering, setLingering] = useState<Set<string>>(new Set());
-  /** To-Dos as a list or as a board (To Do, In Progress, Done); remembered between visits. */
-  const [layout, setLayout] = useState<'list' | 'board'>(() => (localStorage.getItem(LAYOUT_KEY) === 'board' ? 'board' : 'list'));
-  const pickLayout = (l: 'list' | 'board') => {
+  /** To-Dos as a list, a board (To Do, In Progress, Done) or a grid (a card per group); remembered between visits. */
+  const [layout, setLayout] = useState<Layout>(() => {
+    if (startAs) return startAs;
+    const l = localStorage.getItem(LAYOUT_KEY);
+    return l === 'board' || l === 'grid' ? l : 'list';
+  });
+  const pickLayout = (l: Layout) => {
     setLayout(l);
     localStorage.setItem(LAYOUT_KEY, l);
   };
   const board = scope.kind === 'all' && layout === 'board' && !embedded;
+  const grid = scope.kind === 'all' && layout === 'grid' && !embedded;
 
   const update = (id: string, patch: Partial<Todo>) =>
     setData((d) => ({ ...d, todos: d.todos.map((t) => (t.id === id ? { ...t, ...patch } : t)) }));
@@ -147,6 +154,8 @@ export function TodosView({ scope, data, setData, embedded }: Props) {
     .sort((a, b) => a.label.localeCompare(b.label));
   const empty = sections.every((s) => s.items.length === 0);
 
+  // Grid: the same groups as the list, each as a card, 2 or 3 across as the window allows.
+  const wrapGrid = (groups: ReactNode) => (grid ? <div className="todo-grid">{groups}</div> : groups);
   const body = (
     <>
       {scope.kind === 'all' && <AddTodo onAdd={add} tags={allTags} data={data} setData={setData} />}
@@ -159,17 +168,17 @@ export function TodosView({ scope, data, setData, embedded }: Props) {
           onDelete={remove}
         />
       )}
-      {!board && sections.map(
+      {!board && wrapGrid(sections.map(
         (s, i) =>
           s.items.length > 0 && (
             // When everything in a group is leaving, the group's heading and the gap above the next group close with it.
             <Group key={s.title ?? i} leaving={s.items.every((t) => fading && t.done && scope.kind !== 'logbook' && lingering.has(t.id))}>
-              {s.title && (
+              {(s.title || grid) && (
                 <h2 className="section-head">
                   {/* The group's colour as a small dot, so the name can be ink like every other heading. */}
                   {s.tag && <i className="section-dot" style={{ background: tagColor(s.tag) }} />}
-                  {s.tag ? tagName(s.tag) : s.title}
-                  {s.tag && <span className="section-count">{s.items.filter((t) => !t.done).length}</span>}
+                  {s.tag ? tagName(s.tag) : (s.title ?? 'No tag')}
+                  {(s.tag || grid) && <span className="section-count">{s.items.filter((t) => !t.done).length}</span>}
                   {scope.kind === 'logbook' && <span className="section-count">{s.items.length}</span>}
                 </h2>
               )}
@@ -191,7 +200,7 @@ export function TodosView({ scope, data, setData, embedded }: Props) {
               </ul>
             </Group>
           ),
-      )}
+      ))}
       {/* In a note, adding goes last: a quiet line under the actions, with the shortcuts shown only while you type. */}
       {scope.kind === 'note' && !scope.noAdd && <AddTodo onAdd={add} tags={allTags} data={data} setData={setData} placeholder="Add action" quiet />}
       {scope.kind === 'today' && <AddTodo onAdd={add} tags={allTags} data={data} setData={setData} placeholder="Add a to-do for today" quiet />}
@@ -201,7 +210,7 @@ export function TodosView({ scope, data, setData, embedded }: Props) {
 
   if (embedded) return body;
   return (
-    <div className={board ? 'page wide board-page' : scope.kind === 'logbook' ? 'page wide list-page logbook' : 'page wide list-page'}>
+    <div className={board ? 'page wide board-page' : grid ? 'page wide grid-page' : scope.kind === 'logbook' ? 'page wide list-page logbook' : 'page wide list-page'}>
       <header className="page-head">
         {heads[scope.kind] && (
           <>
@@ -211,12 +220,11 @@ export function TodosView({ scope, data, setData, embedded }: Props) {
         )}
         {scope.kind === 'all' && (
           <span className="layout-switch" role="radiogroup" aria-label="Show as">
-            <button type="button" role="radio" aria-checked={!board} className={!board ? 'on' : undefined} onClick={() => pickLayout('list')}>
-              List
-            </button>
-            <button type="button" role="radio" aria-checked={board} className={board ? 'on' : undefined} onClick={() => pickLayout('board')}>
-              Board
-            </button>
+            {(['list', 'board', 'grid'] as const).map((l) => (
+              <button key={l} type="button" role="radio" aria-checked={layout === l} className={layout === l ? 'on' : undefined} onClick={() => pickLayout(l)}>
+                {l === 'list' ? 'List' : l === 'board' ? 'Board' : 'Grid'}
+              </button>
+            ))}
           </span>
         )}
       </header>
@@ -226,6 +234,7 @@ export function TodosView({ scope, data, setData, embedded }: Props) {
 }
 
 const LAYOUT_KEY = 'jot.todos.layout';
+type Layout = 'list' | 'board' | 'grid';
 
 const emptyText = (k: TodoScope['kind']) =>
   ({
