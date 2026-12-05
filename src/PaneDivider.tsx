@@ -1,5 +1,5 @@
 import { useState, type MouseEvent } from 'react';
-import { LIST, SIDE, layout, maxList, useLayout } from './layout';
+import { LIST, SIDE, SIDE_DEF, layout, maxList, useLayout } from './layout';
 
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
 
@@ -43,7 +43,7 @@ export function PaneDivider({ kind }: { kind: 'side' | 'list' }) {
     window.addEventListener('mouseup', up);
   };
 
-  const reset = () => layout.set(kind === 'side' ? { rail: false, side: SIDE.def } : { list: LIST.def });
+  const reset = () => layout.set(kind === 'side' ? { rail: false, side: SIDE_DEF[layout.get().mode] } : { list: LIST.def });
 
   return (
     <div

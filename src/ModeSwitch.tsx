@@ -4,8 +4,9 @@
  * a time. When you're in the Library, Desk shows how many to-dos are due, so nothing waits unseen.
  */
 import * as Icon from './icons';
+import type { Mode } from './layout';
 
-export type Mode = 'desk' | 'library';
+export type { Mode };
 
 export function ModeSwitch({ mode, onChange, due, rail }: { mode: Mode; onChange: (m: Mode) => void; due?: number; rail?: boolean }) {
   const tab = (m: Mode, label: string, icon: JSX.Element, about: string) => (

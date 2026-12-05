@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { inNotes, TOP } from './folders';
 import { flushSync } from 'react-dom';
 import * as Icon from './icons';
@@ -327,6 +327,8 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
   // Desk or Library (ModeSwitch.tsx): the sidebar shows one. It follows what's open, so a note in a folder is the
   // Library wherever you opened it from. Each side remembers where you were, so switching back lands there.
   const mode: Mode = view.kind === 'pages' ? 'library' : 'desk';
+  // The sidebar takes this mode's width before the frame is drawn, so switching never shows the other width.
+  useLayoutEffect(() => layout.setMode(mode), [mode]);
   const lastIn = useRef<{ desk: View; library: View | null }>({ desk: HOME, library: null });
   useEffect(() => {
     if (view.kind === 'pages') lastIn.current.library = view;
