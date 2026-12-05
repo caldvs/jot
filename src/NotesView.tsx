@@ -244,18 +244,23 @@ export function NotesView({ tag, data, setData }: Props) {
       select(null);
     }, 180);
   };
-  // Esc slides the note away too, unless something on top of it (a menu, a picker, the editor's suggestions) took it.
+  // Esc slides the note away, wherever the cursor is in it. It's caught before anything else sees it (so nothing in
+  // the note can swallow it), and left alone only while something on top uses Esc itself: a menu, a picker, the
+  // editor's suggestions, or a field (finding, a to-do being renamed) that Esc clears or cancels first. The note's title isn't one.
   const closeRef = useRef(close);
   closeRef.current = close;
   useEffect(() => {
     if (!asPage || !openId) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing) return;
-      if (document.querySelector('[role="dialog"], [role="menu"], .cm-tooltip-autocomplete')) return;
+      if (e.key !== 'Escape' || e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (document.querySelector('[role="dialog"], [role="menu"], .cm-tooltip-autocomplete, .lightbox')) return;
+      const t = e.target as HTMLElement | null;
+      if (t?.closest?.('input, textarea, select') && !t.classList.contains('note-title')) return;
+      e.preventDefault();
       closeRef.current();
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
   }, [asPage, openId]);
   if (asPage)
     return (
