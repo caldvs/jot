@@ -19,7 +19,7 @@
  *     attachments/                     images, linked from notes as ![](../attachments/photo.png) (../../ from pages/X/…)
  *     .jot/trash.json                  the Trash
  *     .jot/app.json                    Jot's own bits (what's been imported)
- *     .jot/space.json                  this folder as a space: colour, icon, what it hides (its name is the folder's)
+ *     .jot/space.json                  this folder as a space: colour, icon, what it hides, how Meetings looks (its name is the folder's)
  *
  * A to-do line:  - [ ] Reply to @sam #platform ! <!-- id:ab12cd34 created:2026-11-21T08:30:00 due:2026-11-27 -->
  * With a time:  … due:2026-11-27T17:00 remind:1d   (notifies 1 day before; without remind:, 1 hour before)
@@ -489,6 +489,7 @@ export function readSpace(text: string | null | undefined): Space | undefined {
     if (typeof v.color === 'string' && /^#[0-9a-f]{6}$/i.test(v.color)) s.color = v.color;
     if (typeof v.icon === 'string' && (SPACE_ICONS as readonly string[]).includes(v.icon)) s.icon = v.icon as SpaceIcon;
     if (Array.isArray(v.hide)) s.hide = v.hide.filter((f): f is Feature => FEATURES.some((x) => x.id === f));
+    if (v.meetingsPage === true) s.meetingsPage = true;
     return s;
   } catch {
     return undefined;

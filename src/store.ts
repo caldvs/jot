@@ -131,7 +131,13 @@ export type SpaceIcon = (typeof SPACE_ICONS)[number];
  * A folder as a space: its colour, icon and what it shows, kept in the folder (.jot/space.json) so it looks the same on
  * any Mac. Its name is the folder's: rename the folder to rename the space (nothing to go stale when one's copied).
  */
-export type Space = { color?: string; icon?: SpaceIcon; hide?: Feature[] };
+export type Space = {
+  color?: string;
+  icon?: SpaceIcon;
+  hide?: Feature[];
+  /** Meetings as a page of their own, the note sliding over it, rather than a list beside the note. */
+  meetingsPage?: boolean;
+};
 /** The space's name (its folder's), colour and icon. */
 export const spaceLook = (s: Space | undefined, folderPath: string | null) => ({
   name: folderPath?.split('/').filter(Boolean).pop() || 'Jot',

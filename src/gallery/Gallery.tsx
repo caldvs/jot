@@ -480,6 +480,13 @@ const STORIES: Group[] = [
         },
       },
       { name: 'Meetings', about: 'Every meeting and 1:1, newest first, with the open one beside the list.', frame: 'content', height: 640, render: ({ data, setData }) => <NotesView data={data} setData={setData} /> },
+      {
+        name: 'Meetings as a page',
+        about: 'The space setting “Show as a full page”: every meeting a row (MeetingsPage.tsx); a meeting’s notes slide over the right of the page.',
+        frame: 'content',
+        height: 640,
+        render: ({ data, setData }) => <NotesView data={{ ...data, space: { ...data.space, meetingsPage: true } }} setData={setData} />,
+      },
       { name: 'Folder', about: 'A folder in Notes, showing its latest note (PagesView.tsx).', frame: 'content', height: 600, render: ({ data, setData }) => <PagesView collection="c-proj" data={data} setData={setData} onOpenFolder={noop} /> },
       { name: 'Notes in no folder', about: 'Notes’ own top level.', frame: 'content', height: 420, render: ({ data, setData }) => <PagesView collection={TOP} data={data} setData={setData} onOpenFolder={noop} /> },
     ],

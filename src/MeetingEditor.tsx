@@ -101,7 +101,7 @@ export function RecurringEditor({
 
   return (
     <div className={autoFocus ? 'editor-inner recurring fresh' : 'editor-inner recurring'}>
-      {/* The bar: the one thing you do most, Add today's entry, at the top right; the meeting's settings behind the
+      {/* The bar: the one thing you do most, + New (an entry for today's meeting), at the top right; the meeting's settings behind the
           sliders; the rest under ···. The title says what the meeting is, so nothing up here repeats it. */}
       <div className="editor-bar">
         <span className="editor-bar-gap" />
@@ -150,8 +150,8 @@ export function RecurringEditor({
             />
           )}
           <button type="button" className="mac-btn default add-entry" title={target === today ? 'Add an entry for today’s meeting' : `Add an entry for ${dayLabel(target).toLowerCase()}’s meeting`} onClick={addEntry}>
-            <Icon.Compose width={13} height={13} />
-            {target === today ? 'Add today’s entry' : `Add ${dayLabel(target).toLowerCase()}’s entry`}
+            <Icon.Plus width={13} height={13} />
+            New
           </button>
         </span>
       </div>

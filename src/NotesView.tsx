@@ -11,6 +11,7 @@ import { NoteEditor } from './NoteEditor';
 import { RecurringEditor } from './MeetingEditor';
 import { NoteActions } from './NoteControls';
 import { moveNote } from './PagesView';
+import { MeetingsPage } from './MeetingsPage';
 
 type Props = { tag?: string; data: Data; setData: Dispatch<SetStateAction<Data>> };
 
@@ -37,7 +38,10 @@ export function NotesView({ tag, data, setData }: Props) {
   const lastEntry = (n: Note) => n.entries?.find((e) => e.body.trim())?.date ?? '';
   const recurring = matching.filter(isRecurring).sort((a, b) => lastEntry(b).localeCompare(lastEntry(a)) || b.updatedAt - a.updatedAt);
   const oneTime = matching.filter((n) => !isRecurring(n)).sort((a, b) => b.createdAt - a.createdAt);
-  const [openId, setOpenId] = useState<string | null>((recurring[0] ?? oneTime[0])?.id ?? null);
+  // Meetings as a page (a space setting): nothing is open until you pick a meeting, and its note slides over the page.
+  const asPage = !tag && !!data.space?.meetingsPage;
+  const [openId, setOpenId] = useState<string | null>(asPage ? null : ((recurring[0] ?? oneTime[0])?.id ?? null));
+  const [closing, setClosing] = useState(false);
   const [fresh, setFresh] = useState<string | null>(null);
   const open = data.notes.find((n) => n.id === openId) ?? null;
 
@@ -183,8 +187,78 @@ export function NotesView({ tag, data, setData }: Props) {
       </button>
     );
   };
+  const editor = open && isRecurring(open) ? (
+          <RecurringEditor
+            key={open.id}
+            note={open}
+            data={data}
+            setData={setData}
+            autoFocus={fresh === open.id}
+            onChange={update}
+            onDelete={remove}
+            onDeleteEntry={(e) => removeEntry(open.id, e)}
+            actions={actions}
+          />
+        ) : open ? (
+          <NoteEditor
+            data={data}
+            setData={setData}
+            key={open.id}
+            note={open}
+            autoFocus={fresh === open.id}
+            onChange={update}
+            onDelete={remove}
+            actions={actions}
+            page={inNotes(cols, open.collection)}
+            onMove={(to) => moveNote(setData, open.id, to)}
+            onMakeRecurring={() =>
+              update({
+                body: '',
+                entries: open.body.trim() ? [{ id: uid(), date: todayKey(), body: open.body, createdAt: Date.now() }] : [newEntry()],
+              })
+            }
+          />
+        ) : (
+          <div className="editor-empty">
+            <Icon.Note className="c-orange" width={40} height={40} />
+            <p>Select a meeting, or start a new one.</p>
+            <div className="editor-empty-actions">
+              <button type="button" className="btn" onClick={() => create(false)}>
+                New Meeting
+              </button>
+              <button type="button" className="btn secondary" onClick={() => create(true)}>
+                New Recurring Meeting
+              </button>
+            </div>
+          </div>
+        );
   const ones = recurring.filter(isOneToOne);
   const groups = recurring.filter((n) => !isOneToOne(n));
+
+  // The note slides away, then closes (and an empty one is thrown away, as when you pick another).
+  const close = () => {
+    if (!open || closing) return;
+    setClosing(true);
+    setTimeout(() => {
+      setClosing(false);
+      select(null);
+    }, 180);
+  };
+  if (asPage)
+    return (
+      <div className="notes paged">
+        {settingUp && <NewMeeting data={data} setData={setData} onCreate={createMeeting} onClose={() => setSettingUp(false)} />}
+        <MeetingsPage data={data} ones={ones} groups={groups} oneTime={oneTime} openId={openId} onOpen={select} onBlank={close} onNewRegular={() => create(true)} onNewOne={() => create(false)} />
+        {open && (
+          <div className={`meet-sheet${closing ? ' closing' : ''}`}>
+            <button type="button" className="icon-btn meet-sheet-close" title="Close" aria-label="Close" onClick={close}>
+              ×
+            </button>
+            <div className="editor">{editor}</div>
+          </div>
+        )}
+      </div>
+    );
 
   return (
     <div className="notes">
@@ -242,53 +316,7 @@ export function NotesView({ tag, data, setData }: Props) {
       </div>
       <PaneDivider kind="list" />
 
-      <div className="editor">
-        {open && isRecurring(open) ? (
-          <RecurringEditor
-            key={open.id}
-            note={open}
-            data={data}
-            setData={setData}
-            autoFocus={fresh === open.id}
-            onChange={update}
-            onDelete={remove}
-            onDeleteEntry={(e) => removeEntry(open.id, e)}
-            actions={actions}
-          />
-        ) : open ? (
-          <NoteEditor
-            data={data}
-            setData={setData}
-            key={open.id}
-            note={open}
-            autoFocus={fresh === open.id}
-            onChange={update}
-            onDelete={remove}
-            actions={actions}
-            page={inNotes(cols, open.collection)}
-            onMove={(to) => moveNote(setData, open.id, to)}
-            onMakeRecurring={() =>
-              update({
-                body: '',
-                entries: open.body.trim() ? [{ id: uid(), date: todayKey(), body: open.body, createdAt: Date.now() }] : [newEntry()],
-              })
-            }
-          />
-        ) : (
-          <div className="editor-empty">
-            <Icon.Note className="c-orange" width={40} height={40} />
-            <p>Select a meeting, or start a new one.</p>
-            <div className="editor-empty-actions">
-              <button type="button" className="btn" onClick={() => create(false)}>
-                New Meeting
-              </button>
-              <button type="button" className="btn secondary" onClick={() => create(true)}>
-                New Recurring Meeting
-              </button>
-            </div>
-          </div>
-        )}
-      </div>
+      <div className="editor">{editor}</div>
     </div>
   );
 }

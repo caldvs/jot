@@ -314,12 +314,13 @@ function SpaceSheet({ space, path, onSave, onClose }: { space?: Space; path: str
   const [color, setColor] = useState(look.color);
   const [icon, setIcon] = useState<SpaceIcon>(look.icon);
   const [hide, setHide] = useState<Feature[]>(space?.hide ?? []);
+  const [meetingsPage, setMeetingsPage] = useState(!!space?.meetingsPage);
   // Every change shows at once: there's nothing to save.
   const first = useRef(true);
   useEffect(() => {
     if (first.current) return void (first.current = false);
-    onSave({ color, icon, ...(hide.length ? { hide: FEATURES.map((f) => f.id).filter((f) => hide.includes(f)) } : {}) });
-  }, [color, icon, hide]); // eslint-disable-line react-hooks/exhaustive-deps
+    onSave({ color, icon, ...(hide.length ? { hide: FEATURES.map((f) => f.id).filter((f) => hide.includes(f)) } : {}), ...(meetingsPage ? { meetingsPage } : {}) });
+  }, [color, icon, hide, meetingsPage]); // eslint-disable-line react-hooks/exhaustive-deps
   const box = useRef<HTMLFormElement>(null);
   const [pos, setPos] = useState({ x: 16, y: 16 });
   useLayoutEffect(() => {
@@ -378,6 +379,15 @@ function SpaceSheet({ space, path, onSave, onClose }: { space?: Space; path: str
           </label>
         );
       })}
+      {!hide.includes('meetings') && (
+        <>
+          <div className="space-sheet-label">Meetings</div>
+          <label className="space-toggle">
+            <span title="Every meeting on one page; a meeting's notes slide over it">Show as a full page</span>
+            <input type="checkbox" role="switch" checked={meetingsPage} onChange={() => setMeetingsPage((m) => !m)} />
+          </label>
+        </>
+      )}
       <p className="folder-note space-sheet-note">Turning something off only hides it. Its files stay in the folder and come back when you turn it on.</p>
       <div className="collection-sheet-btns">
         <button type="submit" className="btn">
