@@ -18,10 +18,10 @@ import { moveNote } from './PagesView';
 type Props = { tag?: string; data: Data; setData: Dispatch<SetStateAction<Data>> };
 
 
-/** Whole weeks since a day ("2026-11-10"), counting only once it's over a week: 8 days is 1, 7 is 0. */
-const weeksSince = (key: string) => {
-  const days = Math.floor((Date.now() - new Date(`${key}T12:00`).getTime()) / 86_400_000);
-  return days > 7 ? Math.floor(days / 7) : 0;
+/** How long since a day ("2026-11-10"): "today", "3d" under a week, then whole weeks ("2w"). Late once it's over a week. */
+const sinceLast = (key: string) => {
+  const days = Math.max(0, Math.floor((Date.now() - new Date(`${key}T12:00`).getTime()) / 86_400_000));
+  return { text: days === 0 ? 'today' : days < 7 ? `${days}d` : `${Math.floor(days / 7)}w`, late: days > 7 };
 };
 
 export function NotesView({ tag, data, setData }: Props) {
@@ -206,10 +206,10 @@ export function NotesView({ tag, data, setData }: Props) {
           </span>
         )}
         {one ? (
-          // 1:1s sit two to a row: first name, and "2w" in red once the last one was over a week ago.
+          // 1:1s one to a row: the full name, and how long since the last note, in red once it's over a week.
           <>
-            <span className="recur-name">{name.split(/\s+/)[0]}</span>
-            {latest && weeksSince(latest.date) > 0 && <span className="recur-overdue">{weeksSince(latest.date)}w</span>}
+            <span className="recur-name">{name}</span>
+            {latest && <span className={sinceLast(latest.date).late ? 'recur-since late' : 'recur-since'}>{sinceLast(latest.date).text}</span>}
           </>
         ) : (
           <>

@@ -218,8 +218,8 @@ html.native .titlebar .lights i { visibility: hidden; }
 /* ---- Notes: Bear-style list + editor ---- */
 .notes { flex: 1; display: flex; min-width: 0; }
 /* As wide as you set it, narrowing to make room for the note as the window narrows: fit() in layout.ts, done in CSS so
-   it keeps up with a resize (220px is LIST.min; 470px is the window's padding plus the note's minimum). */
-.note-list { width: clamp(220px, calc(100vw - 470px - var(--side-w, 248px)), var(--list-w, 300px)); flex-shrink: 0; display: flex; flex-direction: column; border-right: 0.5px solid var(--hair); background: rgb(250 250 252 / 0.8); }
+   it keeps up with a resize (200px is LIST.min; 470px is the window's padding plus the note's minimum). */
+.note-list { width: clamp(200px, calc(100vw - 470px - var(--side-w, 180px)), var(--list-w, 240px)); flex-shrink: 0; display: flex; flex-direction: column; border-right: 0.5px solid var(--hair); background: rgb(250 250 252 / 0.8); }
 .note-list-head { display: flex; align-items: center; justify-content: space-between; padding: 18px 14px 10px 20px; }
 .note-list-head h2 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -0.01em; }
 .note-list-scroll { flex: 1; overflow-y: auto; padding: 0 8px 12px; }
@@ -542,7 +542,7 @@ html.native body {
 .entry .participants { margin: 0 0 6px; }
 
 .people-split { flex: 1; display: flex; min-width: 0; }
-.people-list { width: clamp(220px, calc(100vw - 470px - var(--side-w, 248px)), var(--list-w, 300px)); flex-shrink: 0; overflow-y: auto; padding: 18px 8px 12px; border-right: 0.5px solid var(--hair); background: rgb(250 250 252 / 0.8); }
+.people-list { width: clamp(200px, calc(100vw - 470px - var(--side-w, 180px)), var(--list-w, 240px)); flex-shrink: 0; overflow-y: auto; padding: 18px 8px 12px; border-right: 0.5px solid var(--hair); background: rgb(250 250 252 / 0.8); }
 .people-list .page-head.small { padding: 0 12px; margin-bottom: 10px; }
 .people-list .page-head.small h1 { font-size: 17px; }
 .people-add { display: flex; align-items: center; gap: 8px; margin: 0 6px 10px; height: 32px; padding: 0 10px; border-radius: 8px; background: var(--fill); color: var(--quiet); }
@@ -1634,9 +1634,9 @@ button.state:active { transform: scale(0.88); }
 .note-list .note-card.on, .note-list .recur-row.on { background: #fff; box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.06), 0 1px 3px rgb(30 40 80 / 0.09); }
 .note-card + .note-card::before { border-top-color: rgb(0 0 0 / 0.07); }
 
-/* 1:1s two to a row: the face, the first name, and "2w" in red when the last one was over a week ago. */
-.recur-list.ones { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px 2px; }
-.recur-overdue { flex: none; font-size: 11.5px; font-weight: 600; color: #d33a2f; font-variant-numeric: tabular-nums; }
+/* 1:1s one to a row: the face, the full name, and how long since the last note ("3d", "2w"), red once over a week. */
+.recur-since { flex: none; font-size: 11.5px; font-weight: 500; color: var(--faint); font-variant-numeric: tabular-nums; }
+.recur-since.late { font-weight: 600; color: #d33a2f; }
 
 /* Notes' collections (see Collections.tsx and PagesView.tsx). */
 .collection-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; flex: none; }
