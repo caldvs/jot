@@ -83,6 +83,19 @@ function folderApi(): Plugin {
             });
             return;
           }
+          if (req.url === '/bring-in' && req.method === 'POST') {
+            let body = '';
+            req.on('data', (c) => (body += c));
+            req.on('end', () => {
+              try {
+                send(bringIn(root, JSON.parse(body)));
+              } catch (e) {
+                res.statusCode = 500;
+                send(String(e));
+              }
+            });
+            return;
+          }
           if (req.url === '/write' && req.method === 'POST') {
             let body = '';
             req.on('data', (c) => (body += c));
@@ -117,6 +130,73 @@ function folderApi(): Plugin {
       });
     },
   };
+}
+
+const PICTURE = /\.(png|jpe?g|gif|webp|heic|svg)$/i;
+/** Folders not worth looking through for a picture by name. */
+const SKIP = new Set(['node_modules', 'Library', 'target', 'dist']);
+
+/**
+ * The dev server's bring_in_images (lib.rs): copies pictures from outside attachments/ into it and says where each
+ * landed. `name:` pictures are looked for by file name in the folder around the Jot folder, as Obsidian would.
+ */
+function bringIn(root: string, items: [string, string][]): (string | null)[] {
+  let byName: Map<string, string[]> | null = null;
+  const names = () => {
+    if (byName) return byName;
+    byName = new Map();
+    const want = new Set(items.filter(([f]) => f.startsWith('name:')).map(([f]) => f.slice(5).split('/').pop()!));
+    let left = 200_000;
+    const look = (dir: string, depth: number) => {
+      if (depth > 8) return;
+      let list: string[] = [];
+      try {
+        list = readdirSync(dir).sort();
+      } catch {
+        return;
+      }
+      for (const name of list) {
+        if (--left < 0) return;
+        if (name.startsWith('.') || SKIP.has(name)) continue;
+        const full = join(dir, name);
+        let st;
+        try {
+          st = statSync(full);
+        } catch {
+          continue;
+        }
+        if (st.isDirectory()) full !== root && look(full, depth + 1);
+        else if (want.has(name)) byName!.set(name, [...(byName!.get(name) ?? []), full]);
+      }
+    };
+    look(root, -1);
+    if (dirname(root) !== root) look(dirname(root), 0);
+    return byName;
+  };
+  return items.map(([from, to]) => {
+    if (!PICTURE.test(from) || !PICTURE.test(to) || !to.startsWith('attachments/') || to.split('/').some((p) => !p || p === '..')) return null;
+    let src: string | undefined;
+    if (from.startsWith('name:')) {
+      const name = from.slice(5);
+      src = names().get(name.split('/').pop()!)?.find((p) => p.split('\\').join('/').endsWith(`/${name}`));
+    } else if (!from.startsWith('/')) src = join(root, from);
+    if (!src || !existsSync(src) || !statSync(src).isFile()) return null;
+    const bytes = readFileSync(src);
+    // Already there (brought in before), or a different picture by that name: then the next free name.
+    const dot = to.lastIndexOf('.');
+    for (let n = 1; n < 100; n++) {
+      const rel = n === 1 ? to : `${to.slice(0, dot)}-${n}${to.slice(dot)}`;
+      const dest = join(root, rel);
+      if (existsSync(dest)) {
+        if (readFileSync(dest).equals(bytes)) return rel;
+        continue;
+      }
+      mkdirSync(dirname(dest), { recursive: true });
+      writeFileSync(dest, bytes);
+      return rel;
+    }
+    return null;
+  });
 }
 
 /**

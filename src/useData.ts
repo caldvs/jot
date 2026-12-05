@@ -5,6 +5,7 @@ import { fresh, loadLocal, saveLocal, type Data } from './store';
 import { loadOwnTemplates } from './templates';
 import { syncActions } from './actions';
 import { mergeData } from './merge';
+import { bringInPictures } from './bringInPictures';
 
 /** Files Jot owns (notes in Notes can be folders deep under pages/). Anything else in the folder (a README, attachments…) is never touched. */
 const isJotFile = (p: string) =>
@@ -12,6 +13,31 @@ const isJotFile = (p: string) =>
 
 /** Saves this long after the last change, so typing doesn't write a file per key. */
 const SAVE_MS = 400;
+
+let picturesTurn: Promise<void> = Promise.resolve();
+
+/**
+ * Copies pictures that notes link from outside the folder (Notion and Obsidian imports) into attachments/, and
+ * writes those notes with their new links. `files` is updated to match. Never stops a load: on failure it just
+ * tries again next time.
+ */
+function withPicturesIn(files: Files) {
+  // One pass at a time: two at once (the load and a refocus) could each copy the same picture.
+  const turn = picturesTurn.then(() => picturesPass(files));
+  picturesTurn = turn;
+  return turn;
+}
+async function picturesPass(files: Files) {
+  if (!folder) return;
+  try {
+    const changes = await bringInPictures(files, folder.bringIn);
+    if (!changes.length) return;
+    await folder.write(changes);
+    for (const [p, text] of changes) files.set(p, text);
+  } catch {
+    /* next time */
+  }
+}
 
 export type SyncState = { folder: string | null; error: string | null };
 
@@ -81,6 +107,7 @@ export function useData(): [Data | null, Dispatch<SetStateAction<Data>>, SyncSta
       try {
         const [path, list] = await Promise.all([folder!.path(), folder!.read()]);
         const files: Files = new Map(list);
+        await withPicturesIn(files);
         if (!live) return;
         loadOwnTemplates(files);
         disk.current = files;
@@ -116,6 +143,7 @@ export function useData(): [Data | null, Dispatch<SetStateAction<Data>>, SyncSta
       const before = latest.current;
       try {
         const files: Files = new Map(await folder!.read());
+        await withPicturesIn(files);
         // Changed something while the files were being read (the click that brought the window back, say)?
         // Keep it: replacing the data now would lose it. It saves as usual, and the files show next time.
         if (timer.current !== undefined || latest.current !== before) return;

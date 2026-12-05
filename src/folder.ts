@@ -20,6 +20,11 @@ export type Folder = {
   saveImage(path: string, base64: string): Promise<void>;
   /** Copies [from, to] files out of another folder (the old Todos one) into attachments/. */
   copyIn(fromRoot: string, files: [string, string][]): Promise<void>;
+  /**
+   * Copies pictures from outside attachments/ into it (see bringInPictures.ts): each `from` is a path from the Jot
+   * folder, or `name:` and a file name to look for near it. Returns where each one landed, or null if not found.
+   */
+  bringIn(items: [string, string][]): Promise<(string | null)[]>;
 };
 
 export type Picked = { path: string; hasNotes: boolean; hasSpace?: boolean; same: boolean };
@@ -40,6 +45,7 @@ const viaTauri = (t: Internals): Folder => ({
   imageUrl: (path) => t.invoke('read_image', { path }) as Promise<string>,
   saveImage: (path, data) => t.invoke('save_image', { path, data }) as Promise<void>,
   copyIn: (fromRoot, files) => t.invoke('copy_into_folder', { fromRoot, files }) as Promise<void>,
+  bringIn: (items) => t.invoke('bring_in_images', { items }) as Promise<(string | null)[]>,
 });
 
 const get = async <T>(url: string): Promise<T> => {
@@ -63,6 +69,11 @@ const viaDevServer: Folder = {
   imageUrl: async (path) => `/__jot/image?path=${encodeURIComponent(path)}`,
   saveImage: (path, data) => post('/__jot/save-image', { path, data }),
   copyIn: (fromRoot, files) => post('/__jot/copy-in', { fromRoot, files }),
+  bringIn: async (items) => {
+    const r = await fetch('/__jot/bring-in', { method: 'POST', body: JSON.stringify(items) });
+    if (!r.ok) throw new Error(await r.text());
+    return r.json();
+  },
 };
 
 /**

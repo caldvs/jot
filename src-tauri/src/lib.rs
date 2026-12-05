@@ -403,6 +403,106 @@ fn copy_into_folder(from_root: String, files: Vec<(String, String)>) -> Result<(
     Ok(())
 }
 
+/// Folders not worth looking through for a picture by name.
+const SKIP_DIRS: [&str; 4] = ["node_modules", "Library", "target", "dist"];
+
+/// Every file under `dir` whose name is in `want`, as name → paths (sorted, at most 8 folders deep, and at most
+/// `left` entries in all, so a huge home folder can't keep Jot busy).
+fn find_by_name(dir: &Path, skip: &Path, want: &std::collections::HashSet<String>, depth: u32, left: &mut u32, out: &mut std::collections::HashMap<String, Vec<PathBuf>>) {
+    if depth > 8 {
+        return;
+    }
+    let Ok(entries) = fs::read_dir(dir) else { return };
+    let mut entries: Vec<_> = entries.flatten().collect();
+    entries.sort_by_key(|e| e.file_name());
+    for entry in entries {
+        if *left == 0 {
+            return;
+        }
+        *left -= 1;
+        let name = entry.file_name().to_string_lossy().to_string();
+        if name.starts_with('.') || SKIP_DIRS.contains(&name.as_str()) {
+            continue;
+        }
+        let path = entry.path();
+        if path.is_dir() {
+            if path != skip {
+                find_by_name(&path, skip, want, depth + 1, left, out);
+            }
+        } else if want.contains(&name) {
+            out.entry(name).or_default().push(path);
+        }
+    }
+}
+
+/// Copies pictures from outside attachments/ into it, for notes brought in from Notion or Obsidian
+/// (bringInPictures.ts). Each `from` is a path from the Jot folder (it may climb out of it with ..) or `name:` and a
+/// file name, looked for in the Jot folder and then the folder around it, as Obsidian finds `![[Photo.png]]`.
+/// The originals are left where they are. Returns where each picture landed in attachments/, or None.
+#[tauri::command(async)]
+fn bring_in_images(items: Vec<(String, String)>) -> Result<Vec<Option<String>>, String> {
+    let root = folder()?;
+    let picture = |p: &str| {
+        let ext = Path::new(p).extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
+        IMAGE_TYPES.iter().any(|(e, _)| *e == ext)
+    };
+    let want: std::collections::HashSet<String> = items
+        .iter()
+        .filter_map(|(f, _)| f.strip_prefix("name:"))
+        .map(|n| n.rsplit('/').next().unwrap_or(n).to_string())
+        .collect();
+    let mut by_name = std::collections::HashMap::new();
+    if !want.is_empty() {
+        let mut left = 200_000;
+        find_by_name(&root, &PathBuf::new(), &want, 0, &mut left, &mut by_name);
+        if let Some(parent) = root.parent() {
+            find_by_name(parent, &root, &want, 1, &mut left, &mut by_name);
+        }
+    }
+    let mut out = Vec::with_capacity(items.len());
+    for (from, to) in items {
+        if !picture(&from) || image_path(&root, &to).is_err() {
+            out.push(None);
+            continue;
+        }
+        let src = match from.strip_prefix("name:") {
+            Some(name) => {
+                let file = name.rsplit('/').next().unwrap_or(name);
+                by_name.get(file).and_then(|ps: &Vec<PathBuf>| ps.iter().find(|p| p.to_string_lossy().ends_with(&format!("/{name}"))).cloned())
+            }
+            None if Path::new(&from).is_absolute() => None,
+            None => Some(root.join(&from)),
+        };
+        let Some(src) = src.filter(|p| p.is_file()) else {
+            out.push(None);
+            continue;
+        };
+        let bytes = fs::read(&src).map_err(|e| format!("Couldn't read {}: {e}", src.display()))?;
+        // Already there (brought in before), or a different picture by that name: then the next free name.
+        let (stem, ext) = to.rsplit_once('.').unwrap_or((&to, ""));
+        let mut landed = None;
+        for n in 1..100 {
+            let rel = if n == 1 { to.clone() } else { format!("{stem}-{n}.{ext}") };
+            let dest = image_path(&root, &rel)?;
+            if dest.exists() {
+                if fs::read(&dest).map(|b| b == bytes).unwrap_or(false) {
+                    landed = Some(rel);
+                    break;
+                }
+                continue;
+            }
+            fs::create_dir_all(dest.parent().unwrap()).map_err(|e| e.to_string())?;
+            // Written whole or not at all, so a pass that looks at it meanwhile never sees half a picture.
+            let part = dest.with_extension(format!("{ext}.part"));
+            fs::write(&part, &bytes).and_then(|_| fs::rename(&part, &dest)).map_err(|e| format!("Couldn't save {rel}: {e}"))?;
+            landed = Some(rel);
+            break;
+        }
+        out.push(landed);
+    }
+    Ok(out)
+}
+
 #[tauri::command]
 fn reveal_folder() -> Result<(), String> {
     std::process::Command::new("open").arg(folder()?).spawn().map_err(|e| e.to_string())?;
@@ -794,6 +894,7 @@ pub fn run() {
             read_image,
             save_image,
             copy_into_folder,
+            bring_in_images,
             drag_file,
             open_url,
             show_capture,
