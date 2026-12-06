@@ -66,11 +66,22 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
   placesRef.current = PLACES;
   const [query, setQuery] = useState('');
   const searchRef = useRef<HTMLInputElement>(null);
+  // On the rail there's no room for a search field, so search opens as a page with its own field (SearchResults).
+  const [searchOpen, setSearchOpen] = useState(false);
+  const endSearch = () => {
+    setQuery('');
+    setSearchOpen(false);
+  };
   // Only Meetings and People have a list beside what's open; elsewhere the sidebar needn't make room for one.
   // Meetings as a page (a space setting) has no list beside the note either: the note slides over the page.
   const fitted = useLayout(!query && ((view.kind === 'notes' && !data.space?.meetingsPage) || view.kind === 'people'));
   const fitRef = useRef<Fit>(fitted);
   fitRef.current = fitted;
+  const startSearch = () => {
+    if (!fitRef.current.rail) return searchRef.current?.focus();
+    setSearchOpen(true);
+    setTimeout(() => document.querySelector<HTMLInputElement>('.search-page-input')?.focus());
+  };
   // The sidebar folds or unfolds with ⌘\ — unless the window is too narrow for it, when it stays folded.
   const toggleSidebar = () => {
     if (!fitRef.current.auto) layout.set({ rail: !fitRef.current.rail });
@@ -87,7 +98,7 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
     const onShow = (e: Event) => {
       const id = (e as CustomEvent<string>).detail;
       wanted.id = id;
-      setQuery('');
+      endSearch();
       setView({ kind: 'boards' });
       setTimeout(() => window.dispatchEvent(new CustomEvent('jot:open-board', { detail: id })));
     };
@@ -99,7 +110,7 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
     const onShow = (e: Event) => {
       const id = (e as CustomEvent<string>).detail;
       wantedScratch.id = id;
-      setQuery('');
+      endSearch();
       setView({ kind: 'scratches' });
       setTimeout(() => window.dispatchEvent(new CustomEvent('jot:open-scratch', { detail: id })));
     };
@@ -115,7 +126,7 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
     return c && inNotes(d.collections ?? [], c) ? { kind: 'pages', collection: c } : { kind: 'notes' };
   };
   const openNote = (id: string) => {
-    setQuery('');
+    endSearch();
     const place = placeOf(id);
     setView((v) => (JSON.stringify(v) === JSON.stringify(place) ? v : place));
     after('jot:open-note', id);
@@ -129,7 +140,7 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
     openNote,
     newEntry,
     newNote: (recurring) => {
-      setQuery('');
+      endSearch();
       // A space without Meetings (Personal) keeps notes in its collections: the open one, else the first,
       // else make one.
       if (!shows(dataRef.current.space, 'meetings') && !recurring) {
@@ -148,7 +159,7 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
     },
     search: (q) => {
       setQuery(q);
-      searchRef.current?.focus();
+      startSearch();
     },
     toggleSidebar,
     capture: tauriInvoke ? () => void tauriInvoke('show_capture') : undefined,
@@ -225,7 +236,7 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
       const { collection, id } = (e as CustomEvent<{ collection?: string; id: string }>).detail;
       // Rendered now (this runs from a timer, so it would otherwise wait) so the new view is listening for open-note.
       flushSync(() => {
-        setQuery('');
+        endSearch();
         setView(collection ? { kind: 'pages', collection } : { kind: 'notes' });
       });
       window.dispatchEvent(new CustomEvent('jot:open-note', { detail: id }));
@@ -279,7 +290,7 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
       }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f') {
         e.preventDefault();
-        searchRef.current?.focus();
+        startSearch();
       }
       // ⌥⌘1 and ⌥⌘2 switch to Desk and Library (by key position: ⌥ changes the character typed).
       if (e.metaKey && e.altKey && !e.ctrlKey && !e.shiftKey && (e.code === 'Digit1' || e.code === 'Digit2')) {
@@ -292,7 +303,7 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
       if (e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && n >= 0) {
         e.preventDefault();
         setView(placesRef.current[n]);
-        setQuery('');
+        endSearch();
       }
     };
     const onUp = (e: KeyboardEvent) => e.key === 'Meta' && off();
@@ -313,7 +324,7 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
 
   const go = (v: View) => {
     setView(v);
-    setQuery('');
+    endSearch();
   };
   const is = (v: View) => JSON.stringify(v) === JSON.stringify(view);
 
@@ -399,14 +410,23 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
         </div>
         <aside className="sidebar">
           <ModeSwitch mode={mode} onChange={switchTo} due={dueToday} rail={fitted.rail} />
-          <label className={`search${query ? ' has-query' : ''}`} title={fitted.rail ? 'Search  ⌘F' : undefined}>
+          <label
+            className={`search${query || searchOpen ? ' has-query' : ''}`}
+            title={fitted.rail ? 'Search  ⌘F' : undefined}
+            onClick={(e) => {
+              if (!fitted.rail) return;
+              e.preventDefault();
+              startSearch();
+            }}
+          >
             <Icon.Search width={14} height={14} />
             <input
               ref={searchRef}
+              tabIndex={fitted.rail ? -1 : undefined}
               placeholder="Search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(e) => e.key === 'Escape' && setQuery('')}
+              onKeyDown={(e) => e.key === 'Escape' && endSearch()}
             />
             {!query && <kbd className="search-key">⌘F</kbd>}
           </label>
@@ -442,8 +462,8 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
         <PaneDivider kind="side" />
 
         <main className="content">
-          {query ? (
-            <SearchResults query={query} data={data} setData={setData} onOpenNote={openNote} />
+          {query || searchOpen ? (
+            <SearchResults query={query} data={data} setData={setData} onOpenNote={openNote} field={searchOpen ? { onChange: setQuery, onClose: endSearch } : undefined} />
           ) : view.kind === 'todos' ? (
             <TodosView key={JSON.stringify(view.scope)} scope={view.scope} data={data} setData={setData} />
           ) : view.kind === 'trash' ? (
@@ -469,17 +489,30 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
   );
 }
 
-function SearchResults({ query, data, setData, onOpenNote }: { query: string; data: Data; setData: Dispatch<SetStateAction<Data>>; onOpenNote: (id: string) => void }) {
-  const q = query.toLowerCase();
-  const notes = data.notes.filter((n) => noteText(n).toLowerCase().includes(q));
-  const hasTodos = data.todos.some((t) => t.title.toLowerCase().includes(q));
+/** What matches the search. Opened from the rail it has its own field in place of the title, as the rail has none. */
+function SearchResults({ query, data, setData, onOpenNote, field }: { query: string; data: Data; setData: Dispatch<SetStateAction<Data>>; onOpenNote: (id: string) => void; field?: { onChange: (q: string) => void; onClose: () => void } }) {
+  const q = query.trim().toLowerCase();
+  const notes = q ? data.notes.filter((n) => noteText(n).toLowerCase().includes(q)) : [];
+  const hasTodos = !!q && data.todos.some((t) => t.title.toLowerCase().includes(q));
   return (
     <div className="page">
       <header className="page-head">
         <span className="page-icon c-quiet">
           <Icon.Search width={26} height={26} />
         </span>
-        <h1>“{query}”</h1>
+        {field ? (
+          <input
+            className="search-page-input"
+            autoFocus
+            placeholder="Search to-dos and notes"
+            value={query}
+            onChange={(e) => field.onChange(e.target.value)}
+            // Esc clears what you typed, then closes the page.
+            onKeyDown={(e) => e.key === 'Escape' && (query ? field.onChange('') : field.onClose())}
+          />
+        ) : (
+          <h1>“{query}”</h1>
+        )}
       </header>
       {hasTodos && <TodosView scope={{ kind: 'search', query }} data={data} setData={setData} embedded />}
       {notes.length > 0 && (
@@ -493,7 +526,7 @@ function SearchResults({ query, data, setData, onOpenNote }: { query: string; da
           ))}
         </section>
       )}
-      {!hasTodos && !notes.length && <p className="empty">No results</p>}
+      {q && !hasTodos && !notes.length && <p className="empty">No results</p>}
     </div>
   );
 }

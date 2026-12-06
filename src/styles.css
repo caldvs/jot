@@ -965,11 +965,12 @@ body.pane-resizing .sidebar { transition: none; }
 /* Search folds to an icon; focusing it (click or ⌘F) opens the field over the list. */
 .window.rail .search { position: relative; z-index: 40; width: 40px; height: 32px; margin: 0 auto 12px; padding: 0; justify-content: center; cursor: pointer; transition: none; }
 .window.rail .search input { position: absolute; opacity: 0; width: 1px; pointer-events: none; }
-.window.rail .search:not(.has-query):not(:focus-within) { background: none; margin-bottom: 6px; }
-.window.rail .search:not(.has-query):not(:focus-within):hover { background: rgb(0 0 0 / 0.04); }
+.window.rail .search:not(.has-query) { background: none; margin-bottom: 6px; }
+.window.rail .search:not(.has-query):hover { background: rgb(0 0 0 / 0.04); }
 .window.rail .search.has-query { color: var(--blue); background: var(--tint, var(--tint)); }
-.window.rail .search:focus-within { justify-content: flex-start; width: 240px; padding: 0 10px; margin-left: 4px; margin-right: -204px; background: #fff; }
-.window.rail .search:focus-within input { position: static; opacity: 1; width: auto; pointer-events: auto; }
+/* The rail's search is only a button: it opens the Search page, whose title is the field (SearchResults). */
+.search-page-input { flex: 1; min-width: 0; margin: 0; padding: 0; border: 0; outline: none; background: none; font: inherit; font-size: 28px; font-weight: 700; letter-spacing: -0.02em; color: var(--ink); }
+.search-page-input::placeholder { color: var(--faint); }
 .window.rail .sidebar-foot { align-items: center; }
 .window.rail .folder-btn span { display: none; }
 .window.rail .folder-btn { width: 40px; justify-content: center; padding: 0; }
