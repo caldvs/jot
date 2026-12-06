@@ -42,9 +42,9 @@ export function RecurringEditor({
 }) {
   const entries = note.entries ?? [];
   const [showAll, setShowAll] = useState(false);
-  const [focusId, setFocusId] = useState<string | null>(null);
   const inner = useRef<HTMLDivElement>(null);
   const innerEl = useCallback(() => inner.current, []);
+  const [focusId, setFocusId] = useState<string | null>(null);
   // A 1:1 is always the same two people, so its entries don't ask who was there.
   const oneToOne = /^1:1\b/.test(note.title.trim()) || (note.people?.length ?? 0) === 1;
   /** The entry you clicked into: only it shows its bin and lets you change its date. */
@@ -202,9 +202,9 @@ export function RecurringEditor({
           </div>
         </section>
       </div>
-    </div>
       {/* The tools down the right: they act on the entry you're writing in; find and the outline cover every entry. */}
       <NoteTools root={innerEl} />
+    </div>
   );
 }
 
@@ -253,11 +253,11 @@ function EntryBlock({
   useEffect(() => {
     if (focus) ref.current?.focus();
   }, [focus]);
-  // "Saturday 5 December": the day in full, on one line (the year only when it isn't this year).
+  // "Sat / 5 / Dec" down the left, like a diary (the year only when it isn't this year).
   const day = new Date(`${entry.date}T12:00`);
   const thisYear = day.getFullYear() === new Date().getFullYear();
-  const long = day.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', ...(thisYear ? {} : { year: 'numeric' }) });
-  const when = entry.date === todayKey() ? 'Today' : entry.date > todayKey() ? 'Upcoming' : '';
+  const month = day.toLocaleDateString('en-GB', { month: 'short', ...(thisYear ? {} : { year: 'numeric' }) });
+  const weekday = day.toLocaleDateString('en-GB', { weekday: 'short' });
   const full = day.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   const { main, outcome } = splitOutcome(entry.body);
   const { notes, actions } = splitActions(main);
@@ -279,7 +279,7 @@ function EntryBlock({
 
   return (
     <section className={`entry${latest ? ' latest' : ''}${selected ? ' selected' : ''}`} onMouseDown={onSelect} onFocus={onSelect}>
-      {/* The date as one small line above the writing: "Today · Saturday 5 December". Who was there sits beside it. */}
+      {/* The date down the left margin, like a diary: the weekday, the day large, the month. Who was there sits under it. */}
       <div className="entry-side">
         <button
           type="button"
@@ -294,10 +294,11 @@ function EntryBlock({
           }}
           onClick={() => wasSelected.current && setPicking((p) => !p)}
         >
-          {when && <span className={`entry-when${when === 'Today' ? ' today' : ''}`}>{when}</span>}
-          {when && <span className="entry-dot">·</span>}
-          {long}
+          <span className="entry-weekday">{weekday}</span>
+          <b>{day.getDate()}</b>
+          <span className="entry-month">{month}</span>
         </button>
+        {entry.date > todayKey() && <span className="entry-pill quiet">Upcoming</span>}
         {picking && <DatePicker value={entry.date} onPick={(d) => d && onChange({ date: d })} onClose={() => setPicking(false)} />}
         {/* Who was there (a 1:1 is always the same two of you, so it doesn't ask). */}
         {!oneToOne && (

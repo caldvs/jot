@@ -2079,12 +2079,12 @@ button:focus-visible, [role='menuitem']:focus-visible, [role='radio']:focus-visi
 /* In Now every row is high priority, so its arrow says nothing; urgent (!!) keeps its double arrow. */
 .section.now .prio.p1 svg { visibility: hidden; }
 
-/* A meeting entry's Actions and Outcome: plain grey labels on the page, not a boxed panel with purple capitals, so
-   the writing is the heaviest thing in the note. */
-.entry-fields { margin-top: 14px; border-radius: 0; background: none; box-shadow: none; }
-.ef-row { flex-direction: column; gap: 2px; padding: 4px 0; }
-.ef-row + .ef-row { border-top: 0; margin-top: 6px; }
-.ef-label { width: auto; padding-top: 0; font-size: 12px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--faint); }
+/* A meeting entry's Actions and Outcome: in a calm grey box at the entry's foot, the same grey as "From earlier", each
+   with a quiet label beside it. No purple and no capitals, so the writing stays the heaviest thing in the note. */
+.entry-fields { margin-top: 16px; border-radius: 10px; background: #f6f6f8; box-shadow: none; }
+.ef-row { flex-direction: row; gap: 12px; padding: 9px 14px; }
+.ef-row + .ef-row { border-top: 0.5px solid rgb(0 0 0 / 0.07); margin-top: 0; }
+.ef-label { flex: none; width: 64px; padding-top: 3px; font-size: 12px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--quiet); }
 .ef-add:hover { color: var(--quiet); }
 
 /* In the Mac app the see-through window sometimes leaves the old text behind when a row in the Notes tree turns
@@ -2098,21 +2098,6 @@ button:focus-visible, [role='menuitem']:focus-visible, [role='radio']:focus-visi
 .lightbox.zoomed img:active { cursor: grabbing; }
 .lightbox.glide img { transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); }
 .lightbox { overflow: hidden; }
-
-/* ---- A meeting's entries on one edge (mockup F28): the date as one small line, the writing full width under it ---- */
-.recurring .entries > .entry,
-.recurring .entries > .entry + .entry { display: block; }
-.recurring .entry-side { display: flex; align-items: center; gap: 10px; min-height: 22px; margin-bottom: 6px; padding-right: 72px; }
-.recurring .entry-date,
-.recurring .entry:not(.latest) .entry-date {
-  display: inline-flex; align-items: baseline; gap: 6px; padding: 2px 6px; margin-left: -6px;
-  font-size: 12.5px; font-weight: 600; line-height: 18px; letter-spacing: 0; color: var(--quiet);
-}
-.recurring .entry-when { color: var(--ink-2); }
-.recurring .entry-when.today { color: var(--purple-ink); }
-.recurring .entry-dot { color: var(--faint); font-weight: 500; }
-.recurring .entry-side .entry-people { margin: 0; }
-.recurring .entry-main .entry-body { margin-top: 0; }
 
 /* "From earlier" (NoteControls.tsx): actions left open in earlier entries, in a quiet grey box above the newest. */
 .recurring .note-actions.still-open { background: #f6f6f8; border-radius: 10px; padding: 10px 14px 8px; box-shadow: none; }
