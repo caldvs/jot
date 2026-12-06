@@ -2,8 +2,10 @@
 import { EditorState, StateEffect, StateField, type Range } from '@codemirror/state';
 import { Decoration, EditorView, WidgetType, type DecorationSet } from '@codemirror/view';
 import { createRoot, type Root } from 'react-dom/client';
-import { IMAGE_LINE, imageFiles, NoteImage, saveImages } from './NoteImage';
+import { IMAGE_EXT, IMAGE_LINE, imageFiles, NoteImage, saveImages } from './NoteImage';
 import { prefixRange } from './liveMarkdown';
+import { linkTo, OPENABLE } from './fileLinks';
+import { folder } from './folder';
 
 class ImageWidget extends WidgetType {
   constructor(
@@ -74,12 +76,42 @@ export const pictures = StateField.define<DecorationSet>({
 
 /** Saves pasted or dropped images and puts each on its own line at `at`. */
 export async function insertImages(view: EditorView, files: File[], at: number, prefix: string) {
-  const lines = await saveImages(files, prefix);
+  insertLines(view, await saveImages(files, prefix), at);
+}
+
+/**
+ * Dropped or picked files: pictures as pictures, and documents (a PDF, a spreadsheet…) copied into attachments/ and
+ * linked, each on its own line, so it shows as a file card (see fileView.ts). Other kinds of file are left out.
+ */
+export async function insertFiles(view: EditorView, files: File[], at: number, prefix: string) {
+  const f = folder;
+  if (!f) return;
+  const pictures = files.filter((x) => x.type in IMAGE_EXT);
+  const docs = files.filter((x) => !pictures.includes(x) && droppable(x));
+  const lines = [
+    ...(await saveImages(pictures, prefix)),
+    ...(await Promise.all(docs.map(async (file) => linkTo(await f.saveAttachment(file.name, await toBase64(file)), '', file.name)))),
+  ];
+  insertLines(view, lines, at);
+}
+
+/** A file that can go in a note: a picture, or a document Jot will open (not an app or a script). */
+export const droppable = (file: { name: string; type: string }) => file.type in IMAGE_EXT || OPENABLE.has(file.name.split('.').pop()!.toLowerCase());
+
+async function toBase64(file: File) {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let bin = '';
+  for (let j = 0; j < bytes.length; j += 0x8000) bin += String.fromCharCode(...bytes.subarray(j, j + 0x8000));
+  return btoa(bin);
+}
+
+/** Puts markdown lines (pictures, file links) at `at`, each on its own line, with a ring round them for a moment. */
+export function insertLines(view: EditorView, lines: string[], at: number) {
   if (!lines.length) return;
   const doc = view.state.doc;
   const pos = Math.min(at, doc.length);
   const line = doc.lineAt(pos);
-  // Own lines, and a line after the last picture to carry on writing in.
+  // Own lines, and a line after the last one to carry on writing in.
   const lead = pos > line.from ? '\n' : '';
   const insert = lead + lines.join('\n') + (pos < line.to || pos === doc.length ? '\n' : '');
   view.dispatch({ changes: { from: pos, insert }, selection: { anchor: pos + insert.length }, scrollIntoView: true });
@@ -90,8 +122,8 @@ export async function insertImages(view: EditorView, files: File[], at: number, 
 /** A short blue ring round pictures that just arrived. */
 function flashPictures(view: EditorView, from: number, to: number) {
   requestAnimationFrame(() => {
-    for (const el of view.contentDOM.children) {
-      if (!(el instanceof HTMLElement) || !el.classList.contains('md-image')) continue;
+    for (const el of view.contentDOM.querySelectorAll('.md-image, .md-file.card')) {
+      if (!(el instanceof HTMLElement)) continue;
       let at: number;
       try {
         at = view.posAtDOM(el);

@@ -25,6 +25,7 @@ import { IMAGE_LINE } from './NoteImage';
 import type { Person } from './store';
 import { actionBeingWritten, FENCE, HEADING, linkedFacet, livePreview, NOBODY, peopleFacet, prefixRange, QUOTE, RULE, TABLE_ROW, type LinkedTodos } from './liveMarkdown';
 import { imageInput } from './editorPictures';
+import { fileDirFacet } from './fileView';
 import { mentionSource, slashIcon, slashSource } from './editorMenus';
 export type { LinkedTodo, LinkedTodos } from './liveMarkdown';
 export { dropPosition, insertImages, showDropMark } from './editorPictures';
@@ -249,12 +250,14 @@ export const MarkdownEditor = forwardRef<
     onAddPerson?: (name: string) => string | null;
     /** Starts the file name of pasted or dropped images (the note's title, say). */
     imagePrefix?: string;
+    /** The note's own folder in the Jot folder ("pages/Property"), for file links written relative to its file. */
+    fileDir?: string;
     /** A meeting's to-dos: its checklist lines that are to-dos show as them. */
     todos?: LinkedTodos;
     /** A quiet hint on the empty line the cursor is on, once there's text ("Type / for…"). */
     lineHint?: string;
   }
->(function MarkdownEditor({ value, onChange, placeholder, className, label, people = NOBODY, onAddPerson, imagePrefix = '', todos, lineHint }, ref) {
+>(function MarkdownEditor({ value, onChange, placeholder, className, label, people = NOBODY, onAddPerson, imagePrefix = '', todos, lineHint, fileDir = 'pages' }, ref) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const changed = useRef(onChange);
@@ -263,6 +266,7 @@ export const MarkdownEditor = forwardRef<
   adder.current = onAddPerson;
   const peopleSlot = useRef(new Compartment());
   const todosSlot = useRef(new Compartment());
+  const dirSlot = useRef(new Compartment());
   /** The unlinked action line the cursor is in, if any. */
   const writing = useRef<{ line: number; text: string } | null>(null);
   const prefix = useRef(imagePrefix);
@@ -300,6 +304,7 @@ export const MarkdownEditor = forwardRef<
           lineHint ? emptyLineHint(lineHint) : [],
           peopleSlot.current.of(peopleFacet.of(people)),
           todosSlot.current.of(linkedFacet.of(todos ?? null)),
+          dirSlot.current.of(fileDirFacet.of(fileDir)),
           autocompletion({ override: [mentionSource(adder), slashSource], icons: false, addToOptions: [slashIcon] }),
           livePreview,
           imageInput(prefix),
@@ -386,6 +391,9 @@ export const MarkdownEditor = forwardRef<
   useEffect(() => {
     view.current?.dispatch({ effects: todosSlot.current.reconfigure(linkedFacet.of(todos ?? null)) });
   }, [todos]);
+  useEffect(() => {
+    view.current?.dispatch({ effects: dirSlot.current.reconfigure(fileDirFacet.of(fileDir)) });
+  }, [fileDir]);
 
   useImperativeHandle(ref, () => ({
     focus: (at?: number) => {

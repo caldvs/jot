@@ -16,6 +16,7 @@ import { NewBoardButton, ScratchAttachments } from './ScratchAttachments';
 import { ContextMenu, type MenuItem } from './ContextMenu';
 import { flatTree, pathOf, TOP } from './folders';
 import { NoteTools } from './NoteTools';
+import { noteDir } from './fileLinks';
 
 /** The day a note was written, in the parts a recurring note's entries show: Wed, 25, Nov (the year when it isn't this one). */
 export const writtenOn = (t: number) => {
@@ -77,11 +78,11 @@ export function NoteEditor({
   ];
   const addPersonNamed = useAddPerson(data, setData);
   const body = useRef<MarkdownEditorHandle>(null);
-  const words = `${note.title} ${note.body.replace(IMAGE_MD, '')}`.trim().split(/\s+/).filter((w) => w && !w.startsWith('#')).length;
   const inner = useRef<HTMLDivElement>(null);
   // Steady functions, so the tools don't set themselves up again on every keystroke.
   const bodyView = useCallback(() => body.current?.view() ?? null, []);
   const innerEl = useCallback(() => inner.current, []);
+  const words = `${note.title} ${note.body.replace(IMAGE_MD, '')}`.trim().split(/\s+/).filter((w) => w && !w.startsWith('#')).length;
   const tags = tagsOf(note);
   const { main, outcome } = splitOutcome(note.body);
   const people = note.people ?? [];
@@ -217,6 +218,7 @@ export function NoteEditor({
             lineHint={page ? 'Type / for to-dos, headings, tables and more' : undefined}
             onChange={(b) => onChange({ body: joinOutcome(b, outcome) })}
             imagePrefix={note.title}
+            fileDir={noteDir(note, data.collections ?? [])}
             people={data.people}
             onAddPerson={addPersonNamed}
           />

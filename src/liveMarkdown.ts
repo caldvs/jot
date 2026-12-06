@@ -1,10 +1,12 @@
 /**
  * How a note's markdown is drawn while you write: every line but the one you're on shows formatted
- * (headings, bullets, checkboxes, quotes, rules, tables, inline marks, #tags, @people, links).
+ * (headings, bullets, checkboxes, quotes, rules, tables, inline marks, #tags, @people, links, linked files).
  * Used by MarkdownEditor.
  */
 import { EditorState, Facet, type Range } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from '@codemirror/view';
+import { filePath, isFileAddress } from './fileLinks';
+import { fileDirFacet, FileWidget } from './fileView';
 import { URL_RE } from './links';
 import { LinkWidget } from './linkView';
 import { IMAGE_LINE } from './NoteImage';
@@ -226,7 +228,7 @@ type Drawn = { decos: DecorationSet; atomic: DecorationSet; pairs: { open: [numb
  * @people and #tags. The markers stay hidden while you edit (formatting is undone with its shortcut);
  * only a link or an @mention you're touching shows as typed, so it can be edited.
  */
-function inline(text: string, from: number, cursor: number | null, out: Range<Decoration>[], atomic: Range<Decoration>[], pairs: Drawn['pairs'], people: Person[]) {
+function inline(text: string, from: number, cursor: number | null, out: Range<Decoration>[], atomic: Range<Decoration>[], pairs: Drawn['pairs'], people: Person[], dir: string) {
   const mark = (cls: string, a: number, b: number) => out.push(Decoration.mark({ class: cls }).range(from + a, from + b));
   const conceal = (a: number, b: number) => {
     if (b <= a) return;
@@ -256,10 +258,22 @@ function inline(text: string, from: number, cursor: number | null, out: Range<De
   for (const m of text.matchAll(/<u>([^<\n]+?)<\/u>/g)) if (!inCode(m.index!)) wrap('md-u', m.index!, m[0].length, 3, 4);
   for (const m of text.matchAll(/~~([^~\n]+?)~~/g)) if (!inCode(m.index!)) wrap('md-strike', m.index!, m[0].length, 2, 2);
   const linked: [number, number][] = [];
-  for (const m of text.matchAll(/\[([^\]\n]+)\]\(([^)\s]+)\)/g)) {
+  for (const m of text.matchAll(/\[([^\]\n]+)\]\((<[^<>\n]+>|[^)\s]+)\)/g)) {
     const i = m.index!;
     if (inCode(i)) continue;
     linked.push([i, i + m[0].length]);
+    // A file on this Mac: a chip (a card on a line of its own) that opens it; as typed while the cursor is on it.
+    if (isFileAddress(m[2])) {
+      if (touching(i, i + m[0].length)) {
+        mark('md-link md-file-raw', i + 1, i + 1 + m[1].length);
+        continue;
+      }
+      const card = text.trim() === m[0];
+      const chip = Decoration.replace({ widget: new FileWidget(m[1], filePath(m[2], dir), card) }).range(from + i, from + i + m[0].length);
+      out.push(chip);
+      atomic.push(chip);
+      continue;
+    }
     out.push(Decoration.mark({ class: 'md-link', attributes: { 'data-url': m[2] } }).range(from + i + 1, from + i + 1 + m[1].length));
     // The address shows while the cursor is in the link, so it can be changed.
     if (touching(i, i + m[0].length)) continue;
@@ -318,6 +332,7 @@ function decorate(view: EditorView): Drawn {
   const cursor = view.hasFocus && state.selection.main.empty ? state.selection.main.head : null;
   const people = state.facet(peopleFacet);
   const linked = state.facet(linkedFacet);
+  const dir = state.facet(fileDirFacet);
   // Code fences can start above what's visible, so scan from the top.
   let fenced = false;
   for (let n = 1; n <= state.doc.lines; n++) {
@@ -392,7 +407,7 @@ function decorate(view: EditorView): Drawn {
           const style = `${width[i]};text-align:${align[i]}`;
           // inclusive: a pill or link right at the cell's start or end ("Sign-off from @sam") stays inside the cell.
           if (tb > ta) out.push(Decoration.mark({ class: 'md-td', attributes: { style }, inclusive: true }).range(l.from + ta, l.from + tb));
-          inline(l.text.slice(ta, tb), l.from + ta, cursor, out, atomic, pairs, people);
+          inline(l.text.slice(ta, tb), l.from + ta, cursor, out, atomic, pairs, people, dir);
         });
         if (l.to > l.from + prev) replace(l.from + prev, l.to);
       });
@@ -447,7 +462,7 @@ function decorate(view: EditorView): Drawn {
         start = num[0].length;
       }
     }
-    inline(text.slice(start), line.from + start, cursor, out, atomic, pairs, people);
+    inline(text.slice(start), line.from + start, cursor, out, atomic, pairs, people, dir);
   }
   return { decos: Decoration.set(out, true), atomic: Decoration.set(atomic, true), pairs };
 }
@@ -461,7 +476,7 @@ export const livePreview = ViewPlugin.fromClass(
       this.drawn = decorate(view);
     }
     update(u: ViewUpdate) {
-      if (u.docChanged || u.selectionSet || u.viewportChanged || u.focusChanged || u.startState.facet(linkedFacet) !== u.state.facet(linkedFacet)) this.drawn = decorate(u.view);
+      if (u.docChanged || u.selectionSet || u.viewportChanged || u.focusChanged || u.startState.facet(linkedFacet) !== u.state.facet(linkedFacet) || u.startState.facet(fileDirFacet) !== u.state.facet(fileDirFacet)) this.drawn = decorate(u.view);
     }
   },
   {

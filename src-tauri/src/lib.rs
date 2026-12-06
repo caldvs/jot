@@ -11,6 +11,7 @@ macro_rules! log_line {
 }
 
 mod alerts;
+mod files;
 
 use std::fs;
 use std::path::{Component, Path, PathBuf};
@@ -897,6 +898,13 @@ pub fn run() {
             bring_in_images,
             drag_file,
             open_url,
+            files::open_file,
+            files::reveal_file,
+            files::file_info,
+            files::file_preview,
+            files::save_attachment,
+            files::pick_files,
+            files::home_folder,
             show_capture,
             hide_capture,
             capture,

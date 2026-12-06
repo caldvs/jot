@@ -1,7 +1,9 @@
 /** What the editor suggests as you type: @people, and the "/" menu of blocks. */
 import type { Completion, CompletionContext } from '@codemirror/autocomplete';
 import { EditorView } from '@codemirror/view';
-import { insertImages } from './editorPictures';
+import { insertFiles, insertImages, insertLines } from './editorPictures';
+import { linkTo } from './fileLinks';
+import { folder } from './folder';
 import { imagePrefixOf } from './MarkdownEditor';
 import { IMAGE_EXT } from './NoteImage';
 import { linkedFacet, peopleFacet } from './liveMarkdown';
@@ -41,6 +43,7 @@ const SLASH_ICONS: Record<string, string> = {
   quote: '<path d="M3.5 3v10"/><path d="M7 5h6.5M7 8h6.5M7 11h4.5"/>',
   code: '<path d="m5.5 4.5-3 3.5 3 3.5M10.5 4.5l3 3.5-3 3.5"/>',
   picture: '<rect x="2" y="3" width="12" height="10" rx="2.2"/><circle cx="5.8" cy="6.6" r="1.1"/><path d="m2.3 11.6 3.2-2.8 2.4 2 2-1.6 3.8 3.1"/>',
+  file: '<path d="M4.5 1.8h4.8l3.2 3.2v8.2a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1V2.8a1 1 0 0 1 1-1Z"/><path d="M9.3 1.8V5h3.2"/>',
 };
 type SlashItem = Completion & { icon?: string };
 
@@ -53,6 +56,7 @@ const BLOCKS: { id: string; label: string; words: string; hint: string; insert: 
   { id: 'quote', label: 'Quote', words: 'quote blockquote citation', hint: '>', insert: '> ' },
   { id: 'code', label: 'Code block', words: 'code block snippet pre', hint: '```', insert: '```\n\n```', caret: 4 },
   { id: 'picture', label: 'Picture', words: 'picture image photo screenshot img', hint: '', insert: '' },
+  { id: 'file', label: 'File', words: 'file pdf document doc attach attachment link spreadsheet', hint: '', insert: '' },
   { id: 'table', label: 'Table', words: 'table grid', hint: '', insert: '|  |  |\n| --- | --- |\n|  |  |', caret: 2 },
   { id: 'divider', label: 'Divider', words: 'divider rule line separator hr', hint: '---', insert: '---\n' },
 ];
@@ -81,6 +85,7 @@ export function slashSource(ctx: CompletionContext) {
       // The line's own marker goes: picking To-Do on a bullet makes it a box, Heading makes it a heading.
       const lead = /^\s*/.exec(line.text)![0];
       if (b.id === 'picture') return pickPictures(view, line.from + lead.length, to);
+      if (b.id === 'file') return pickFiles(view, line.from + lead.length, to);
       view.dispatch({ changes: { from: line.from + lead.length, to, insert: b.insert }, selection: { anchor: line.from + lead.length + (b.caret ?? b.insert.length) } });
     },
   }));
@@ -120,6 +125,29 @@ function pickPictures(view: EditorView, from: number, to: number) {
   input.onchange = () => {
     const files = [...(input.files ?? [])];
     if (files.length) insertImages(view, files, view.state.selection.main.head, imagePrefixOf(view));
+  };
+  input.click();
+}
+
+/**
+ * Takes the typed "/…" away, then asks for files to link there. The Mac app links them where they are (`~/…`);
+ * in the browser, which can't see where a file is, they're copied into attachments/.
+ */
+function pickFiles(view: EditorView, from: number, to: number) {
+  view.dispatch({ changes: { from, to }, selection: { anchor: from } });
+  if (folder?.pickFiles) {
+    const f = folder;
+    void Promise.all([f.pickFiles!(), f.home()]).then(([paths, home]) => {
+      if (paths.length) insertLines(view, paths.map((p) => linkTo(p, home)), view.state.selection.main.head);
+    });
+    return;
+  }
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.multiple = true;
+  input.onchange = () => {
+    const files = [...(input.files ?? [])];
+    if (files.length) insertFiles(view, files, view.state.selection.main.head, imagePrefixOf(view));
   };
   input.click();
 }

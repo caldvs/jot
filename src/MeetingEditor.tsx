@@ -16,6 +16,7 @@ import { CopyMenu, useAddPerson } from './NoteControls';
 import { ContextMenu } from './ContextMenu';
 import { useOfferUndo } from './Undo';
 import { NewBoardButton, ScratchAttachments } from './ScratchAttachments';
+import { noteDir } from './fileLinks';
 
 /** How many earlier entries show before "Show earlier". */
 const SHOWN = 4;
@@ -326,6 +327,7 @@ function EntryBlock({
           placeholder="What came up this time? @ to mention someone"
           onChange={(b) => put(b, actions, outcome)}
           imagePrefix={`${note.title} ${entry.date}`}
+          fileDir={noteDir(note, [])}
           people={data.people}
           onAddPerson={addPersonNamed}
           todos={linked.todos}

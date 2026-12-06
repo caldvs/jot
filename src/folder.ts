@@ -25,7 +25,27 @@ export type Folder = {
    * folder, or `name:` and a file name to look for near it. Returns where each one landed, or null if not found.
    */
   bringIn(items: [string, string][]): Promise<(string | null)[]>;
+  /*
+   * Files a note links to (see fileLinks.ts). A path is `~/…`, `/…`, or from the Jot folder (`attachments/x.pdf`).
+   * Only documents, pictures and folders open: never an app or a script.
+   */
+  /** Opens a linked file in its own app (a PDF in Preview), or a folder in Finder. */
+  openFile(path: string): Promise<void>;
+  /** Shows a linked file in Finder. */
+  revealFile(path: string): Promise<void>;
+  /** Whether it's there, and its full path, size and date. */
+  fileInfo(path: string): Promise<FileInfo>;
+  /** A small Quick Look picture of it (a PDF's first page) that an <img> can show, or null. */
+  filePreview(path: string, size: number): Promise<string | null>;
+  /** Saves a dropped file into attachments/ under its own name; returns its path there. */
+  saveAttachment(name: string, base64: string): Promise<string>;
+  /** The Mac's file picker (not in the browser): full paths of the files to link, where they are. */
+  pickFiles?(): Promise<string[]>;
+  /** The home folder, so links can be written as `~/…`. */
+  home(): Promise<string>;
 };
+
+export type FileInfo = { path: string; exists: boolean; dir: boolean; size: number; modified: number };
 
 export type Picked = { path: string; hasNotes: boolean; hasSpace?: boolean; same: boolean };
 
@@ -46,6 +66,13 @@ const viaTauri = (t: Internals): Folder => ({
   saveImage: (path, data) => t.invoke('save_image', { path, data }) as Promise<void>,
   copyIn: (fromRoot, files) => t.invoke('copy_into_folder', { fromRoot, files }) as Promise<void>,
   bringIn: (items) => t.invoke('bring_in_images', { items }) as Promise<(string | null)[]>,
+  openFile: (path) => t.invoke('open_file', { path }) as Promise<void>,
+  revealFile: (path) => t.invoke('reveal_file', { path }) as Promise<void>,
+  fileInfo: (path) => t.invoke('file_info', { path }) as Promise<FileInfo>,
+  filePreview: (path, size) => t.invoke('file_preview', { path, size }) as Promise<string | null>,
+  saveAttachment: (name, data) => t.invoke('save_attachment', { name, data }) as Promise<string>,
+  pickFiles: () => t.invoke('pick_files') as Promise<string[]>,
+  home: () => t.invoke('home_folder') as Promise<string>,
 });
 
 const get = async <T>(url: string): Promise<T> => {
@@ -74,6 +101,20 @@ const viaDevServer: Folder = {
     if (!r.ok) throw new Error(await r.text());
     return r.json();
   },
+  openFile: (path) => get(`/__jot/open-file?path=${encodeURIComponent(path)}`),
+  revealFile: (path) => get(`/__jot/reveal-file?path=${encodeURIComponent(path)}`),
+  fileInfo: (path) => get(`/__jot/file-info?path=${encodeURIComponent(path)}`),
+  filePreview: async (path, size) => {
+    const r = await fetch(`/__jot/file-preview?path=${encodeURIComponent(path)}&size=${size}`);
+    if (!r.ok || !r.headers.get('content-type')?.startsWith('image/')) return null;
+    return URL.createObjectURL(await r.blob());
+  },
+  saveAttachment: async (name, data) => {
+    const r = await fetch('/__jot/save-attachment', { method: 'POST', body: JSON.stringify({ name, data }) });
+    if (!r.ok) throw new Error(await r.text());
+    return r.json();
+  },
+  home: () => get('/__jot/home'),
 };
 
 /**

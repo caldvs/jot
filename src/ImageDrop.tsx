@@ -1,12 +1,14 @@
 /**
- * Dragging pictures over the window. The open note shows it can take them (a dashed blue outline round the
- * entry or note you're in) and a blue line at your cursor shows where they'll go; letting go anywhere puts
- * them there. Anything that isn't a picture, or no note open, gets a quiet grey outline saying why.
+ * Dragging pictures or documents over the window. The open note shows it can take them (a dashed blue outline
+ * round the entry or note you're in) and a blue line at your cursor shows where they'll go; letting go anywhere
+ * puts them there. A document (a PDF, say) is copied into attachments/ and linked as a file card. Anything else
+ * (an app, a disk image), or no note open, gets a quiet grey outline saying why.
  */
 import { EditorView } from '@codemirror/view';
 import { useEffect, useState } from 'react';
-import { beenIn, dropPosition, imagePrefixOf, insertImages, lastEditor, showDropMark } from './MarkdownEditor';
-import { IMAGE_EXT, imageFiles } from './NoteImage';
+import { beenIn, dropPosition, imagePrefixOf, lastEditor, showDropMark } from './MarkdownEditor';
+import { droppable, insertFiles } from './editorPictures';
+import { IMAGE_EXT } from './NoteImage';
 
 type Box = { left: number; top: number; width: number; height: number };
 type State = { ok: true; box: Box } | { ok: false; box: Box; why: string } | null;
@@ -31,10 +33,17 @@ const boxOf = (el: Element, clip?: Element | null): Box => {
 
 const pad = (b: Box, x: number, y: number): Box => ({ left: b.left - x, top: b.top - y, width: b.width + 2 * x, height: b.height + 2 * y });
 
-/** What's being dragged: how many files, and whether they're all pictures. (WebKit may not say a file's type until the drop.) */
+/** Kinds of file a note takes, by type (names aren't known until the drop; the drop checks those too). */
+const DOC_TYPE = /^(application\/(pdf|msword|rtf|zip|json|xml|vnd\.(openxmlformats|ms-|apple|oasis))|text\/|audio\/|video\/)/;
+
+/** What's being dragged: how many files, whether they're all pictures, and whether a note takes them all. (WebKit may not say a file's type until the drop.) */
 function dragged(dt: DataTransfer) {
   const files = [...dt.items].filter((i) => i.kind === 'file');
-  return { count: files.length, pictures: files.every((i) => !i.type || i.type in IMAGE_EXT) };
+  return {
+    count: files.length,
+    pictures: files.every((i) => !i.type || i.type in IMAGE_EXT),
+    fits: files.every((i) => !i.type || i.type in IMAGE_EXT || DOC_TYPE.test(i.type)),
+  };
 }
 
 export function ImageDrop() {
@@ -62,16 +71,17 @@ export function ImageDrop() {
       if (view && view !== v) showDropMark(view, null);
       view = v;
       const content = document.querySelector('.content');
-      if (!v || !what.pictures) {
+      if (!v || !what.fits) {
         e.dataTransfer.dropEffect = 'none';
         if (v) showDropMark(v, null);
-        const why = !what.pictures ? 'Only pictures can go in a note' : 'Open a note to add pictures';
+        const why = !what.fits ? 'Only pictures and documents can go in a note' : 'Open a note to add pictures and files';
         setState(content ? { ok: false, box: pad(boxOf(content), -8, -8), why } : null);
         return;
       }
       e.dataTransfer.dropEffect = 'copy';
       const n = what.count;
-      showDropMark(v, { pos: dropPosition(v, beenIn(v)), label: n > 1 ? `Drop to add ${n} pictures here` : 'Drop to add picture here' });
+      const noun = what.pictures ? (n > 1 ? 'pictures' : 'picture') : n > 1 ? 'files' : 'file';
+      showDropMark(v, { pos: dropPosition(v, beenIn(v)), label: n > 1 ? `Drop to add ${n} ${noun} here` : `Drop to add ${noun} here` });
       const scroller = v.dom.closest('.editor-scroll');
       const entry = v.dom.closest('.entry');
       // A recurring note's entry gets the outline; a one-off note's whole writing area does.
@@ -84,10 +94,10 @@ export function ImageDrop() {
       e.preventDefault();
       e.stopPropagation();
       const v = view ?? targetEditor();
-      const files = imageFiles(e.dataTransfer.files);
+      const files = [...e.dataTransfer.files].filter(droppable);
       const at = v ? dropPosition(v, beenIn(v)) : 0;
       clear();
-      if (v && files.length) insertImages(v, files, at, imagePrefixOf(v));
+      if (v && files.length) void insertFiles(v, files, at, imagePrefixOf(v));
     };
 
     window.addEventListener('dragover', over, true);

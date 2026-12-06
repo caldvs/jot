@@ -1,7 +1,8 @@
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
-import { spawn } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, rmdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawn } from 'node:child_process';
+import { homedir, tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 
 /**
@@ -83,6 +84,62 @@ function folderApi(): Plugin {
             });
             return;
           }
+          // Files a note links to (files.rs in the Mac app): `~/…`, `/…` or from the Jot folder.
+          const linked = (p: string | null) => {
+            if (!p) throw new Error('No path');
+            const full = p.startsWith('~/') ? join(homedir(), p.slice(2)) : p.startsWith('/') ? resolve(p) : resolve(root, p);
+            return resolve(full);
+          };
+          const openable = (full: string) => {
+            if (!existsSync(full)) throw new Error(`Can't find ${full}`);
+            const ext = /\.([a-z0-9]+)$/i.exec(full)?.[1].toLowerCase() ?? '';
+            if (statSync(full).isDirectory() ? !!ext : !OPENABLE.has(ext)) throw new Error('Jot only opens documents, pictures and folders from a note');
+            return full;
+          };
+          if (q.pathname === '/open-file') return spawn('open', [openable(linked(q.searchParams.get('path')))]), send(null);
+          if (q.pathname === '/reveal-file') return spawn('open', ['-R', linked(q.searchParams.get('path'))]), send(null);
+          if (q.pathname === '/file-info') {
+            const full = linked(q.searchParams.get('path'));
+            const st = existsSync(full) ? statSync(full) : null;
+            return send({ path: full, exists: !!st, dir: !!st?.isDirectory(), size: st?.size ?? 0, modified: st ? Math.round(st.mtimeMs) : 0 });
+          }
+          if (q.pathname === '/file-preview') {
+            const full = openable(linked(q.searchParams.get('path')));
+            const out = mkdtempSync(join(tmpdir(), 'jot-preview-'));
+            try {
+              execFileSync('qlmanage', ['-t', '-s', String(Math.min(800, Math.max(32, Number(q.searchParams.get('size')) || 240))), '-o', out, full], { stdio: 'ignore', timeout: 15000 });
+              const png = readdirSync(out)[0];
+              if (!png) return send(null);
+              res.setHeader('content-type', 'image/png');
+              return res.end(readFileSync(join(out, png)));
+            } catch {
+              return send(null);
+            } finally {
+              rmSync(out, { recursive: true, force: true });
+            }
+          }
+          if (q.pathname === '/home') return send(homedir());
+          if (q.pathname === '/save-attachment' && req.method === 'POST') {
+            let body = '';
+            req.on('data', (c) => (body += c));
+            req.on('end', () => {
+              try {
+                const j = JSON.parse(body) as { name: string; data: string };
+                const name = j.name.replace(/[/:\u0000-\u001f]/g, '-').trim().replace(/^\.+/, '') || 'File';
+                const dir = join(root, 'attachments');
+                mkdirSync(dir, { recursive: true });
+                const dot = name.lastIndexOf('.') > 0 ? name.lastIndexOf('.') : name.length;
+                let file = name;
+                for (let i = 2; existsSync(join(dir, file)); i++) file = `${name.slice(0, dot)} ${i}${name.slice(dot)}`;
+                writeFileSync(join(dir, file), Buffer.from(j.data, 'base64'));
+                send(`attachments/${file}`);
+              } catch (e) {
+                res.statusCode = 500;
+                send(String(e));
+              }
+            });
+            return;
+          }
           if (req.url === '/bring-in' && req.method === 'POST') {
             let body = '';
             req.on('data', (c) => (body += c));
@@ -133,6 +190,8 @@ function folderApi(): Plugin {
 }
 
 const PICTURE = /\.(png|jpe?g|gif|webp|heic|svg)$/i;
+/** Kinds of file a note may open (OPENABLE in fileLinks.ts and files.rs): never apps or scripts. */
+const OPENABLE = new Set('pdf doc docx pages odt rtf rtfd xls xlsx numbers ods csv tsv ppt pptx key odp txt json xml yaml yml log png jpg jpeg gif webp heic tif tiff svg mp3 m4a wav aiff aac mov mp4 m4v zip'.split(' '));
 /** Folders not worth looking through for a picture by name. */
 const SKIP = new Set(['node_modules', 'Library', 'target', 'dist']);
 

@@ -92,6 +92,25 @@ function EditorWithTools({ data }: Live) {
   );
 }
 
+/** File links: one that's on every Mac, a made-up one that isn't there, and the kinds' icons. */
+const FILE_TEXT = [
+  'The energy guide is [ENERGY STAR.pdf](</System/Library/ProductDocuments/ProductGuides/ENERGY STAR.pdf>), and the budget is in [Budget 2027.numbers](<~/Documents/Made up/Budget 2027.numbers>).',
+  '',
+  '[ENERGY STAR.pdf](</System/Library/ProductDocuments/ProductGuides/ENERGY STAR.pdf>)',
+  '',
+  '[solicitor-details.pdf](<../../../../Property/Made up/solicitor-details.pdf>)',
+  '',
+  'Kinds: [a.pdf](a.pdf) [b.docx](b.docx) [c.xlsx](c.xlsx) [d.key](d.key) [e.txt](e.txt) [f.zip](f.zip) [Banking](../../../Banking)',
+].join('\n');
+function FileLinksDemo() {
+  const [text, setText] = useState(FILE_TEXT);
+  return (
+    <div className="g-editor">
+      <MarkdownEditor className="note-body" label="Note" value={text} onChange={setText} fileDir="pages/Property/homeowner stuff" />
+    </div>
+  );
+}
+
 const paletteActions: PaletteActions = {
   go: noop,
   openNote: noop,
@@ -411,6 +430,13 @@ const STORIES: Group[] = [
         about: 'Live markdown: headings, lists, to-dos, tables, @mentions and #tags. Select text for the format bar; the bar below is always there.',
         height: 520,
         render: (l) => <EditorWithTools {...l} />,
+      },
+      {
+        name: 'File links',
+        about:
+          'Links to files on this Mac (fileLinks.ts, fileView.ts): a chip in a sentence, a card with a Quick Look picture on a line of its own. Click to open in its own app, ⌥-click for Finder. A file that has moved shows greyed out. Arrow next to one to edit the link.',
+        height: 380,
+        render: () => <FileLinksDemo />,
       },
       {
         name: 'Outcome line',

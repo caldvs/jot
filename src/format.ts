@@ -119,10 +119,11 @@ export function writeFrontMatter(fields: [string, string | string[] | undefined]
 }
 
 /**
- * Image links. In Jot's data they're relative to the folder (`attachments/x.png`); in a file they're relative
- * to that file, as markdown expects: `../attachments/x.png` from notes/, `../../attachments/x.png` from an entry.
+ * Links to pictures and files in attachments/. In Jot's data they're relative to the folder (`attachments/x.png`);
+ * in a file they're relative to that file, as markdown expects: `../attachments/x.png` from notes/,
+ * `../../attachments/x.png` from an entry. A dropped PDF is linked the same way: `[offer.pdf](attachments/offer.pdf)`.
  */
-const IMAGE_LINK = /(!\[[^\]]*\]\(<?)(?:\.\.\/)*attachments\//g;
+const IMAGE_LINK = /(!?\[[^\]]*\]\(<?)(?:\.\.\/)*attachments\//g;
 const linksForFile = (body: string, depth: number) => body.replace(IMAGE_LINK, `$1${'../'.repeat(depth)}attachments/`);
 const linksForData = (body: string) => body.replace(IMAGE_LINK, '$1attachments/');
 
