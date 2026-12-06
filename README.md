@@ -40,6 +40,7 @@ and opens in any editor. See [PRODUCT.md](PRODUCT.md) for the product brief.
 1. Download `Jot-x.y.z.dmg` from [Releases](https://github.com/caldvs/jot/releases) and drag **Jot** to **Applications**.
 2. The build isn't notarized, so the first time you open it, choose **System Settings → Privacy & Security → Open
    Anyway**. Or run `xattr -dr com.apple.quarantine /Applications/Jot.app`.
+3. After that Jot updates itself. It offers each new version as it's released, or use **Jot → Check for Updates…**.
 
 Requires an Apple Silicon Mac.
 
@@ -59,4 +60,5 @@ npm run tauri build -- --bundles app
 ditto src-tauri/target/release/bundle/macos/Jot.app /Applications/Jot.app
 ```
 
-To release, bump `version` in `src-tauri/tauri.conf.json`, then run `./scripts/release.sh --publish`.
+To release, bump `version` in `src-tauri/tauri.conf.json`, then run `./scripts/release.sh --publish notes.md`
+(the notes are optional, and show in Jot's update dialog). Updates are signed with the key in `~/.tauri/jot.key`.

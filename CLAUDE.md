@@ -74,15 +74,26 @@ The user usually runs these two commands themselves. Only rebuild the installed 
   - runs the Tauri build (`--bundles app` only);
   - re-signs `Jot.app` with the first Apple Development identity (ad hoc if there is none);
   - writes `dist-release/Jot-<version>.dmg` (a drag-to-Applications layout made with `hdiutil`) and a `.zip` (made
-    with `ditto`). `dist-release/` is gitignored.
+    with `ditto`). `dist-release/` is gitignored;
+  - writes the update: `Jot-<version>.app.tar.gz` (the signed app), its `.sig` (signed with the updater key) and
+    `latest.json` (version, notes, signature, download address).
 - The DMG is deliberately not built with Tauri's `dmg` bundle target: that drives Finder through AppleScript, which
   is unreliable from scripts and agents.
-- `./scripts/release.sh --publish` also runs `gh release create v<version>` on caldvs/jot with both files and
-  release notes. Publishing is outward-facing, so get the user's go-ahead first.
+- `./scripts/release.sh --publish [notes.md]` also runs `gh release create v<version>` on caldvs/jot with all of
+  those and the release notes. Publishing is outward-facing, so get the user's go-ahead first.
+- **Updates** (`src-tauri/src/updates.rs`, tauri-plugin-updater): installed copies read
+  `github.com/caldvs/jot/releases/latest/download/latest.json` a few seconds after launch and daily, and from
+  Jot → Check for Updates…. They ask, then install and restart. Jot Dev never checks.
+  - The private key is `~/.tauri/jot.key` (no password; or `TAURI_SIGNING_PRIVATE_KEY`). Its public half is
+    `plugins.updater.pubkey` in tauri.conf.json. Losing the key means installed copies can't take updates.
+  - `createUpdaterArtifacts` is left off on purpose: with it on, every `tauri build` needs the key. release.sh packs
+    and signs the update itself, after the codesign, so the update carries the signed app.
+  - An update is only offered when its version is higher, so every release needs a version bump.
 - After publishing, check it: `gh release download v<version> -R caldvs/jot -p "*.dmg"` and compare
   `shasum -a 256` with the local DMG.
 - Not notarized: there's no Developer ID certificate, only Apple Development. Other Macs need System Settings →
   Privacy & Security → **Open Anyway** once (documented in the README). Notarizing would need a paid Apple Developer
   account, a Developer ID cert and `notarytool`.
-- The repo is private, so downloading a release needs GitHub access. The build is Apple Silicon (arm64) only.
+- The repo is public (it was private until 6 December 2026), so releases and the update feed need no sign-in. The build is
+  Apple Silicon (arm64) only.
 - Sibling apps with the same release setup: Murmur (`~/Developer/murmur`) and Stash (`~/Developer/stash`).

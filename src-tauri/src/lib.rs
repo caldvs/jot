@@ -12,6 +12,7 @@ macro_rules! log_line {
 
 mod alerts;
 mod files;
+mod updates;
 
 use std::fs;
 use std::path::{Component, Path, PathBuf};
@@ -788,6 +789,8 @@ fn app_menu(app: &AppHandle) -> tauri::Result<()> {
                 }
             }
         }
+        // After About Jot, as on every Mac app.
+        sub.insert(&MenuItem::with_id(app, "updates", "Check for Updates…", true, None::<&str>)?, 1)?;
         sub.append(&MenuItem::with_id(app, "close", format!("Close {name}"), true, Some("CmdOrCtrl+Q"))?)?;
         sub.append(&MenuItem::with_id(app, "quit", format!("Quit {name}"), true, Some("Alt+CmdOrCtrl+Q"))?)?;
     }
@@ -800,6 +803,7 @@ fn on_menu(app: &AppHandle, id: &str) {
         "close" => close_main(app),
         "open" => show_main(app),
         "quit" => app.exit(0),
+        "updates" => updates::check_now(app),
         _ => {}
     }
 }
@@ -836,6 +840,7 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_drag::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(alerts.clone())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
@@ -858,6 +863,7 @@ pub fn run() {
             menu_bar_item(app.handle())?;
             // Reminders are shown from here, so they arrive while the window is hidden.
             alerts.start(app.handle().clone());
+            updates::start(app.handle().clone());
             // Another copy of Jot (the dev build, say) may hold the shortcut already: then this one goes without.
             if let Err(e) = app.global_shortcut().register(capture_shortcut()) {
                 log_line!("Quick capture shortcut not available: {e}");
