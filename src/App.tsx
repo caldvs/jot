@@ -281,6 +281,12 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
         e.preventDefault();
         searchRef.current?.focus();
       }
+      // ⌥⌘1 and ⌥⌘2 switch to Desk and Library (by key position: ⌥ changes the character typed).
+      if (e.metaKey && e.altKey && !e.ctrlKey && !e.shiftKey && (e.code === 'Digit1' || e.code === 'Digit2')) {
+        e.preventDefault();
+        switchRef.current(e.code === 'Digit1' ? 'desk' : 'library');
+        return;
+      }
       // ⌘1–5 go to places; ⌃1–9 switch spaces (Spaces.tsx).
       const n = placesRef.current.findIndex((_, i) => e.key === String(i + 1));
       if (e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && n >= 0) {
@@ -328,6 +334,9 @@ function Workspace({ data, setData, sync }: { data: Data; setData: Dispatch<SetS
     const top = (data.collections ?? []).find((c) => !c.parent);
     go(was && viewable(was, data) ? was : { kind: 'pages', collection: top?.id ?? TOP });
   };
+  // The keyboard handler is set up once, so it reaches the latest switchTo through this.
+  const switchRef = useRef(switchTo);
+  switchRef.current = switchTo;
 
 
   const meetingCount = data.notes.filter((n) => !inNotes(data.collections ?? [], n.collection)).length;

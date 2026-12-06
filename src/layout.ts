@@ -18,8 +18,8 @@ export const LIST = { min: 200, max: 400, def: 240 };
 export const NOTE_MIN = 440;
 /** The hairline between sidebar and content (the panes sit flush to the window's edges). */
 const CHROME = 1;
-/** The minimised sidebar: just wide enough for the window buttons at its top. */
-export const railWidth = () => 78;
+/** The minimised sidebar: the window buttons at its top (about 60 px since macOS 26) with an even margin each side. */
+export const railWidth = () => 92;
 /** The narrowest the window can be: rail, list at its minimum, the note at its minimum. */
 export const minWindow = () => CHROME + railWidth() + LIST.min + NOTE_MIN;
 

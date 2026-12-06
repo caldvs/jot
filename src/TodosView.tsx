@@ -32,18 +32,30 @@ const LINGER_MS = 5000;
 export function TodosView({ scope, data, setData, embedded, layout: startAs }: Props) {
   // Ticked here: they stay in place (struck through) until you leave the view, like Things.
   const [lingering, setLingering] = useState<Set<string>>(new Set());
-  /** To-Dos as a list, a board (To Do, In Progress, Done) or a grid (a card per group); remembered between visits. */
+  /** The same to-dos as a list, a grid (a card per group) or a board (To Do, In Progress, Done); remembered between visits. */
   const [layout, setLayout] = useState<Layout>(() => {
     if (startAs) return startAs;
     const l = localStorage.getItem(LAYOUT_KEY);
     return l === 'board' || l === 'grid' ? l : 'list';
   });
+  /** Where the board button goes back to: the list or grid you came from. */
+  const [lastFlat, setLastFlat] = useState<'list' | 'grid'>(() => (localStorage.getItem(FLAT_KEY) === 'grid' ? 'grid' : 'list'));
   const pickLayout = (l: Layout) => {
     setLayout(l);
     localStorage.setItem(LAYOUT_KEY, l);
+    if (l !== 'board') {
+      setLastFlat(l);
+      localStorage.setItem(FLAT_KEY, l);
+    }
   };
-  const board = scope.kind === 'all' && layout === 'board' && !embedded;
+  /** Under Now: grouped by the note or #tag each to-do belongs to, or one list. Remembered between visits. */
+  const [grouped, setGrouped] = useState(() => localStorage.getItem(GROUPED_KEY) !== 'off');
+  const pickGrouped = (on: boolean) => {
+    setGrouped(on);
+    localStorage.setItem(GROUPED_KEY, on ? 'on' : 'off');
+  };
   const grid = scope.kind === 'all' && layout === 'grid' && !embedded;
+  const board = scope.kind === 'all' && layout === 'board' && !embedded;
 
   const update = (id: string, patch: Partial<Todo>) =>
     setData((d) => ({ ...d, todos: d.todos.map((t) => (t.id === id ? { ...t, ...patch } : t)) }));
@@ -104,27 +116,28 @@ export function TodosView({ scope, data, setData, embedded, layout: startAs }: P
     case 'all': {
       const items = all.filter(visible).sort(byDue);
       const first = (t: Todo) => todoTags(t)[0];
-      if (layout === 'list' && !embedded) {
-        // The list answers "what next?" before "where does it live?". Now, on top: the to-dos you've marked high or
+      if (!embedded) {
+        // To-Dos answers "what next?" before "where does it live?". Now, on top: the to-dos you've marked high or
         // urgent (! or !!, or the sun on a row), from every group, each with its group as a tag. You pick them, say
-        // in the morning; a date alone doesn't put anything there. Then the groups, busiest first. A group with only
-        // one to-do left goes into Everything else, with the to-dos that have no tag, so there are fewer headings.
+        // in the morning; a date alone doesn't put anything there. Then, grouped by note: every note or #tag with
+        // to-dos, busiest first, and the to-dos with no tag in Everything else. Not grouped: everything else in one
+        // list, each row with its tag. A list and a grid show the same groups.
         const isNow = (t: Todo) => priorityOf(t) >= 1;
         const now = items.filter(isNow);
         const rest = items.filter((t) => !isNow(t));
         const count = (tag: string) => rest.filter((t) => first(t) === tag).length;
-        const tags = [...new Set(rest.map(first).filter(Boolean) as string[])]
-          .filter((tag) => count(tag) > 1)
-          .sort((a, b) => count(b) - count(a) || a.localeCompare(b));
+        const tags = !grouped
+          ? []
+          : [...new Set(rest.map(first).filter(Boolean) as string[])].sort((a, b) => count(b) - count(a) || a.localeCompare(b));
         const other = rest.filter((t) => !first(t) || !tags.includes(first(t)!));
         sections = [
           { title: 'Now', now: true, items: now },
           ...tags.map((tag) => ({ title: tag, tag, items: rest.filter((t) => first(t) === tag) })),
-          { title: tags.length ? 'Everything else' : undefined, other: true, items: other },
+          { title: 'Everything else', other: true, items: other },
         ];
         break;
       }
-      // Board and grid: grouped by first #tag, untagged on top, then each tag A–Z.
+      // Anywhere else (embedded): grouped by first #tag, untagged on top, then each tag A–Z.
       const tags = [...new Set(items.map(first).filter(Boolean) as string[])].sort();
       sections = [{ items: items.filter((t) => !first(t)) }, ...tags.map((tag) => ({ title: tag, tag, items: items.filter((t) => first(t) === tag) }))];
       break;
@@ -174,15 +187,7 @@ export function TodosView({ scope, data, setData, embedded, layout: startAs }: P
   const body = (
     <>
       {scope.kind === 'all' && <AddTodo onAdd={add} tags={allTags} data={data} setData={setData} />}
-      {board && (
-        <TodoBoard
-          todos={all}
-          people={data.people}
-          order={byDue}
-          onChange={update}
-          onDelete={remove}
-        />
-      )}
+      {board && <TodoBoard todos={all} people={data.people} order={byDue} onChange={update} onDelete={remove} />}
       {!board && wrapGrid(sections.map(
         (s, i) =>
           (s.items.length > 0 || (s.now && !empty)) && (
@@ -217,7 +222,7 @@ export function TodosView({ scope, data, setData, embedded, layout: startAs }: P
                     onChange={(p) => update(t.id, p)}
                     onDelete={() => remove(t.id)}
                     categories={categories}
-                    now={layout === 'list' && !embedded && scope.kind === 'all' ? !!s.now : undefined}
+                    now={!embedded && scope.kind === 'all' ? !!s.now : undefined}
                     from={scope.kind === 'note' ? scope.from?.[t.id] : undefined}
                   />
                 ))}
@@ -242,12 +247,21 @@ export function TodosView({ scope, data, setData, embedded, layout: startAs }: P
           </>
         )}
         {scope.kind === 'all' && (
-          <span className="layout-switch" role="radiogroup" aria-label="Show as">
-            {(['list', 'board', 'grid'] as const).map((l) => (
-              <button key={l} type="button" role="radio" aria-checked={layout === l} className={layout === l ? 'on' : undefined} onClick={() => pickLayout(l)}>
-                {l === 'list' ? 'List' : l === 'board' ? 'Board' : 'Grid'}
-              </button>
-            ))}
+          // Icon buttons at the right: group by note (on or off; not on the board), a list or a grid, and the board.
+          <span className="todo-view-btns">
+            {!board && <button type="button" className={`todo-view-btn${grouped ? ' on' : ''}`} aria-pressed={grouped} aria-label="Group by note" title={grouped ? 'Grouped by note. Click to show one list' : 'Group by note'} onClick={() => pickGrouped(!grouped)}>
+              <Icon.Note width={16} height={16} />
+            </button>}
+            {!board && <button type="button" className="todo-view-btn" title={grid ? 'Show as a list' : 'Show as a grid'} aria-label={grid ? 'Show as a list' : 'Show as a grid'} onClick={() => pickLayout(grid ? 'list' : 'grid')}>
+              <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                {grid ? <path d="M4 5.5h12M4 10h12M4 14.5h12" /> : <><rect x="3.5" y="3.5" width="5.5" height="5.5" rx="1.4" /><rect x="11" y="3.5" width="5.5" height="5.5" rx="1.4" /><rect x="3.5" y="11" width="5.5" height="5.5" rx="1.4" /><rect x="11" y="11" width="5.5" height="5.5" rx="1.4" /></>}
+              </svg>
+            </button>}
+            <button type="button" className={`todo-view-btn${board ? ' on' : ''}`} aria-pressed={board} aria-label="Board" title={board ? `Board. Click to go back to the ${lastFlat}` : 'Show as a board: To Do, In Progress, Done'} onClick={() => pickLayout(board ? lastFlat : 'board')}>
+              <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <rect x="3" y="3.5" width="4" height="13" rx="1.2" /><rect x="8" y="3.5" width="4" height="9" rx="1.2" /><rect x="13" y="3.5" width="4" height="6" rx="1.2" />
+              </svg>
+            </button>
           </span>
         )}
       </header>
@@ -257,7 +271,9 @@ export function TodosView({ scope, data, setData, embedded, layout: startAs }: P
 }
 
 const LAYOUT_KEY = 'jot.todos.layout';
-type Layout = 'list' | 'board' | 'grid';
+const GROUPED_KEY = 'jot.todos.grouped';
+const FLAT_KEY = 'jot.todos.flat';
+type Layout = 'list' | 'grid' | 'board';
 
 const emptyText = (k: TodoScope['kind']) =>
   ({

@@ -240,7 +240,7 @@ const STORIES: Group[] = [
       },
       {
         name: 'Desk or Library',
-        about: 'The switch at the top of the sidebar (ModeSwitch.tsx). In the Library, Desk shows how many to-dos are due.',
+        about: 'The switch at the top of the sidebar (ModeSwitch.tsx), open and as the rail. Desk is a sun; ⌥⌘1 and ⌥⌘2 switch. In the Library, Desk shows how many to-dos are due.',
         render: () => <ModeDemo />,
       },
       {
@@ -396,7 +396,7 @@ const STORIES: Group[] = [
           </div>
         ),
       },
-      { name: 'To-Dos', about: 'Every open to-do: Now on top (the ones marked high or urgent, or with the sun on hover), then the groups busiest first, then Everything else.', frame: 'content', height: 760, render: ({ data, setData }) => <TodosView scope={{ kind: 'all' }} data={data} setData={setData} layout="list" /> },
+      { name: 'To-Dos', about: 'Every open to-do: Now on top (the ones marked high or urgent, or with the sun on hover), then the groups busiest first, then Everything else. Group by note turns the groups off and on; Grid and List change only how it is laid out.', frame: 'content', height: 760, render: ({ data, setData }) => <TodosView scope={{ kind: 'all' }} data={data} setData={setData} layout="list" /> },
       { name: 'To-Dos as a grid', about: 'The same groups as cards, 3 across when wide, 2 in a normal window, 1 when narrow.', frame: 'content', height: 640, render: ({ data, setData }) => <TodosView scope={{ kind: 'all' }} data={data} setData={setData} layout="grid" /> },
       { name: 'Logbook', about: 'Everything done, newest first, with when.', frame: 'content', height: 520, render: ({ data, setData }) => <TodosView scope={{ kind: 'logbook' }} data={data} setData={setData} /> },
     ],
@@ -567,6 +567,9 @@ function ModeDemo() {
     <Row label="ModeSwitch">
       <div style={{ width: 228 }}>
         <ModeSwitch mode={mode} onChange={setMode} due={4} />
+      </div>
+      <div className="window rail" style={{ width: 92, height: 'auto', display: 'block', padding: '8px 8px 0' }}>
+        <ModeSwitch mode={mode} onChange={setMode} due={4} rail />
       </div>
     </Row>
   );

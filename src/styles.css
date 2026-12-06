@@ -57,7 +57,7 @@ input, textarea { border: 0; outline: 0; background: transparent; }
 .window { position: relative; display: flex; height: 100%; --bar-h: 40px; }
 /* The title bar: the top of the sidebar, as in Finder or Notes. macOS draws its buttons there (trafficLightPosition in
    tauri.conf.json); a browser gets stand-ins. Its height is kept clear whatever the panes are doing. */
-.titlebar { position: absolute; z-index: 31; top: 0; left: 0; width: var(--side-w, 248px); height: var(--bar-h); display: flex; align-items: center; gap: 12px; padding-left: 18px; }
+.titlebar { position: absolute; z-index: 31; top: 0; left: 0; width: var(--side-w, 248px); height: var(--bar-h); display: flex; align-items: center; gap: 12px; padding-left: 16px; }
 .titlebar .lights { display: flex; gap: 8px; width: 54px; }
 .titlebar .lights i { width: 12px; height: 12px; border-radius: 50%; background: #ff5f57; box-shadow: inset 0 0 0 0.5px var(--edge); }
 .titlebar .lights i:nth-child(2) { background: #febc2e; }
@@ -77,8 +77,11 @@ html.native .titlebar .lights i { visibility: hidden; }
   border-right: 0.5px solid rgb(0 0 0 / 0.1);
 }
 
-/* Desk or Library (ModeSwitch.tsx): a segmented control under the window buttons. */
-.mode-switch { display: flex; gap: 2px; padding: 2px; margin: 0 2px 10px; border-radius: 9px; background: rgb(0 0 0 / 0.06); }
+/* Desk or Library (ModeSwitch.tsx): a segmented control under the window buttons, its shortcuts in small type under it. */
+.mode { margin: 0 2px 10px; }
+.mode-hint { margin: 4px 0 0; text-align: center; font-size: 10.5px; color: var(--faint); }
+.c-sun { color: #eaa021; }
+.mode-switch { display: flex; gap: 2px; padding: 2px; border-radius: 9px; background: rgb(0 0 0 / 0.06); }
 .mode-tab { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; height: 26px; border-radius: 7px; font-size: 12.5px; font-weight: 500; color: var(--ink-2); }
 .mode-tab:hover:not(.on) { background: rgb(0 0 0 / 0.04); }
 .mode-tab.on { background: #fff; color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgb(0 0 0 / 0.12), 0 0 0 0.5px rgb(0 0 0 / 0.06); }
@@ -946,9 +949,10 @@ body.pane-resizing .sidebar { transition: none; }
 /* The minimised sidebar is just wide enough for the window buttons; the sidebar button goes under them. */
 .window.rail .titlebar { flex-wrap: wrap; align-content: flex-start; height: auto; padding-top: 14px; row-gap: 12px; }
 .window.rail .dev-badge { display: none; }
-.window.rail .mode-switch { flex-direction: column; width: 40px; margin: 0 auto 10px; }
+.window.rail .mode { display: flex; justify-content: center; margin: 0 4px 8px; padding-bottom: 10px; border-bottom: 0.5px solid rgb(0 0 0 / 0.12); }
+.window.rail .mode-switch { padding: 3px; background: rgb(0 0 0 / 0.08); }
 .window.rail .mode-label { display: none; }
-.window.rail .mode-tab { position: relative; flex: none; height: 30px; }
+.window.rail .mode-tab { position: relative; flex: none; width: 30px; height: 28px; }
 .window.rail .mode-due { position: absolute; top: 1px; right: 1px; min-width: 14px; height: 14px; padding: 0 3px; font-size: 9px; }
 .window.rail .nav-scroll { overflow: visible; margin: 0; padding: 0; }
 .window.rail .group { display: grid; justify-items: center; gap: 2px; padding-bottom: 8px; margin-bottom: 8px; border-bottom: 0.5px solid rgb(0 0 0 / 0.07); }
@@ -961,6 +965,8 @@ body.pane-resizing .sidebar { transition: none; }
 /* Search folds to an icon; focusing it (click or ⌘F) opens the field over the list. */
 .window.rail .search { position: relative; z-index: 40; width: 40px; height: 32px; margin: 0 auto 12px; padding: 0; justify-content: center; cursor: pointer; transition: none; }
 .window.rail .search input { position: absolute; opacity: 0; width: 1px; pointer-events: none; }
+.window.rail .search:not(.has-query):not(:focus-within) { background: none; margin-bottom: 6px; }
+.window.rail .search:not(.has-query):not(:focus-within):hover { background: rgb(0 0 0 / 0.04); }
 .window.rail .search.has-query { color: var(--blue); background: var(--tint, var(--tint)); }
 .window.rail .search:focus-within { justify-content: flex-start; width: 240px; padding: 0 10px; margin-left: 4px; margin-right: -204px; background: #fff; }
 .window.rail .search:focus-within input { position: static; opacity: 1; width: auto; pointer-events: auto; }
@@ -1911,6 +1917,8 @@ button:focus-visible, [role='menuitem']:focus-visible, [role='radio']:focus-visi
 .collections .nav.tree-note.on .tree-note-icon { color: var(--quiet); }
 /* Trash at the sidebar's foot, under a rule. */
 .sidebar-trash { flex: none; margin: 6px -2px 0; padding-top: 6px; border-top: 0.5px solid var(--edge); }
+/* On the rail, Trash sits on the same centre line as the icons above it. */
+.window.rail .sidebar-trash { display: grid; justify-items: center; margin: 6px 0 0; }
 /* The note's path is plain words; the actions are words too. */
 .note-where-path { gap: 6px; }
 .pages .editor-bar .text-btn { font-size: 13px; font-weight: 500; color: var(--quiet); }
@@ -2145,3 +2153,9 @@ button:focus-visible, [role='menuitem']:focus-visible, [role='radio']:focus-visi
   background: var(--glass); box-shadow: 0 0 0 0.5px var(--edge), 0 6px 20px rgb(30 40 80 / 0.1); white-space: nowrap;
 }
 .note-tools.side .note-find input { width: 180px; }
+
+/* To-Dos' header buttons (TodosView.tsx): group by note, on or off; and a list or a grid of the same groups. */
+.todo-view-btns { display: inline-flex; gap: 2px; margin-left: auto; }
+.todo-view-btn { display: inline-flex; align-items: center; gap: 6px; justify-content: center; width: 28px; height: 28px; padding: 0; border-radius: 7px; color: var(--quiet); }
+.todo-view-btn:hover { background: var(--hover); color: var(--ink); }
+.todo-view-btn.on { background: rgb(0 122 255 / 0.1); color: var(--blue); }
