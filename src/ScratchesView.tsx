@@ -7,6 +7,7 @@ import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 
 import * as Icon from './icons';
 import { ownerOf } from './boards';
 import { useOfferUndo } from './Undo';
+import { useDiscard } from './Discard';
 import { edited } from './WhiteboardsView';
 import { uid, type Data, type Scratch } from './store';
 
@@ -34,6 +35,8 @@ export function ScratchesView({ data, setData, openNote }: { data: Data; setData
   }, []);
   const open = list.find((s) => s.id === openId) ?? null;
   const offerUndo = useOfferUndo();
+  // Right-click a scratch to discard it (with a warning when it's in a meeting).
+  const discard = useDiscard(data, setData, (d) => d.item.id === openId && setOpenId(list.find((x) => x.id !== d.item.id)?.id ?? null));
 
   // A scratch started here and left empty doesn't stay.
   const was = useRef(openId);
@@ -73,7 +76,7 @@ export function ScratchesView({ data, setData, openNote }: { data: Data; setData
         {list.map((s) => {
           const at = ownerOf(data, s.for);
           return (
-            <button key={s.id} type="button" className={s.id === openId ? 'person-row board-row on' : 'person-row board-row'} onClick={() => setOpenId(s.id)}>
+            <button key={s.id} type="button" className={s.id === openId ? 'person-row board-row on' : 'person-row board-row'} onClick={() => setOpenId(s.id)} onContextMenu={(e) => discard.open(e, { kind: 'scratch', item: s })}>
               <span className="board-row-title">
                 <span className="board-row-text">{firstLine(s.text) || 'Empty scratch'}</span>
               </span>
@@ -84,6 +87,7 @@ export function ScratchesView({ data, setData, openNote }: { data: Data; setData
             </button>
           );
         })}
+        {discard.element}
         {!list.length && <p className="boards-none">No scratches yet. Start one with +, or with the scratch pad (⌃⌥N).</p>}
       </div>
       {open ? (

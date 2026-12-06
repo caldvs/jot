@@ -9,6 +9,7 @@ import type { Board, Data, Scratch } from './store';
 import * as Icon from './icons';
 import { boardName, newBoard, showBoard } from './boards';
 import { useOfferUndo } from './Undo';
+import { useDiscard } from './Discard';
 import { BoardDrag } from './BoardDrag';
 
 const BoardCanvas = lazy(() => import('./BoardCanvas'));
@@ -43,6 +44,8 @@ export function ScratchAttachments({ owner, data, setData, onMoveIn }: { owner: 
   // The whiteboard opened below the chips to draw in. They all start closed, as chips.
   const [board, setBoard] = useState<string | null>(null);
   const offerUndo = useOfferUndo();
+  // Right-click a chip to discard it: it goes from this note and from Scratches or Whiteboards.
+  const discard = useDiscard(data, setData, (d) => (d.kind === 'board' ? setBoard((x) => (x === d.item.id ? null : x)) : setOpen((x) => (x === d.item.id ? null : x))));
   if (!mine.length && !boards.length) return null;
   const shown = mine.find((s) => s.id === open);
   // The meeting it's in: the note itself (a one-off) or the meeting whose entry it's on.
@@ -65,7 +68,7 @@ export function ScratchAttachments({ owner, data, setData, onMoveIn }: { owner: 
       {mine.map((s) => {
         const lines = s.text.split('\n').filter((l) => l.trim()).length;
         return (
-          <button key={s.id} type="button" className="scratch-att" data-scratch={s.id} title={`Scratch from ${when(s.createdAt)}`} onClick={() => setOpen(s.id)}>
+          <button key={s.id} type="button" className="scratch-att" data-scratch={s.id} title={`Scratch from ${when(s.createdAt)}`} onClick={() => setOpen(s.id)} onContextMenu={(e) => discard.open(e, { kind: 'scratch', item: s })}>
             <span className="scratch-att-icon">
               <DocIcon />
             </span>
@@ -79,13 +82,14 @@ export function ScratchAttachments({ owner, data, setData, onMoveIn }: { owner: 
         );
       })}
       {boards.map((b) => (
-        <BoardChip key={b.id} board={b} name={boardName(data, b)} open={board === b.id} onClick={() => setBoard((x) => (x === b.id ? null : b.id))} />
+        <BoardChip key={b.id} board={b} name={boardName(data, b)} open={board === b.id} onClick={() => setBoard((x) => (x === b.id ? null : b.id))} onContextMenu={(e) => discard.open(e, { kind: 'board', item: b })} />
       ))}
       {boards
         .filter((b) => b.id === board)
         .map((b) => (
           <BoardEmbed key={b.id} board={b} name={boardName(data, b)} setData={setData} onClose={() => setBoard(null)} />
         ))}
+      {discard.element}
       {shown &&
         createPortal(
           <ScratchViewer
@@ -162,11 +166,11 @@ function BoardThumb({ scene }: { scene: string }) {
 }
 
 /** A whiteboard's chip, beside the scratches: click to draw in it below, or drag it into Teams as a picture. */
-function BoardChip({ board, name, open, onClick }: { board: Board; name: string; open: boolean; onClick: () => void }) {
+function BoardChip({ board, name, open, onClick, onContextMenu }: { board: Board; name: string; open: boolean; onClick: () => void; onContextMenu: (e: React.MouseEvent) => void }) {
   const n = shapes(board.scene).length;
   return (
     <BoardDrag board={board} name={name} className="board-att-drag">
-      <button type="button" className={`scratch-att board-att${open ? ' on' : ''}`} data-board-chip={board.id} title={open ? 'Close the whiteboard' : 'Draw in the whiteboard'} onClick={onClick}>
+      <button type="button" className={`scratch-att board-att${open ? ' on' : ''}`} data-board-chip={board.id} title={open ? 'Close the whiteboard' : 'Draw in the whiteboard'} onClick={onClick} onContextMenu={onContextMenu}>
         <BoardThumb scene={board.scene} />
         <span className="scratch-att-text">
           <span className="scratch-att-title">{name}</span>

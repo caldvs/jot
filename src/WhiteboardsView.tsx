@@ -7,6 +7,7 @@ import * as Icon from './icons';
 import { boardName, boardOwner, newBoard, unnamed, wanted } from './boards';
 import { OwnerLink } from './ScratchesView';
 import { useOfferUndo } from './Undo';
+import { useDiscard } from './Discard';
 import type { Board, Data } from './store';
 
 const BoardCanvas = lazy(() => import('./BoardCanvas'));
@@ -44,6 +45,8 @@ export function WhiteboardsView({ data, setData, openNote }: { data: Data; setDa
     setOpenId(made.id);
   };
   const update = (id: string, patch: Partial<Board>) => setData((d) => ({ ...d, boards: (d.boards ?? []).map((b) => (b.id === id ? { ...b, ...patch, updatedAt: Date.now() } : b)) }));
+  // Right-click a whiteboard to discard it (with a warning when it's in a meeting).
+  const discard = useDiscard(data, setData, (d) => d.item.id === openId && setOpenId(boards.find((x) => x.id !== d.item.id)?.id ?? null));
   const remove = (b: Board) => {
     setData((d) => ({ ...d, boards: (d.boards ?? []).filter((x) => x.id !== b.id) }));
     setOpenId(boards.find((x) => x.id !== b.id)?.id ?? null);
@@ -65,7 +68,7 @@ export function WhiteboardsView({ data, setData, openNote }: { data: Data; setDa
         {boards.map((b) => {
           const at = boardOwner(data, b);
           return (
-            <button key={b.id} type="button" className={b.id === openId ? 'person-row board-row on' : 'person-row board-row'} onClick={() => setOpenId(b.id)}>
+            <button key={b.id} type="button" className={b.id === openId ? 'person-row board-row on' : 'person-row board-row'} onClick={() => setOpenId(b.id)} onContextMenu={(e) => discard.open(e, { kind: 'board', item: b })}>
               <span className="board-row-title">
                 <span className="board-row-text">{boardName(data, b)}</span>
               </span>
@@ -75,6 +78,7 @@ export function WhiteboardsView({ data, setData, openNote }: { data: Data; setDa
             </button>
           );
         })}
+        {discard.element}
         {!boards.length && <p className="boards-none">No whiteboards yet. Start one with +, from a meeting day, or on the scratch pad (⌃⌥N, ⌘2).</p>}
       </div>
       {open ? (

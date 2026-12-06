@@ -2,7 +2,7 @@
  * One note open on its own: its title, a side column with the day and who was there, and the text.
  * As a `page` (a note in one of Notes' collections) it's just the title and the text: no day, people or outcome.
  */
-import { useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
+import { useCallback, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { MarkdownEditor, type MarkdownEditorHandle } from './MarkdownEditor';
 import { ParticipantsChip } from './People';
 import * as Icon from './icons';
@@ -78,13 +78,17 @@ export function NoteEditor({
   const addPersonNamed = useAddPerson(data, setData);
   const body = useRef<MarkdownEditorHandle>(null);
   const words = `${note.title} ${note.body.replace(IMAGE_MD, '')}`.trim().split(/\s+/).filter((w) => w && !w.startsWith('#')).length;
+  const inner = useRef<HTMLDivElement>(null);
+  // Steady functions, so the tools don't set themselves up again on every keystroke.
+  const bodyView = useCallback(() => body.current?.view() ?? null, []);
+  const innerEl = useCallback(() => inner.current, []);
   const tags = tagsOf(note);
   const { main, outcome } = splitOutcome(note.body);
   const people = note.people ?? [];
   const written = writtenOn(note.createdAt);
 
   return (
-    <div className={autoFocus ? 'editor-inner single fresh' : 'editor-inner single'}>
+    <div ref={inner} className={autoFocus ? 'editor-inner single fresh with-tools' : 'editor-inner single with-tools'}>
       <div className="editor-bar">
         {page ? (
           // Where it lives: its folders, then its name. Pressing the folders moves it somewhere else.
@@ -222,7 +226,8 @@ export function NoteEditor({
           </div>
         </section>
       </div>
-      {page && <NoteTools view={() => body.current?.view() ?? null} words={words} />}
+      {/* The tools down the right: on a page, for its one editor; on a one-off meeting, for its notes and Outcome. */}
+      {page ? <NoteTools view={bodyView} words={words} /> : <NoteTools root={innerEl} />}
       {moveAt && <ContextMenu at={moveAt} items={moveItems} onClose={() => setMoveAt(null)} />}
     </div>
   );

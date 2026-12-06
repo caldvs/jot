@@ -77,7 +77,7 @@ const Row = ({ label, children }: { label: string; children: ReactNode }) => (
   </div>
 );
 
-/** Editor with the tools bar under it, as a note page has them. */
+/** Editor with the tools down its right, as every note has them. */
 function EditorWithTools({ data }: Live) {
   const ref = useRef<MarkdownEditorHandle>(null);
   const [text, setText] = useState(data.notes.find((n) => n.id === 'n-search')!.body);
@@ -85,7 +85,7 @@ function EditorWithTools({ data }: Live) {
   useEffect(() => ready(true), []);
   const words = text.split(/\s+/).filter(Boolean).length;
   return (
-    <div className="g-editor">
+    <div className="g-editor" style={{ position: 'relative', paddingRight: 56, minHeight: 470 }}>
       <MarkdownEditor ref={ref} className="note-body" label="Note" value={text} onChange={setText} people={data.people} lineHint="Type / for to-dos, headings, tables and more" />
       <NoteTools view={() => ref.current?.view() ?? null} words={words} />
     </div>
@@ -419,7 +419,7 @@ const STORIES: Group[] = [
       },
       {
         name: 'Scratch pads and whiteboards',
-        about: 'What was saved into a meeting, under its notes (ScratchAttachments.tsx). A whiteboard with no name shows its first text. Click a whiteboard to draw in it below; in the Mac app, drag it into Teams as a picture.',
+        about: 'What was saved into a meeting, under its notes (ScratchAttachments.tsx). A whiteboard with no name shows its first text. Click a whiteboard to draw in it below; in the Mac app, drag it into Teams as a picture. Right-click one to discard it (Discard.tsx): a sheet says which note it goes from, and Undo puts it back.',
         height: 560,
         render: ({ data, setData }) => (
           <div className="editor">

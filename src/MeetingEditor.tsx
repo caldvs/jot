@@ -1,5 +1,6 @@
 /** A recurring note (a meeting): a title, then dated entries, newest first, each with its outcome. */
-import { useEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
+import { useCallback, useEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
+import { NoteTools } from './NoteTools';
 import { MarkdownEditor, type MarkdownEditorHandle } from './MarkdownEditor';
 import { useLinkedTodos } from './LinkedTodoTools';
 import { ParticipantsChip } from './People';
@@ -42,6 +43,8 @@ export function RecurringEditor({
   const entries = note.entries ?? [];
   const [showAll, setShowAll] = useState(false);
   const [focusId, setFocusId] = useState<string | null>(null);
+  const inner = useRef<HTMLDivElement>(null);
+  const innerEl = useCallback(() => inner.current, []);
   // A 1:1 is always the same two people, so its entries don't ask who was there.
   const oneToOne = /^1:1\b/.test(note.title.trim()) || (note.people?.length ?? 0) === 1;
   /** The entry you clicked into: only it shows its bin and lets you change its date. */
@@ -100,7 +103,7 @@ export function RecurringEditor({
   const visible = showAll ? entries : entries.slice(0, SHOWN);
 
   return (
-    <div className={autoFocus ? 'editor-inner recurring fresh' : 'editor-inner recurring'}>
+    <div ref={inner} className={autoFocus ? 'editor-inner recurring fresh with-tools' : 'editor-inner recurring with-tools'}>
       {/* The bar: the one thing you do most, + New (an entry for today's meeting), at the top right; the meeting's settings behind the
           sliders; the rest under ···. The title says what the meeting is, so nothing up here repeats it. */}
       <div className="editor-bar">
@@ -200,6 +203,8 @@ export function RecurringEditor({
         </section>
       </div>
     </div>
+      {/* The tools down the right: they act on the entry you're writing in; find and the outline cover every entry. */}
+      <NoteTools root={innerEl} />
   );
 }
 
